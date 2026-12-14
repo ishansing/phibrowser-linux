@@ -53,6 +53,18 @@ How the repository is laid out and what its tools check: [`docs/DEVELOPMENT.md`]
 
 <br>
 
+## Install
+
+For Linux on x86_64 or aarch64 with glibc 2.38 or newer (for example Ubuntu 24.04):
+
+```
+curl -fsSL https://raw.githubusercontent.com/phibrowser/phibrowser-linux/main/tools/install.sh | bash
+```
+
+The script downloads the latest release from the [Releases](../../releases) page, checks its SHA-256 and installs it into your home directory. It needs no root. On a system that restricts user namespaces with AppArmor (Ubuntu 24.04 and later) it asks before the one step that uses `sudo`. Start the browser with `phi-browser`; `phi-browser update` moves to the latest release and `phi-browser uninstall` removes it.
+
+<br>
+
 ## Build from source
 
 The client builds without a Chromium checkout, against the prebuilt framework kit of the commit `framework.lock` names. It builds natively on x64 and on arm64 Linux.

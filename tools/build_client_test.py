@@ -2360,6 +2360,43 @@ class StepKeyTest(TempDirTest):
             self.assertNotEqual(after_tool, self.key())
         self.assertNotEqual(after_tool, self.key(facts=["channel release"]))
 
+    def test_a_variable_an_input_names_counts_and_no_other(self):
+        # An input that reads PHI_NAMED_KNOB; nothing names the other one.
+        self.write("repo/client/knob.cc",
+                   'const char* k = getenv("PHI_NAMED_KNOB");\n')
+        with unittest.mock.patch.dict(os.environ):
+            os.environ.pop("PHI_NAMED_KNOB", None)
+            unset = self.key()
+            os.environ["PHI_NOBODY_READS_THIS"] = "a"
+            self.assertEqual(unset, self.key())
+            os.environ["PHI_NOBODY_READS_THIS"] = "b"
+            self.assertEqual(unset, self.key())
+            os.environ["PHI_NAMED_KNOB"] = "1"
+            one = self.key()
+            self.assertNotEqual(unset, one)
+            os.environ["PHI_NAMED_KNOB"] = "2"
+            self.assertNotEqual(one, self.key())
+
+    def test_a_variable_named_in_an_outside_path_counts(self):
+        self.write("framework/api.h", "// reads PHI_FRAMEWORK_KNOB\n")
+        headers = os.path.join(self.dir, "framework")
+        with unittest.mock.patch.dict(os.environ):
+            os.environ.pop("PHI_FRAMEWORK_KNOB", None)
+            before = self.key(paths=[headers])
+            os.environ["PHI_FRAMEWORK_KNOB"] = "1"
+            self.assertNotEqual(before, self.key(paths=[headers]))
+
+    def test_the_checks_own_variables_are_no_input(self):
+        self.write("repo/tools/gen.py",
+                   "# PHI_CHECK_ALL PHI_CHECK_CACHE PHI_TIDY_ALL\n")
+        with unittest.mock.patch.dict(os.environ):
+            for name in ("PHI_CHECK_ALL", "PHI_CHECK_CACHE", "PHI_TIDY_ALL"):
+                os.environ.pop(name, None)
+            before = self.key()
+            os.environ.update(PHI_CHECK_ALL="1", PHI_TIDY_ALL="1",
+                              PHI_CHECK_CACHE=self.dir)
+            self.assertEqual(before, self.key())
+
     def test_a_change_under_an_outside_path_changes_the_key(self):
         headers = os.path.join(self.dir, "framework")
         self.write("framework/api.h", "// 1\n")
@@ -2477,6 +2514,35 @@ class CheckStepsKeysTest(TempDirTest):
         self.assertNotEqual(before, build_client.step_key(self.repo, step))
 
 
+class RealUnitTestKeyTest(unittest.TestCase):
+    """The unit tests' key with this repository's own roots."""
+
+    def setUp(self):
+        directory = tempfile.mkdtemp(prefix="build_client_test.")
+        self.addCleanup(shutil.rmtree, directory)
+        self.framework = stand_in_framework(directory)
+
+    def key(self):
+        steps, _ = build_client.check_steps(REPO_DIR, self.framework)
+        step = [step for step in steps if step.name == "unit tests"][0]
+        return build_client.step_key(REPO_DIR, step)
+
+    def test_a_variable_a_client_source_reads_counts(self):
+        # client/sync_gate.h names the switch that turns sync off.
+        with unittest.mock.patch.dict(os.environ):
+            os.environ.pop("PHI_LINUX_SYNC", None)
+            before = self.key()
+            os.environ["PHI_LINUX_SYNC"] = "0"
+            self.assertNotEqual(before, self.key())
+
+    def test_a_variable_nothing_names_does_not_count(self):
+        with unittest.mock.patch.dict(os.environ):
+            os.environ.pop("PHI_MADE_UP_TAB_LABEL", None)
+            before = self.key()
+            os.environ["PHI_MADE_UP_TAB_LABEL"] = "another tab"
+            self.assertEqual(before, self.key())
+
+
 class PageTestRootsTest(TempDirTest):
     """The page tests' key counts what a page source or test imports from
     outside the page: a file read and not keyed would let a change pass
@@ -2561,6 +2627,13 @@ class CheckLeavesUnchangedStepsTest(FullCheckRepoTest):
             self.assertEqual("unchanged since a clean run",
                              self.status()[name], name)
         self.assertEqual("ran", self.status()["clang-tidy"])
+
+    def test_a_variable_nothing_reads_does_not_run_a_step_again(self):
+        self.check(framework=self.framework)
+        self.check_again(PHI_MADE_UP_TAB_LABEL="another tab")
+        for name in self.KEYED_NAMES:
+            self.assertEqual("unchanged since a clean run",
+                             self.status()[name], name)
 
     def test_a_change_under_a_root_runs_that_step_again(self):
         self.check(framework=self.framework)

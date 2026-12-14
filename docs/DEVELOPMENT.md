@@ -49,10 +49,12 @@ Each step of `--check` prints one line: `ran`, or `unchanged since a clean run`;
 checked out, are appended to `out/check-record.txt`. The unit tests (also sanitized), the page tests and the tool
 tests that take long (`SLOW_TOOL_TESTS` in `build-client.py`) have a key: a SHA-256 over the files under the step's
 input roots as the working tree has them (tracked, and untracked but not ignored; an uncommitted edit counts), the
-versions of the tools it uses, its command line, the environment variables it reads and facts such as the channel
-and the framework's commit. After a clean run the key is recorded in `$PHI_CHECK_CACHE`, else
-`${XDG_CACHE_HOME:-~/.cache}/phi-linux-client/check`, shared by every checkout; a step whose key is recorded does
-not run again. A failed or interrupted run records nothing, and neither does a run during which an input changed.
+versions of the tools it uses, its command line, the values of the environment variables it reads and facts such
+as the channel and the framework's commit. A `PHI_` variable counts when one of the step's input files names it
+(in code or in a comment); one that no input names is no input, whatever is set. After a clean run the key is
+recorded in `$PHI_CHECK_CACHE`, else `${XDG_CACHE_HOME:-~/.cache}/phi-linux-client/check`, shared by every checkout;
+a step whose key is recorded does not run again. A failed or interrupted run records nothing, and neither does a
+run during which an input changed.
 The other steps run every time: they take a few seconds, the library build is incremental, and clang-tidy leaves
 out by itself each unit of which nothing it reads changed.
 

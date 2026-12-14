@@ -88,8 +88,9 @@ step runs, the failed ones are named at the end, but for a long step of
 which a clean run with the same inputs is recorded: the unit tests (also
 sanitized), the page tests and the slow tool tests have a key (step_key: the
 files under the step's input roots as the working tree has them, its tools'
-versions, its command line, the environment it reads, the channel and the
-framework), recorded after a clean run in $PHI_CHECK_CACHE, else
+versions, its command line, the environment it reads (a PHI_ variable when
+an input file names it), the channel and the framework), recorded after a
+clean run in $PHI_CHECK_CACHE, else
 ${XDG_CACHE_HOME:-~/.cache}/phi-linux-client/check, shared by all
 checkouts. One line per step says "ran" or "unchanged since a clean run",
 and out/check-record.txt gets the same lines. PHI_CHECK_ALL=1 runs every
@@ -1766,9 +1767,21 @@ Step = collections.namedtuple("Step",
 # over the path in the repository) matches does not count, a root named as a
 # file always does. |paths|: files or directories outside the repository.
 # |tools|: commands whose output is a tool's version. |env|: environment
-# variables. |facts|: other text the result depends on (the channel, the
-# framework's commit).
+# variables besides the PHI_ ones the inputs name (PHI_NAME). |facts|:
+# other text the result depends on (the channel, the framework's commit).
 Inputs = collections.namedtuple("Inputs", "roots skip paths tools env facts")
+
+# A PHI_ variable is an input of a step when one of its input files names it
+# (in code or in a comment: when in doubt it is in); a variable no input
+# names is none, whatever is set. A name that is built at run time cannot be
+# found so. The roots hold one such construction, and it reads nothing:
+# tools/phi-browser-skill/scripts/lib/helpers.mjs (runWithCredential) sets
+# PHI_CRED_<FIELD> for the program it starts.
+PHI_NAME = re.compile(rb"PHI_[A-Z0-9_]+")
+# The check's and clang-tidy's own variables: they choose what runs, not
+# what a step computes.
+CHECK_OWN_ENV = (CHECK_STORE_ENV, CHECK_ALL_ENV, TIDY_STORE_ENV, TIDY_ALL_ENV,
+                 TIDY_JOBS_ENV)
 
 PYTHON_VERSION = [sys.executable, "--version"]
 # What npm installed for the page (git ignores node_modules).
@@ -1899,20 +1912,28 @@ def step_key(repo, step):
         return None
     contents = {}
     outside = []
+    named = set()  # The PHI_ variables the inputs name.
+
+    def digest(path):
+        with open(path, "rb") as f:
+            data = f.read()
+        named.update(name.decode() for name in PHI_NAME.findall(data))
+        return hashlib.sha256(data).hexdigest()
+
     try:
         for root in inputs.roots:
             files = listed_files(repo, root)
             if files is None:
                 return None
-            named = os.path.normpath(root) in files
+            whole = os.path.normpath(root) in files
             for name in files:
-                if named or not (inputs.skip and inputs.skip.match(name)):
+                if whole or not (inputs.skip and inputs.skip.match(name)):
                     path = os.path.join(repo, name)
                     # None: deleted, or not a file.
-                    contents[name] = (file_digest(path)
+                    contents[name] = (digest(path)
                                       if os.path.isfile(path) else None)
         for path in inputs.paths:
-            outside.append([path, [[name, file_digest(name)]
+            outside.append([path, [[name, digest(name)]
                                    for name in outside_files(path)]])
     except OSError:  # Unreadable, or gone while it was read.
         return None
@@ -1922,18 +1943,10 @@ def step_key(repo, step):
              [placed(argument, roots) for argument in step.command],
              placed(step.directory, roots), sorted(contents.items()), outside,
              [[command, tool_version(command)] for command in inputs.tools],
-             [[name, os.environ.get(name)] for name in sorted(inputs.env)],
+             [[name, os.environ.get(name)] for name in
+              sorted(set(inputs.env) | (named - set(CHECK_OWN_ENV)))],
              inputs.facts]
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
-
-
-def phi_environment():
-    """The names of the PHI_ environment variables set now that a unit test
-    or the build may read: all but the check's and clang-tidy's own."""
-    own = (CHECK_STORE_ENV, CHECK_ALL_ENV, TIDY_STORE_ENV, TIDY_ALL_ENV,
-           TIDY_JOBS_ENV)
-    return sorted(name for name in os.environ
-                  if name.startswith("PHI_") and name not in own)
 
 
 def check_framework(src, repo, arch):
@@ -1979,7 +1992,7 @@ def unit_test_inputs(framework):
         # The tool tests are not part of the build.
         skip=OTHER_TOOL_TESTS, paths=framework.paths,
         tools=[["clang++", "--version"], PYTHON_VERSION] + framework.tools,
-        env=phi_environment() + ["RUSTUP_HOME", "XDG_CACHE_HOME"],
+        env=["RUSTUP_HOME", "XDG_CACHE_HOME"],
         facts=framework.facts + ["kind " + framework.kind,
                                  "channel " + framework.channel])
 
@@ -2001,7 +2014,7 @@ def tool_test_inputs(name, directory, repo, framework):
     return Inputs(roots=roots, skip=OTHER_TOOL_TESTS,
                   paths=framework.paths if framework else [],
                   tools=[PYTHON_VERSION] + own["tools"],
-                  env=phi_environment(),
+                  env=[],
                   facts=framework.facts if framework else [])
 
 

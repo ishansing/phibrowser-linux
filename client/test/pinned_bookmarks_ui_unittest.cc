@@ -602,6 +602,106 @@ TEST_F(PinnedSplitUiTest, CtrlWInAPaneClosesThePinnedSplit) {
   EXPECT_FALSE(module_->CloseSplitSavedInSidebar(kShell, 100, 3));
 }
 
+// A pinned split of three, every pane open in split s1, after a tab x.
+class PinnedSplitOfThreeUiTest : public PinnedBookmarksUiTest {
+ protected:
+  static TabItem Pane(int id, const char* url, const char* tag) {
+    TabItem tab = Tab(id, url, tag);
+    tab.split_id = "s1";
+    return tab;
+  }
+  static PinRecord Member(const char* guid, const char* url) {
+    PinRecord record = Pin(guid, url);
+    record.unit = {"a", "b", "c"};
+    record.layout = "vertical";
+    return record;
+  }
+  void PinnedAndOpen() {
+    spaces_.counted_pins.records = {Member("a", "https://a/"),
+                                    Member("b", "https://b/"),
+                                    Member("c", "https://c/")};
+    host_.raw_tabs[kShell] = {Tab(3, "https://x/"), Pane(5, "https://a/", "a"),
+                              Pane(6, "https://b/", "b"),
+                              Pane(7, "https://c/", "c")};
+    RunPass(host_.raw_tabs[kShell]);
+  }
+  void Choose(const std::string& guid, const std::string& item) {
+    PageAction menu;
+    menu.kind = PageActionKind::kPinMenu;
+    menu.guid = guid;
+    menu.x = 10;
+    menu.y = 10;
+    module_->OnPinAction(kShell, menu);
+    const std::string open = port_.posts.back().json;
+    ASSERT_NE(OverlayId(open), 0u);
+    host_.Overlay().OnOverlayMessage(
+        kShell, "{\"v\":1,\"type\":\"choose\",\"id\":" +
+                    std::to_string(OverlayId(open)) + ",\"item\":\"" + item +
+                    "\"}");
+  }
+};
+
+// A pane whose tab goes away by itself keeps the unit (Mac
+// handleSplitContentsChanged, BrowserState+Split.swift:703-705): one cell
+// of three, that pane read as not open, and no write.
+TEST_F(PinnedSplitOfThreeUiTest, APaneThatGoesAwayLeavesTheUnitWhole) {
+  PinnedAndOpen();
+  const size_t writes = spaces_.counted_pins.calls.size();
+  RunPass({Tab(3, "https://x/"), Pane(5, "https://a/", "a"),
+           Pane(7, "https://c/", "c")});
+  const std::vector<PinCell> cells = module_->Pinned(kShell);
+  ASSERT_EQ(cells.size(), 3u);
+  EXPECT_EQ(PinnedUnit(cells, cells[0]).size(), 3u);
+  EXPECT_EQ(cells[1].tab, 0);
+  EXPECT_EQ(spaces_.counted_pins.records.size(), 3u);
+  EXPECT_EQ(spaces_.counted_pins.calls.size(), writes);
+}
+
+// The cell's Close (Mac closeTab(_:), SpaceSessionController+Actions.swift:
+// 616-656) and Ctrl+W in a pane (CommandDispatcher.swift:229-239) close
+// every open pane; the unit stays.
+TEST_F(PinnedSplitOfThreeUiTest, CloseAndCtrlWCloseEveryPane) {
+  PinnedAndOpen();
+  Choose("b", "close");
+  EXPECT_EQ(host_.closed_tabs,
+            (std::vector<std::string>{"100 5", "100 6", "100 7"}));
+  EXPECT_EQ(spaces_.counted_pins.records.size(), 3u);
+  host_.tabs.calls.clear();
+  EXPECT_TRUE(module_->CloseSplitSavedInSidebar(kShell, 100, 7));
+  EXPECT_EQ(
+      host_.tabs.calls,
+      (std::vector<std::string>{"close 100 5", "close 100 6", "close 100 7"}));
+  EXPECT_EQ(spaces_.counted_pins.records.size(), 3u);
+}
+
+// The page's press on the closed cell reopens all three as one split.
+TEST_F(PinnedSplitOfThreeUiTest, APressOnTheClosedCellOpensItsSplit) {
+  PinnedAndOpen();
+  host_.raw_tabs[kShell] = {Tab(3, "https://x/")};
+  RunPass(host_.raw_tabs[kShell]);
+  host_.tabs.calls.clear();
+  PageAction press;
+  press.kind = PageActionKind::kPinClick;
+  press.guid = "a";
+  module_->OnPinAction(kShell, press);
+  EXPECT_EQ(host_.tabs.CountCalls("open 100"), 3);
+  EXPECT_EQ(host_.tabs.CountCalls("split 100"), 1);
+  EXPECT_EQ(host_.tabs.CountCalls("join 100"), 1);
+}
+
+// Unpin Split on the closed cell: the unit goes in one write and the pages
+// open as one normal split.
+TEST_F(PinnedSplitOfThreeUiTest, UnpinSplitOnTheClosedCell) {
+  PinnedAndOpen();
+  host_.raw_tabs[kShell] = {Tab(3, "https://x/")};
+  RunPass(host_.raw_tabs[kShell]);
+  host_.tabs.calls.clear();
+  Choose("a", "unpin_split");
+  EXPECT_TRUE(spaces_.counted_pins.records.empty());
+  EXPECT_EQ(host_.tabs.CountCalls("open 100"), 3);
+  EXPECT_EQ(host_.tabs.CountCalls("split 100"), 1);
+}
+
 TEST_F(PinnedBookmarksUiTest, ALateMenuResultOfAGoneWindowDoesNothing) {
   RunPass(Tabs());
   PageAction menu;

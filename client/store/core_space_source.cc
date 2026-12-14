@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -179,11 +180,12 @@ class CoreSpaceSource final : public SpaceSource,
   // This store holds a pinned split of two panes only (PinUnit has two
   // rows): a wider one is refused. The pair is two rows and a link; a step
   // that fails takes back what was written.
+  size_t MaxPinUnitPanes() const override { return 2; }
   std::vector<std::string> CreatePinUnit(const std::string& profile_id,
                                          const std::string& space_id,
                                          const std::vector<PinPane>& panes,
                                          const std::string& layout) override {
-    if (!store_.is_open() || panes.size() != 2) {
+    if (!store_.is_open() || panes.size() != MaxPinUnitPanes()) {
       return {};
     }
     std::vector<std::string> guids;

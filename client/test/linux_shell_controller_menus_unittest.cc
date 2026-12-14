@@ -620,12 +620,14 @@ TEST_F(SplitRowsTest, DuplicateOfAStackedSplitIsStacked) {
                          "split 100 9001 9000", "layout 100 s1 horizontal"}));
 }
 
+// Every address is tried even when a tab does not open; no split is made.
 TEST_F(SplitRowsTest, DuplicateSplitThatOpensNoTabMakesNoSplit) {
   const ShellId shell = StartWith(Split(true));
   tabs_.actions_succeed = false;
   RightClickTab(shell, 3);
   Choose(shell, "duplicate_split");
-  EXPECT_EQ(Calls(), (std::vector<std::string>{"open 100 https://two/"}));
+  EXPECT_EQ(Calls(), (std::vector<std::string>{"open 100 https://two/",
+                                               "open 100 https://t3/"}));
 }
 
 // Mac openURLsAsSplit (BrowserState+Split.swift:2375-2397): a pair of
@@ -653,9 +655,9 @@ TEST_F(SplitRowsTest, DuplicateOfFourPanesAddsTwo) {
                          "join 100 s5 9003 3"}));
 }
 
-// A refused pane ends it: no more tabs are opened for a split that does not
-// take them.
-TEST_F(SplitRowsTest, DuplicateStopsAtARefusedPane) {
+// A refused join leaves the rest to open as normal tabs: every address
+// gets a tab.
+TEST_F(SplitRowsTest, DuplicateWithARefusedPaneStillOpensEveryAddress) {
   tabs_.next_split = 5;
   const ShellId shell = StartWith(WithSplit({4, 3, 2, 1}, 1));
   tabs_.joins_succeed = false;
@@ -664,7 +666,7 @@ TEST_F(SplitRowsTest, DuplicateStopsAtARefusedPane) {
   EXPECT_EQ(Calls(), (std::vector<std::string>{
                          "open 100 https://t4/", "open 100 https://t3/",
                          "split 100 9001 9000", "open 100 https://two/",
-                         "join 100 s5 9002 2"}));
+                         "join 100 s5 9002 2", "open 100 https://t1/"}));
 }
 
 // Mac Tab+Sidebar.swift:1120-1123: every pane's address, or nothing.

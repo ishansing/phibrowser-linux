@@ -265,11 +265,10 @@ MenuSpec BuildPinnedMenu(const PinCell& cell,
 
 // The menu of a pinned split's cell at (x, y), `panes` its panes' cells in
 // the cell's order, two to four (Mac Tab+Sidebar.swift:79-97, :143-191,
-// :456-463): Unpin Split (for three or four only while every pane is open),
-// a copy row for each pane (a pair's Left / Right, Top / Bottom when the
-// record's layout is stacked; "Copy Pane N URL" for three or four; each the
-// page's URL while open, else the saved one) | Close (a pair, while a pane
-// is open), Close Other Tabs (grey without a normal tab).
+// :456-463): Unpin Split, a copy row for each pane (a pair's Left / Right,
+// Top / Bottom when the record's layout is stacked; "Copy Pane N URL" for
+// three or four; each the page's URL while open, else the saved one) | Close
+// (while a pane is open), Close Other Tabs (grey without a normal tab).
 MenuSpec BuildPinnedSplitMenu(const std::vector<PinCell>& panes,
                               bool has_normal_tabs,
                               int x,

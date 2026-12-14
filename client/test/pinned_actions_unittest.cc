@@ -223,8 +223,12 @@ TEST(PinnedActionsTest, PinOfABoundTabDoesNothing) {
 // Pin Split (Mac pinSplit, BrowserState+Split.swift:
 // 1223-1285; persistPinnedSplit, :1309-1319; toggleSplitPinStatus appends,
 // :1287-1312).
-TabItem Pane(int id, const char* url, const char* split, const char* tag = "") {
-  TabItem t = Tab(id, url, tag);
+TabItem Pane(int id,
+             const char* url,
+             const char* split,
+             const char* tag = "",
+             bool active = false) {
+  TabItem t = Tab(id, url, tag, active);
   t.split_id = split;
   return t;
 }
@@ -316,6 +320,22 @@ TEST(PinnedActionsTest, PinSplitTakesGroupedPanesOutOfTheGroupFirst) {
             (std::vector<std::string>{"group_remove 7 5", "group_remove 7 6",
                                       "tag 7 5 G1", "keep 7 5", "tag 7 6 G2",
                                       "keep 7 6"}));
+}
+
+// A store that keeps fewer panes in a unit than the split has (the old
+// local store keeps pairs only) is asked before anything changes: the panes
+// stay in their tab group and nothing is written.
+TEST(PinnedActionsTest, PinSplitWiderThanTheStoreKeepsChangesNothing) {
+  Fixture f;
+  f.store.max_unit_panes = 2;
+  TabItem a = Pane(5, "https://a/", "s1");
+  TabItem b = Pane(6, "https://b/", "s1");
+  TabItem c = Pane(7, "https://c/", "s1");
+  a.group_id = b.group_id = c.group_id = "g1";
+  f.actions.PinSplit(At(), {a, b, c}, Split("s1", {5, 6, 7}));
+  EXPECT_TRUE(f.store.calls.empty());
+  EXPECT_TRUE(f.backend.calls.empty());
+  EXPECT_TRUE(f.actions.Binding(7, {a, b, c}).empty());
 }
 
 // A pane bound already, or one not in the list, is not pinned (Mac
@@ -555,23 +575,87 @@ TEST(PinnedActionsTest, UnpinSplitOfALiveUnitOfThreeOrFourFreesItWhole) {
   }
 }
 
-// A unit of three or four with a pane closed: Unpin Split is not offered
-// for it yet, and the call changes nothing.
-TEST(PinnedActionsTest, UnpinSplitOfAUnitOfThreeWithAPaneClosedDoesNothing) {
+// Unpin Split of a closed unit of three or four (Mac unpinClosedPinnedSplit,
+// BrowserState+Split.swift:387-398): one whole-unit delete, then the saved
+// addresses open as one normal split in the grid's order with the stored
+// layout (openURLsAsSplit, :2383-2400: the first two form the split, each
+// further one joins in order).
+TEST(PinnedActionsTest, UnpinSplitOfAClosedUnitOfThreeOrFourOpensItAsASplit) {
+  {
+    Fixture f;
+    f.store.records = Unit({"a", "b", "c"}, "horizontal");
+    f.actions.UnpinSplit(At(), {Tab(1, "https://x/", "", true)}, "b");
+    EXPECT_EQ(f.store.calls, (std::vector<std::string>{"remove unit a"}));
+    EXPECT_TRUE(f.store.records.empty());
+    EXPECT_EQ(
+        f.backend.calls,
+        (std::vector<std::string>{"open 7 https://a/", "open 7 https://b/",
+                                  "split 7 9001 9000", "layout 7 s1 horizontal",
+                                  "open 7 https://c/", "join 7 s1 9002 2"}));
+  }
+  {
+    Fixture f;
+    f.store.records = Unit({"a", "b", "c", "d"});
+    f.actions.UnpinSplit(At(), {}, "d");
+    EXPECT_EQ(f.store.calls, (std::vector<std::string>{"remove unit a"}));
+    EXPECT_EQ(f.backend.calls,
+              (std::vector<std::string>{
+                  "open 7 https://a/", "open 7 https://b/", "split 7 9001 9000",
+                  "open 7 https://c/", "join 7 s1 9002 2", "open 7 https://d/",
+                  "join 7 s1 9003 3"}));
+  }
+}
+
+// Partly open (Mac movePinnedTabOut, BrowserState.swift:8932-8940): the
+// open panes do not stay beside the new split; as for a pair they close
+// once the new split is there.
+TEST(PinnedActionsTest, UnpinSplitOfAPartlyOpenUnitOfThreeClosesTheOpenPanes) {
   Fixture f;
   f.store.records = Unit({"a", "b", "c"});
   f.actions.UnpinSplit(
       At(),
-      {Pane(5, "https://a/", "s1", "a"), Pane(6, "https://b/", "s1", "b")},
+      {Pane(5, "https://a/", "s9", "a"), Pane(6, "https://b/", "s9", "b")},
       "a");
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"remove unit a"}));
+  EXPECT_EQ(
+      f.backend.calls,
+      (std::vector<std::string>{
+          "tag 7 5 ", "unkeep 7 5", "tag 7 6 ", "unkeep 7 6",
+          "open 7 https://a/", "open 7 https://b/", "split 7 9001 9000",
+          "open 7 https://c/", "join 7 s1 9002 2", "close 7 5", "close 7 6"}));
+}
+
+// Mac needs every record's address (:389-392).
+TEST(PinnedActionsTest, UnpinSplitOfAUnitOfThreeWithoutAnAddressDoesNothing) {
+  Fixture f;
+  f.store.records = Unit({"a", "b", "c"});
+  f.store.records[2].url.clear();
+  f.actions.UnpinSplit(At(), {Pane(5, "https://a/", "", "a")}, "a");
   EXPECT_EQ(f.store.records.size(), 3u);
   EXPECT_TRUE(f.store.calls.empty());
   EXPECT_TRUE(f.backend.calls.empty());
 }
 
-// A press on a unit of three or four whose panes are all open goes to the
-// pane the press names and opens nothing (Mac openPinnedSplit, case every
-// pane open, BrowserState+Split.swift:1516; PinnedSplitItem.swift:361-363).
+// A record that names a unit not whole in the store is no pinned tab alone:
+// Unpin Split writes nothing (deleting the one pane would shrink the unit
+// on every device) and says so.
+TEST(PinnedActionsTest, UnpinSplitOfAUnitThatIsNotWholeWritesNothing) {
+  Fixture f;
+  f.store.records = Unit({"a", "b", "c"});
+  f.store.records.pop_back();
+  std::vector<std::string> problems;
+  f.actions.SetProblemSink(
+      [&problems](const std::string& text) { problems.push_back(text); });
+  f.actions.UnpinSplit(At(), {Pane(5, "https://a/", "", "a")}, "a");
+  EXPECT_TRUE(f.store.calls.empty());
+  EXPECT_TRUE(f.backend.calls.empty());
+  EXPECT_EQ(problems.size(), 1u);
+}
+
+// A press on a unit of three or four whose panes are all open in their
+// split goes to the pane the press names and opens nothing (Mac
+// openPinnedSplit, BrowserState+Split.swift:1516, :1558-1562;
+// PinnedSplitItem.swift:361-363).
 TEST(PinnedActionsTest, PressOnALiveUnitOfThreeOnlyActivates) {
   Fixture f;
   f.store.records = Unit({"a", "b", "c"});
@@ -580,18 +664,252 @@ TEST(PinnedActionsTest, PressOnALiveUnitOfThreeOnlyActivates) {
       {Pane(5, "https://a/", "s1", "a"), Pane(6, "https://b/", "s1", "b"),
        Pane(8, "https://c/", "s1", "c")},
       "b");
-  EXPECT_EQ(f.backend.calls, (std::vector<std::string>{"activate 7 6"}));
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"snapshot 7", "activate 7 6"}));
 }
 
-// With a pane closed the press opens nothing and changes nothing: the
-// reopening of such a unit is not built yet.
-TEST(PinnedActionsTest, PressOnAUnitOfThreeWithAPaneClosedDoesNothing) {
+// Every pane closed (Mac openPinnedSplit, :1528-1532, and
+// tryRecreatePendingPinnedSplit, :1610): a bound tab for each record in the
+// grid's order, then one split of them in that order with the stored
+// layout; the focus on the pane pressed (the first, with none active).
+TEST(PinnedActionsTest, PressOnAClosedUnitOfThreeOrFourOpensItAsItsSplit) {
+  {
+    Fixture f;
+    f.store.records = Unit({"a", "b", "c"}, "horizontal");
+    EXPECT_TRUE(f.actions.Click(At(), {Tab(1, "https://x/", "", true)}, "a"));
+    EXPECT_EQ(f.backend.calls,
+              (std::vector<std::string>{
+                  "snapshot 7", "open 7 https://a/", "tag 7 9000 a",
+                  "keep 7 9000", "open 7 https://b/", "tag 7 9001 b",
+                  "keep 7 9001", "open 7 https://c/", "tag 7 9002 c",
+                  "keep 7 9002", "split 7 9000 9001", "layout 7 s1 horizontal",
+                  "join 7 s1 9002 2"}));
+    EXPECT_EQ(f.store.records.size(), 3u);
+  }
+  {
+    Fixture f;
+    f.store.records = Unit({"a", "b", "c", "d"});
+    f.actions.Click(At(), {}, "a");
+    EXPECT_EQ(f.backend.CountCalls("open"), 4);
+    const std::vector<std::string> tail(f.backend.calls.end() - 3,
+                                        f.backend.calls.end());
+    EXPECT_EQ(tail,
+              (std::vector<std::string>{"split 7 9000 9001", "join 7 s1 9002 2",
+                                        "join 7 s1 9003 3"}));
+  }
+}
+
+// The pane pressed is a later one: it has the focus once the split is made.
+TEST(PinnedActionsTest, PressOnAClosedUnitFocusesALaterPanePressed) {
   Fixture f;
   f.store.records = Unit({"a", "b", "c"});
-  EXPECT_TRUE(f.actions.Click(
-      At(), {Pane(5, "https://a/", "s1", "a"), Tab(9, "https://x/")}, "a"));
-  EXPECT_TRUE(f.store.calls.empty());
+  f.actions.Click(At(), {}, "c");
+  const std::vector<std::string> tail(f.backend.calls.end() - 3,
+                                      f.backend.calls.end());
+  EXPECT_EQ(tail,
+            (std::vector<std::string>{"split 7 9000 9001", "join 7 s1 9002 2",
+                                      "activate 7 9002"}));
+}
+
+// The middle pane open on its own (its split dissolved when the others
+// closed): only the closed records get tabs, and the split is made of all
+// three in the grid's order (Mac :1508-1510, :1610); the framework orders a
+// pair by strip position, so the first pane, opened after the second, is
+// swapped into its slot.
+TEST(PinnedActionsTest, PressOnAUnitOfThreeWithTheMiddleOpenMakesTheSplit) {
+  Fixture f;
+  f.store.records = Unit({"a", "b", "c"});
+  f.actions.Click(At(), {Tab(6, "https://b/", "b")}, "a");
+  EXPECT_EQ(
+      f.backend.calls,
+      (std::vector<std::string>{
+          "snapshot 7", "open 7 https://a/", "tag 7 9000 a", "keep 7 9000",
+          "open 7 https://c/", "tag 7 9001 c", "keep 7 9001", "split 7 9000 6",
+          "reverse 7 s1", "join 7 s1 9001 2"}));
+}
+
+// All but one open, still in their split (Mac :1600-1609): the closed record
+// gets a tab that joins the split at the slot of its place in the unit.
+TEST(PinnedActionsTest, PressOnAUnitWithOnePaneClosedPutsItBackInItsSlot) {
+  {
+    Fixture f;
+    f.store.records = Unit({"a", "b", "c"});
+    f.actions.Click(At(),
+                    {Pane(5, "https://a/", "s4", "a", true),
+                     Pane(8, "https://c/", "s4", "c")},
+                    "a");
+    EXPECT_EQ(f.backend.calls,
+              (std::vector<std::string>{"snapshot 7", "open 7 https://b/",
+                                        "tag 7 9000 b", "keep 7 9000",
+                                        "join 7 s4 9000 1", "activate 7 5"}));
+  }
+  {
+    Fixture f;
+    f.store.records = Unit({"a", "b", "c", "d"});
+    f.actions.Click(
+        At(),
+        {Pane(5, "https://a/", "s4", "a"), Pane(6, "https://b/", "s4", "b"),
+         Pane(8, "https://d/", "s4", "d")},
+        "a");
+    EXPECT_EQ(f.backend.CountCalls("join 7 s4 9000 2"), 1);
+    EXPECT_EQ(f.backend.CountCalls("split"), 0);
+  }
+}
+
+// One pane open in the split that is left of four (two panes closed): each
+// closed record joins at its own slot, in the grid's order.
+TEST(PinnedActionsTest, PressOnAUnitOfFourWithTwoClosedJoinsEachAtItsSlot) {
+  Fixture f;
+  f.store.records = Unit({"a", "b", "c", "d"});
+  f.actions.Click(
+      At(),
+      {Pane(6, "https://b/", "s4", "b"), Pane(8, "https://d/", "s4", "d")},
+      "b");
+  EXPECT_EQ(
+      f.backend.calls,
+      (std::vector<std::string>{
+          "snapshot 7", "open 7 https://a/", "tag 7 9000 a", "keep 7 9000",
+          "open 7 https://c/", "tag 7 9001 c", "keep 7 9001",
+          "join 7 s4 9000 0", "join 7 s4 9001 2", "activate 7 6"}));
+}
+
+// Every pane open but in no split (a restart that did not bring the split
+// back): the split is made again of all of them (Mac :1516-1520, :1610).
+TEST(PinnedActionsTest, PressOnAnOpenUnsplitUnitOfThreeMakesTheSplit) {
+  Fixture f;
+  f.store.records = Unit({"a", "b", "c"});
+  f.actions.Click(At(),
+                  {Tab(5, "https://a/", "a"), Tab(6, "https://b/", "b"),
+                   Tab(8, "https://c/", "c")},
+                  "b");
+  EXPECT_EQ(
+      f.backend.calls,
+      (std::vector<std::string>{"snapshot 7", "split 7 6 5", "join 7 s1 8 2"}));
+}
+
+// A pane that does not open (Mac :1553-1557): no split is forced.
+TEST(PinnedActionsTest, APaneOfThreeThatDoesNotOpenForcesNoSplit) {
+  Fixture f;
+  f.store.records = Unit({"a", "b", "c"});
+  int opens = 0;
+  f.backend.on_call = [&](const std::string& call) {
+    if (call.rfind("open ", 0) == 0 && ++opens == 3) {
+      f.backend.actions_succeed = false;
+    }
+  };
+  f.actions.Click(At(), {}, "a");
+  EXPECT_EQ(f.backend.CountCalls("split"), 0);
+  EXPECT_EQ(f.backend.CountCalls("join"), 0);
+}
+
+// A split that also holds a tab bound to no pinned record is an ordinary
+// split (Mac isSplitMembersAllPinned, BrowserState+Split.swift:410-418, seeds
+// SplitGroup.isPinned; closeSplitSavedInSidebar :890-895 acts only on a
+// pinned group): Ctrl+W is left to the ordinary close of one pane.
+TEST(PinnedActionsTest, CtrlWInASplitWithAnUnpinnedTabIsLeftToChromium) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  EXPECT_FALSE(f.actions.CloseSplitSavedInSidebar(
+      At(),
+      {Pane(5, "https://l/", "s1", "L"), Pane(6, "https://r/", "s1", "R"),
+       Pane(8, "https://f/", "s1")},
+      5));
   EXPECT_TRUE(f.backend.calls.empty());
+}
+
+// Every tab of the split bound to a pinned record, of two units: Mac's
+// group is pinned and closes whole.
+TEST(PinnedActionsTest, CtrlWInASplitOfPinnedPanesOfTwoUnitsClosesItWhole) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  for (const PinRecord& record : Unit({"a", "b", "c"})) {
+    f.store.records.push_back(record);
+  }
+  EXPECT_TRUE(f.actions.CloseSplitSavedInSidebar(
+      At(),
+      {Pane(5, "https://l/", "s1", "L"), Pane(6, "https://r/", "s1", "R"),
+       Pane(8, "https://a/", "s1", "a")},
+      5));
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"close 7 5", "close 7 6", "close 7 8"}));
+}
+
+// Unpin Split of a closed unit of four whose split the framework refuses:
+// the unit is gone, so every saved page still gets a tab.
+TEST(PinnedActionsTest, UnpinSplitOfAClosedUnitWhoseSplitIsRefusedOpensAll) {
+  Fixture f;
+  f.store.records = Unit({"a", "b", "c", "d"});
+  f.backend.splits_succeed = false;
+  f.actions.UnpinSplit(At(), {}, "a");
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"remove unit a"}));
+  EXPECT_EQ(f.backend.CountCalls("open 7"), 4);
+  EXPECT_EQ(f.backend.CountCalls("close"), 0);
+}
+
+// OpenPagesAsSplit gives every address a tab whatever happens to the split
+// (the callers may have deleted the records the addresses came from). The
+// path on which everything works is pinned by
+// UnpinSplitOfAClosedUnitOfThreeOrFourOpensItAsASplit.
+const std::vector<std::string> kFour = {"https://a/", "https://b/",
+                                        "https://c/", "https://d/"};
+
+TEST(OpenPagesAsSplitTest, ARefusedSplitStillOpensEveryAddress) {
+  FakeTabBackend backend;
+  backend.splits_succeed = false;
+  EXPECT_EQ(OpenPagesAsSplit(backend, 7, kFour, false), "");
+  EXPECT_EQ(backend.calls,
+            (std::vector<std::string>{"open 7 https://a/", "open 7 https://b/",
+                                      "split 7 9001 9000", "open 7 https://c/",
+                                      "open 7 https://d/"}));
+}
+
+TEST(OpenPagesAsSplitTest, ARefusedJoinStillOpensEveryAddress) {
+  FakeTabBackend backend;
+  backend.joins_succeed = false;
+  EXPECT_EQ(OpenPagesAsSplit(backend, 7, kFour, true), "");
+  EXPECT_EQ(backend.calls,
+            (std::vector<std::string>{
+                "open 7 https://a/", "open 7 https://b/", "split 7 9001 9000",
+                "layout 7 s1 horizontal", "open 7 https://c/",
+                "join 7 s1 9002 2", "open 7 https://d/"}));
+}
+
+TEST(OpenPagesAsSplitTest, AnAddressThatDoesNotOpenGoesOnWithTheNext) {
+  FakeTabBackend backend;
+  int opens = 0;
+  backend.on_call = [&](const std::string& call) {
+    if (call.rfind("open ", 0) == 0) {
+      backend.opens_succeed = ++opens != 2;
+    }
+  };
+  EXPECT_EQ(OpenPagesAsSplit(backend, 7, kFour, false), "");
+  EXPECT_EQ(backend.CountCalls("open 7"), 4);
+  EXPECT_EQ(backend.CountCalls("split"), 0);
+}
+
+// Mac closeSplitSavedInSidebar for every pane count: Ctrl+W in a pane of a
+// pinned split of three or four closes every pane; the unit stays.
+TEST(PinnedActionsTest, CtrlWInAPaneOfAPinnedSplitOfThreeOrFourClosesAll) {
+  for (const std::vector<std::string>& guids :
+       {std::vector<std::string>{"a", "b", "c"},
+        std::vector<std::string>{"a", "b", "c", "d"}}) {
+    Fixture f;
+    f.store.records = Unit(guids);
+    std::vector<TabItem> tabs = {Tab(1, "https://x/")};
+    std::vector<std::string> expected;
+    for (size_t i = 0; i < guids.size(); ++i) {
+      tabs.push_back(Pane(static_cast<int>(5 + i),
+                          ("https://" + guids[i] + "/").c_str(), "s1",
+                          guids[i].c_str()));
+      expected.push_back("close 7 " + std::to_string(5 + i));
+    }
+    EXPECT_TRUE(f.actions.CloseSplitSavedInSidebar(At(), tabs, 6));
+    EXPECT_EQ(f.backend.calls, expected);
+    EXPECT_EQ(f.store.records.size(), guids.size());
+    EXPECT_TRUE(f.store.calls.empty());
+  }
 }
 
 // Mac closeSplitSavedInSidebar (BrowserState+Split.swift:891-896): Ctrl+W in
@@ -753,10 +1071,10 @@ TEST(PinnedActionsTest, APaneThatDoesNotOpenForcesNoSplit) {
 }
 
 // The open pane is in a split with another tab (Chromium's "Open Link in
-// Split View" on its page): Mac adds the other pane to that split
-// (:1585-1592), more than a pair. The closed pane opens bound and the
-// pane pressed is shown; no split is forced.
-TEST(PinnedActionsTest, APressWhoseOpenPaneIsInAnotherSplitForcesNoSplit) {
+// Split View" on its page): Mac adds the other pane to that split at the
+// slot of its place in the unit (BrowserState+Split.swift:1600-1609), the
+// same path as for a wider unit. The pane pressed is shown.
+TEST(PinnedActionsTest, APressWhoseOpenPaneIsInAnotherSplitJoinsThatSplit) {
   Fixture f;
   f.store.records = {Paired("L", "https://l/", "R"),
                      Paired("R", "https://r/", "L")};
@@ -766,7 +1084,7 @@ TEST(PinnedActionsTest, APressWhoseOpenPaneIsInAnotherSplitForcesNoSplit) {
   EXPECT_EQ(f.backend.calls,
             (std::vector<std::string>{"snapshot 7", "open 7 https://r/",
                                       "tag 7 9000 R", "keep 7 9000",
-                                      "activate 7 5"}));
+                                      "join 7 s9 9000 1", "activate 7 5"}));
 }
 
 // A split the framework refuses: the pane pressed is still the one shown.

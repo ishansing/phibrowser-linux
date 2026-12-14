@@ -4,6 +4,7 @@
 #ifndef CLIENT_PIN_STORE_H_
 #define CLIENT_PIN_STORE_H_
 
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
@@ -80,6 +81,9 @@ class PinStore {
       const std::string& space_id,
       const std::vector<PinPane>& panes,
       const std::string& layout) = 0;
+  // The most panes CreatePinUnit takes in one unit: asked before a Pin
+  // Split changes anything (its panes leave their tab group first).
+  virtual size_t MaxPinUnitPanes() const = 0;
   // Unpin Split (Mac unpinSplitPanesIntoNormalList, BrowserState.swift:
   // 9036-9038): the whole unit of the record `guid` goes in one write, every
   // pane with it. RemovePin takes this record alone and keeps the rest of

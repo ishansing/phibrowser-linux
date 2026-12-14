@@ -54,11 +54,12 @@ class PinnedActions {
   // A press on a cell: switch to its tab, or open the saved URL, bind it and
   // switch. `tabs` is the Browser's current list. False when
   // the store has no such record (nothing happened). On a pinned split's
-  // cell `guid` is the pane the press names: for a pair each closed
-  // record gets a bound tab and the two panes become one split in the
-  // records' order with the stored layout, that pane focused; panes in
-  // their split are only switched to. A wider unit whose panes are all open
-  // is only switched to; with a pane closed nothing happens.
+  // cell `guid` is the pane the press names, for two to four panes alike:
+  // each closed record gets a bound tab; the reopened panes join the split
+  // a pane is still in, each at the slot of its place in the unit, or with
+  // none left all panes become one split in the grid's order with the
+  // stored layout; that pane is focused. Panes all in a split are only
+  // switched to.
   bool Click(const Where& where,
              const std::vector<TabItem>& tabs,
              const std::string& guid);
@@ -69,9 +70,10 @@ class PinnedActions {
   // to four panes of `split`, in slot order, become one unit of records
   // appended to the grid with the split's layout, in one write, and each
   // pane is marked with its record; panes in a tab group leave it first. The
-  // split stays a split. Nothing is written when `split` has fewer than two
-  // or more than four panes or a pane is not in `tabs` or is bound already;
-  // a mark that fails takes the unit back.
+  // split stays a split. Nothing changes when `split` has fewer than two or
+  // more than four panes or more than the store keeps in a unit, or a pane
+  // is not in `tabs` or is bound already; a mark that fails takes the unit
+  // back.
   void PinSplit(const Where& where,
                 const std::vector<TabItem>& tabs,
                 const TabSplit& split);
@@ -79,19 +81,20 @@ class PinnedActions {
   // movePinnedTabOut, BrowserState.swift:8908-8970, and
   // unpinSplitPanesIntoNormalList, :8979-9047): with every pane open the
   // whole unit goes in one write, the panes lose their marks and their split
-  // goes to the new-tab position whole. A pane of a pair closed (Mac
-  // :8932-8940, unpinClosedPinnedSplit, BrowserState+Split.swift:387-398):
-  // the unit goes, the addresses open as one normal split
-  // (OpenPagesAsSplit) with the stored layout, and then the open pane closes
-  // (kept when the split did not open); nothing when a record has no
-  // address. A wider unit with a pane closed: nothing. A record alone: Unpin.
+  // goes to the new-tab position whole. A pane closed (Mac :8932-8940,
+  // unpinClosedPinnedSplit, BrowserState+Split.swift:387-398): the unit
+  // goes in one write, the addresses open as one normal split
+  // (OpenPagesAsSplit) in the grid's order with the stored layout, and then
+  // the open panes close (kept when the split did not open); nothing when a
+  // record has no address. A record alone: Unpin. A record whose unit is
+  // not whole: nothing, and the problem sink hears it.
   void UnpinSplit(const Where& where,
                   const std::vector<TabItem>& tabs,
                   const std::string& guid);
   // Ctrl+W on `tab` (Mac closeSplitSavedInSidebar, BrowserState+Split.swift:
-  // 891-896, CommandDispatcher.swift:229-239): true when it is a pane of a
-  // split bound to a pinned split's record, and then every pane of its split
-  // was closed; the records stay.
+  // 890-895, CommandDispatcher.swift:229-239): true when it is a pane of a
+  // split bound to a record of a whole pinned split of any pane count, and
+  // then every pane of its split was closed; the records stay.
   bool CloseSplitSavedInSidebar(const Where& where,
                                 const std::vector<TabItem>& tabs,
                                 int32_t tab);
@@ -239,13 +242,13 @@ class PinnedActions {
   // is not whole in `records`.
   std::vector<const PinRecord*> UnitOf(const std::vector<PinRecord>& records,
                                        const PinRecord& record) const;
-  // A press on a pinned split's cell (Mac openPinnedSplit,
-  // BrowserState+Split.swift:1488-1597): `first` and `second` in the cell's
-  // order, `focus` the guid of the pane the press named.
+  // A press on a pinned split's cell (Mac openPinnedSplit and
+  // tryRecreatePendingPinnedSplit, BrowserState+Split.swift:1504-1612):
+  // `unit` its two to four records in the grid's order, `focus` the guid of
+  // the pane the press named.
   void OpenPinnedSplit(const Where& where,
                        const std::vector<TabItem>& tabs,
-                       const PinRecord& first,
-                       const PinRecord& second,
+                       const std::vector<PinRecord>& unit,
                        const std::string& focus);
   void Bound(int64_t instance, int32_t tab);
   // Marks `tab` while the setting is on.

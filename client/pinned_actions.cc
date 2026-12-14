@@ -180,22 +180,14 @@ bool PinnedActions::Click(const Where& where,
   }
   const std::string url = record->url;
   const std::vector<const PinRecord*> unit = UnitOf(records, *record);
-  if (unit.size() > 2) {
-    // Every pane open: only the pane the press names is shown (Mac
-    // openPinnedSplit, BrowserState+Split.swift:1516). With a pane closed
-    // nothing happens: the reopening of a wider unit is not built yet.
-    for (const PinRecord* member : unit) {
-      if (!TabOf(tabs, member->guid)) {
-        return true;
-      }
-    }
-    store_->SetLastSeen(guid);
-    backend_->ActivateTab(where.instance, TabOf(tabs, guid)->id);
-    return true;
-  }
   store_->SetLastSeen(guid);
-  if (unit.size() == 2) {
-    OpenPinnedSplit(where, tabs, *unit[0], *unit[1], guid);
+  if (!unit.empty()) {
+    std::vector<PinRecord> members;
+    members.reserve(unit.size());
+    for (const PinRecord* member : unit) {
+      members.push_back(*member);
+    }
+    OpenPinnedSplit(where, tabs, members, guid);
     return true;
   }
   if (const TabItem* open = TabOf(tabs, guid)) {
@@ -222,37 +214,40 @@ std::vector<const PinRecord*> PinnedActions::UnitOf(
 
 void PinnedActions::OpenPinnedSplit(const Where& where,
                                     const std::vector<TabItem>& tabs,
-                                    const PinRecord& first,
-                                    const PinRecord& second,
+                                    const std::vector<PinRecord>& unit,
                                     const std::string& focus) {
   // The framework's strip as it is now: the window's list may not have heard
-  // yet of what an earlier press opened (Mac's in-flight guard, :1548-1557).
+  // yet of what an earlier press opened (Mac's in-flight guard, :1563-1572).
   TabsSnapshot now;
   const std::vector<TabItem>& live =
       backend_->Snapshot(where.instance, &now) ? now.items : tabs;
-  const PinRecord* records[2] = {&first, &second};
-  int32_t panes[2] = {0, 0};
-  size_t at[2] = {0, 0};  // Strip positions; a tab opened now comes last.
-  std::string split[2];
-  for (int i = 0; i < 2; ++i) {
+  struct Slot {
+    int32_t tab = 0;
+    size_t at = 0;  // Strip position; a tab opened now comes last.
+    std::string split;
+  };
+  std::vector<Slot> slots(unit.size());
+  size_t focused = 0;
+  for (size_t i = 0; i < unit.size(); ++i) {
+    if (unit[i].guid == focus) {
+      focused = i;
+    }
     for (size_t j = 0; j < live.size(); ++j) {
-      if (!live[j].tag.empty() && live[j].tag == records[i]->guid) {
-        panes[i] = live[j].id;
-        at[i] = j;
-        split[i] = live[j].split_id;
+      if (!live[j].tag.empty() && live[j].tag == unit[i].guid) {
+        slots[i] = {live[j].id, j, live[j].split_id};
         break;
       }
     }
   }
-  const int focused_slot = first.guid == focus ? 0 : 1;
-  // Both in their split already (Mac :1532-1536): only the focus moves.
-  if (panes[0] != 0 && panes[1] != 0 && !split[0].empty() &&
-      split[0] == split[1]) {
-    backend_->ActivateTab(where.instance, panes[focused_slot]);
+  // Every pane open in a split (Mac :1516, :1558-1562): only the focus moves.
+  if (std::all_of(slots.begin(), slots.end(), [](const Slot& slot) {
+        return slot.tab != 0 && !slot.split.empty();
+      })) {
+    backend_->ActivateTab(where.instance, slots[focused].tab);
     return;
   }
-  // Mac opens a tab for each closed record, bound to it (:1515-1520); the
-  // open panes are left alone.
+  // Mac opens a tab for each closed record in the grid's order, bound to it
+  // (:1508-1510, :1528-1532); the open panes are left alone.
   Opening& opening = opening_[where.instance];
   opening.watching = true;
   opening.known.clear();
@@ -260,44 +255,63 @@ void PinnedActions::OpenPinnedSplit(const Where& where,
     opening.known.insert(tab.id);
   }
   size_t next = live.size();
-  for (int i = 0; i < 2; ++i) {
-    if (panes[i] != 0) {
+  for (size_t i = 0; i < unit.size(); ++i) {
+    if (slots[i].tab != 0) {
       continue;
     }
-    const int32_t tab = backend_->OpenTab(where.instance, records[i]->url);
-    if (tab == 0 ||
-        !backend_->SetTabTag(where.instance, tab, records[i]->guid)) {
-      // A pane that did not open: no split is forced (Mac :1540-1543).
+    const int32_t tab = backend_->OpenTab(where.instance, unit[i].url);
+    if (tab == 0 || !backend_->SetTabTag(where.instance, tab, unit[i].guid)) {
+      // A pane that did not open: no split is forced (Mac :1553-1557).
       opening_.erase(where.instance);
       return;
     }
     Bound(where.instance, tab);
-    panes[i] = tab;
-    at[i] = next++;
+    slots[i].tab = tab;
+    slots[i].at = next++;
   }
   opening_.erase(where.instance);
-  // An open pane in another split: Mac would add the other pane to that
-  // split (:1585-1592), which makes more than a pair: no split is
-  // forced, the pane pressed is shown.
-  if (!split[0].empty() || !split[1].empty()) {
-    backend_->ActivateTab(where.instance, panes[focused_slot]);
+  // A split a pane is still in (the first in the grid's order): the others
+  // join it, each at the slot of its place in the unit (Mac :1600-1609).
+  const auto kept = std::find_if(slots.begin(), slots.end(), [](const Slot& s) {
+    return !s.split.empty();
+  });
+  if (kept != slots.end()) {
+    const std::string split = kept->split;
+    for (size_t i = 0; i < slots.size(); ++i) {
+      if (slots[i].split.empty()) {
+        backend_->AddTabToSplit(where.instance, split, slots[i].tab,
+                                static_cast<int>(i));
+      }
+    }
+    backend_->ActivateTab(where.instance, slots[focused].tab);
     return;
   }
-  // As OpenPagesAsSplit: made side by side with the focus on the primary
-  // pane, then stacked if stored so (:1596, the stored layout).
+  // No split left (:1610): made of all panes with the stored layout. As
+  // OpenPagesAsSplit: the first two side by side, the focus on the primary
+  // pane, stacked if stored so; then each further pane joins at its slot.
+  const size_t primary = focused < 2 ? focused : 0;
   const std::string made = backend_->CreateSplit(
-      where.instance, panes[focused_slot], panes[1 - focused_slot], false);
+      where.instance, slots[primary].tab, slots[1 - primary].tab, false);
   if (made.empty()) {
-    backend_->ActivateTab(where.instance, panes[focused_slot]);
+    backend_->ActivateTab(where.instance, slots[focused].tab);
     return;
   }
-  if (first.layout == "horizontal") {
+  if (unit.front().layout == "horizontal") {
     backend_->SetSplitLayout(where.instance, made, true);
   }
-  // The framework orders the panes by strip position; the records' order
-  // is the slots' (:1587).
-  if (at[0] > at[1]) {
+  // The framework orders a pair by strip position; the grid's order is the
+  // slots' (:1577).
+  if (slots[0].at > slots[1].at) {
     backend_->ReverseSplit(where.instance, made);
+  }
+  for (size_t i = 2; i < slots.size(); ++i) {
+    if (!backend_->AddTabToSplit(where.instance, made, slots[i].tab,
+                                 static_cast<int>(i))) {
+      break;
+    }
+  }
+  if (focused != primary) {
+    backend_->ActivateTab(where.instance, slots[focused].tab);
   }
 }
 
@@ -444,6 +458,12 @@ void PinnedActions::PinSplit(const Where& where,
   if (!store_ || split.tabs.size() < 2 || split.tabs.size() > 4) {
     return;
   }
+  // A store that keeps smaller units (the old local store keeps pairs) is
+  // asked before a pane leaves its group: nothing changes when it would
+  // refuse.
+  if (split.tabs.size() > store_->MaxPinUnitPanes()) {
+    return;
+  }
   std::vector<const TabItem*> panes;
   for (int32_t id : split.tabs) {
     const TabItem* pane = FindTab(tabs, id);
@@ -510,6 +530,14 @@ void PinnedActions::UnpinSplit(const Where& where,
   const std::vector<const PinRecord*> unit =
       record ? UnitOf(records, *record) : std::vector<const PinRecord*>();
   if (unit.empty()) {
+    if (record && !record->unit.empty()) {
+      // Named in a unit that is not whole here: deleting this pane alone
+      // would shrink the unit on every device, so nothing is written.
+      if (problem_) {
+        problem_("unpin split: the pinned split is not whole; nothing written");
+      }
+      return;
+    }
     Unpin(where, tabs, guid);
     return;
   }
@@ -521,38 +549,46 @@ void PinnedActions::UnpinSplit(const Where& where,
   }
   const bool all_open =
       std::find(open.begin(), open.end(), nullptr) == open.end();
-  // A pane of a pair is closed (Mac movePinnedTabOut,
-  // BrowserState.swift:8932-8940, and unpinClosedPinnedSplit,
-  // BrowserState+Split.swift:387-398): every record needs its address; the
-  // unit goes, the addresses open as one normal split with the stored
-  // layout, and the open pane closes so its page is not left twice. Mac
-  // closes it first; here it closes once the new split is there (all in
-  // this task, the page is told only the end), so a refused record or a
-  // split that does not open loses no page, and a window's last tab is
-  // never closed before another opens. A wider unit with a pane closed is
-  // left as it is: its reopening is not built yet.
+  // A pane is closed (Mac movePinnedTabOut, BrowserState.swift:8932-8940,
+  // and unpinClosedPinnedSplit, BrowserState+Split.swift:387-398): every
+  // record needs its address; the unit is deleted first (as Mac), then every
+  // saved address gets a tab, as one normal split in the grid's order with
+  // the stored layout when the framework makes it. The open panes close so
+  // no page is left twice, and only when the split was made: Mac closes
+  // them first; here they close after (all in this task, the page is told
+  // only the end), so a split that does not open loses no page and a
+  // window's last tab is never closed before another opens.
   if (!all_open) {
-    if (unit.size() != 2) {
-      return;
+    std::vector<std::string> urls;
+    urls.reserve(unit.size());
+    for (const PinRecord* member : unit) {
+      if (member->url.empty()) {
+        return;
+      }
+      urls.push_back(member->url);
     }
-    const PinRecord pair[2] = {*unit[0], *unit[1]};
-    if (pair[0].url.empty() || pair[1].url.empty()) {
-      return;
+    const bool stacked = unit.front()->layout == "horizontal";
+    std::vector<std::string> guids;
+    guids.reserve(unit.size());
+    for (const PinRecord* member : unit) {
+      guids.push_back(member->guid);
     }
-    if (!store_->RemovePinUnit(pair[0].guid, where.profile_id,
+    if (!store_->RemovePinUnit(guids.front(), where.profile_id,
                                where.space_id)) {
       return;
     }
-    for (const PinRecord& record : pair) {
-      icons_.erase(record.guid);
+    std::vector<int32_t> live;
+    for (size_t i = 0; i < guids.size(); ++i) {
+      icons_.erase(guids[i]);
+      if (open[i]) {
+        live.push_back(open[i]->id);
+      }
     }
-    const TabItem* live = open[0] ? open[0] : open[1];
-    if (live) {
-      Release(where.instance, live->id);
+    for (int32_t tab : live) {
+      Release(where.instance, tab);
     }
     const std::string made =
-        OpenPagesAsSplit(*backend_, where.instance, {pair[0].url, pair[1].url},
-                         pair[0].layout == "horizontal");
+        OpenPagesAsSplit(*backend_, where.instance, urls, stacked);
     // Mac opens it at the new-tab position (openURLsAsSplit(insertionIndex:)
     // in unpinClosedPinnedSplit): one move takes the whole split.
     if (anchor != 0 && !made.empty()) {
@@ -566,8 +602,10 @@ void PinnedActions::UnpinSplit(const Where& where,
         }
       }
     }
-    if (live && !made.empty()) {
-      backend_->CloseTab(where.instance, live->id);
+    if (!made.empty()) {
+      for (int32_t tab : live) {
+        backend_->CloseTab(where.instance, tab);
+      }
     }
     return;
   }
@@ -609,8 +647,17 @@ bool PinnedActions::CloseSplitSavedInSidebar(const Where& where,
   const std::vector<PinRecord> records =
       store_->Pins(where.profile_id, where.space_id);
   const PinRecord* record = Find(records, pane->tag);
-  if (!record || record->unit.size() != 2) {
+  if (!record || UnitOf(records, *record).empty()) {
     return false;
+  }
+  // Only a split of pinned panes closes whole: one with a tab bound to no
+  // pinned record is an ordinary split (Mac isSplitMembersAllPinned,
+  // BrowserState+Split.swift:410-418, splitAllowsPaneRearrangement
+  // :1104-1106), whose Ctrl+W closes the one pane.
+  for (const TabItem& other : tabs) {
+    if (other.split_id == pane->split_id && !Find(records, other.tag)) {
+      return false;
+    }
   }
   // Copied before the closes, which may re-enter.
   std::vector<int32_t> panes;

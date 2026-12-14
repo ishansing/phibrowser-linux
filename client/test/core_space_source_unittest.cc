@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -23,8 +24,11 @@
 #include <vector>
 
 #include "client/phi_local_store.h"
+#include "client/pinned_actions.h"
 #include "client/space_host.h"
 #include "client/space_model.h"
+#include "client/tab_state.h"
+#include "client/test/fake_tab_backend.h"
 #include "client/test/space_source_contract.h"
 #include "gtest/gtest.h"
 #include "port/store/phi_store_files.h"
@@ -127,6 +131,35 @@ TEST_F(CoreSpaceSourceTest, AUnitOfThreeOrFourIsRefused_Core) {
                                   {pane, pane, pane, pane}, "vertical")
                   .empty());
   EXPECT_TRUE(pins->Pins("Default", "SPACE-A").empty());
+}
+
+// Pin Split of three asks this store first: its panes stay in their tab
+// group and nothing is pinned, rather than leaving the group for a unit the
+// store then refuses.
+TEST_F(CoreSpaceSourceTest, PinSplitOfThreeChangesNothingOnThisStore_Core) {
+  auto source = OpenCoreSpaceSource(UserDataDir());
+  EXPECT_EQ(source->Pins()->MaxPinUnitPanes(), 2u);
+  FakeTabBackend backend;
+  PinnedActions actions(&backend, source->Pins());
+  PinnedActions::Where where;
+  where.instance = 7;
+  where.profile_id = "Default";
+  where.space_id = "SPACE-A";
+  std::vector<TabItem> tabs;
+  TabSplit split;
+  split.id = "s1";
+  for (int32_t id = 5; id <= 7; ++id) {
+    TabItem pane;
+    pane.id = id;
+    pane.url = "https://p" + std::to_string(id) + "/";
+    pane.split_id = "s1";
+    pane.group_id = "g1";
+    tabs.push_back(pane);
+    split.tabs.push_back(id);
+  }
+  actions.PinSplit(where, tabs, split);
+  EXPECT_TRUE(backend.calls.empty());
+  EXPECT_TRUE(source->Pins()->Pins("Default", "SPACE-A").empty());
 }
 
 TEST_F(CoreSpaceSourceTest, AUrlNotInItsStoredFormIsKept_Core) {

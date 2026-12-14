@@ -782,14 +782,9 @@ MenuSpec BuildPinnedSplitMenu(const std::vector<PinCell>& panes,
   for (const PinCell& pane : panes) {
     open += pane.tab != 0 ? 1 : 0;
   }
-  // A pair keeps Unpin Split closed or open (Mac Tab+Sidebar.swift:79-97); a
-  // wider unit has it while every pane is open, as Unpin Split of a closed
-  // one is not built yet.
-  if (panes.size() == 2 || open == panes.size()) {
-    menu.items.push_back(
-        Item(menu_id::kUnpinSplit,
-             i18n::T("sidebar.tabContextMenu.unpinLiveSplit")));
-  }
+  // Unpin Split, open or closed (Mac Tab+Sidebar.swift:79-97).
+  menu.items.push_back(Item(menu_id::kUnpinSplit,
+                            i18n::T("sidebar.tabContextMenu.unpinLiveSplit")));
   // Mac's labels (Tab+Sidebar.swift:156-177), the layout the records keep
   // (:150-155, `?? .vertical`).
   TabSplit split;
@@ -806,9 +801,9 @@ MenuSpec BuildPinnedSplitMenu(const std::vector<PinCell>& panes,
     menu.items.push_back(std::move(copy));
   }
   menu.items.push_back(Separator());
-  // A pair's Close while a pane is open (Mac :461-464); a wider unit has
-  // none yet, as its closing whole is not built.
-  if (panes.size() == 2 && open != 0) {
+  // Close while a pane is open, for every pane count (Mac :461-464 asks of
+  // the first pane only).
+  if (open != 0) {
     menu.items.push_back(
         Item(menu_id::kClose, i18n::T("sidebar.tabContextMenu.closeTab")));
   }

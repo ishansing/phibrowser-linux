@@ -55,26 +55,25 @@ std::string OpenPagesAsSplit(TabBackend& tabs,
   if (urls.size() < 2) {
     return std::string();
   }
+  // Every address gets a tab whatever happens to the split: a step that is
+  // refused leaves the rest to open as normal tabs.
   const int32_t left = tabs.OpenTab(window, urls[0]);
-  if (left == 0) {
-    return std::string();
-  }
   const int32_t right = tabs.OpenTab(window, urls[1]);
-  if (right == 0) {
-    return std::string();
+  std::string made;
+  if (left != 0 && right != 0) {
+    made = tabs.CreateSplit(window, right, left, false);
   }
-  std::string made = tabs.CreateSplit(window, right, left, false);
-  if (made.empty()) {
-    return std::string();
-  }
-  if (horizontal) {
+  if (!made.empty() && horizontal) {
     tabs.SetSplitLayout(window, made, true);
   }
   for (size_t slot = 2; slot < urls.size(); ++slot) {
     const int32_t pane = tabs.OpenTab(window, urls[slot]);
+    if (made.empty()) {
+      continue;
+    }
     if (pane == 0 ||
         !tabs.AddTabToSplit(window, made, pane, static_cast<int>(slot))) {
-      return std::string();
+      made.clear();
     }
   }
   return made;

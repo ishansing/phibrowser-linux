@@ -72,6 +72,7 @@ class FakePinStore : public PinStore {
     }
     return guids;
   }
+  size_t MaxPinUnitPanes() const override { return max_unit_panes; }
   // As the core's DeletePin of a whole unit.
   bool RemovePinUnit(const std::string& guid,
                      const std::string&,
@@ -264,6 +265,8 @@ class FakePinStore : public PinStore {
   bool succeed = true;
   // CreatePinUnit alone refuses.
   bool unit_succeeds = true;
+  // What MaxPinUnitPanes answers.
+  size_t max_unit_panes = 4;
   bool usable = true;
   PinnedTabScope scope = PinnedTabScope::kProfile;
   PinScopeChange change_result = PinScopeChange::kChanged;

@@ -58,6 +58,8 @@ class PinsSource final : public PinStore {
                         const std::string& space_id,
                         const std::string& url,
                         const std::string& title) override;
+  // The core's limit (phi_host.proto NewPin.panes).
+  size_t MaxPinUnitPanes() const override { return 4; }
   std::vector<std::string> CreatePinUnit(const std::string& profile_id,
                                          const std::string& space_id,
                                          const std::vector<PinPane>& panes,

@@ -556,8 +556,11 @@ void PinnedBookmarksUi::OnPinnedMenuResult(phi_framework::ShellId shell,
   if (!unit.empty()) {
     // A pinned split's cell: its rows act on every pane.
     if (id == menu_id::kUnpinSplit) {
-      pinned_->UnpinSplit(where, tabs, guid);
-      host_.RefreshAllTabs();
+      // As the press: without a presented Browser no tab can open.
+      if (where.instance != 0) {
+        pinned_->UnpinSplit(where, tabs, guid);
+        host_.RefreshAllTabs();
+      }
     } else if (id == menu_id::kClose) {
       std::vector<int32_t> open;
       for (const PinCell& pane : unit) {

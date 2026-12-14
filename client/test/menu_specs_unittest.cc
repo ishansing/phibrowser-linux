@@ -984,14 +984,14 @@ TEST(PinnedMenu, AClosedStackedPinnedSplit) {
 }
 
 // Three or four panes (Mac :172-177): "Copy Pane N URL" from 1, in the
-// cell's order. Unpin Split while every pane is open; no Close (the closing
-// of a wider unit whole and its reopening are not built yet).
+// cell's order. Unpin Split in every state (:79-97) and Close while a pane is
+// open: the same rows as a pair's.
 TEST(PinnedMenu, ALivePinnedSplitOfThreeOrFour) {
   const MenuSpec three = BuildPinnedSplitMenu(
       {Pane("a", 5), Pane("b", 6), Pane("c", 7)}, true, 1, 2);
   EXPECT_EQ(Labels(three),
             (StrList{"Unpin Split", "Copy Pane 1 URL", "Copy Pane 2 URL",
-                     "Copy Pane 3 URL", "-", "Close Other Tabs"}));
+                     "Copy Pane 3 URL", "-", "Close", "Close Other Tabs"}));
   EXPECT_EQ(Find(three.items, "copy_pane:2")->copy, "https://now/");
   const MenuSpec four = BuildPinnedSplitMenu(
       {Pane("a", 5, "horizontal"), Pane("b", 6, "horizontal"),
@@ -999,21 +999,34 @@ TEST(PinnedMenu, ALivePinnedSplitOfThreeOrFour) {
       true, 1, 2);
   EXPECT_EQ(Ids(four),
             (StrList{"unpin_split", "copy_pane:0", "copy_pane:1", "copy_pane:2",
-                     "copy_pane:3", "-", "close_others"}));
+                     "copy_pane:3", "-", "close", "close_others"}));
   EXPECT_EQ(Find(four.items, "copy_pane:3")->label, "Copy Pane 4 URL");
 }
 
-TEST(PinnedMenu, APinnedSplitOfThreeWithAPaneClosedHasNoUnpinSplit) {
+TEST(PinnedMenu, APinnedSplitOfThreeOrFourPartlyOpen) {
   const MenuSpec menu = BuildPinnedSplitMenu(
-      {Pane("a", 5), Pane("b", 0), Pane("c", 7)}, false, 1, 2);
+      {Pane("a", 0), Pane("b", 0), Pane("c", 7)}, false, 1, 2);
   EXPECT_EQ(Labels(menu),
-            (StrList{"Copy Pane 1 URL", "Copy Pane 2 URL", "Copy Pane 3 URL",
-                     "-", "Close Other Tabs"}));
+            (StrList{"Unpin Split", "Copy Pane 1 URL", "Copy Pane 2 URL",
+                     "Copy Pane 3 URL", "-", "Close", "Close Other Tabs"}));
   EXPECT_EQ(Find(menu.items, "copy_pane:1")->copy, "https://b/");
   const MenuSpec four = BuildPinnedSplitMenu(
       {Pane("a", 5), Pane("b", 6), Pane("c", 7), Pane("d", 0)}, true, 1, 2);
-  EXPECT_EQ(Ids(four), (StrList{"copy_pane:0", "copy_pane:1", "copy_pane:2",
-                                "copy_pane:3", "-", "close_others"}));
+  EXPECT_EQ(Ids(four),
+            (StrList{"unpin_split", "copy_pane:0", "copy_pane:1", "copy_pane:2",
+                     "copy_pane:3", "-", "close", "close_others"}));
+}
+
+TEST(PinnedMenu, AClosedPinnedSplitOfThreeOrFour) {
+  const MenuSpec three = BuildPinnedSplitMenu(
+      {Pane("a", 0), Pane("b", 0), Pane("c", 0)}, true, 1, 2);
+  EXPECT_EQ(Ids(three), (StrList{"unpin_split", "copy_pane:0", "copy_pane:1",
+                                 "copy_pane:2", "-", "close_others"}));
+  const MenuSpec four = BuildPinnedSplitMenu(
+      {Pane("a", 0), Pane("b", 0), Pane("c", 0), Pane("d", 0)}, true, 1, 2);
+  EXPECT_EQ(Ids(four),
+            (StrList{"unpin_split", "copy_pane:0", "copy_pane:1", "copy_pane:2",
+                     "copy_pane:3", "-", "close_others"}));
 }
 
 // A pair with one pane closed keeps Unpin Split and Close (Mac

@@ -350,8 +350,10 @@ int32_t OpenNewTabAsSplit(TabBackend& tabs,
 // Each further address then opens in the foreground and joins at the end
 // (:596-611, :2063), so the last pane is the active one. All in the
 // caller's task, so the page is told of the finished split alone (the
-// framework batches its tab changes). The split's id; "" when a step failed,
-// and the tabs opened by then stay as they are.
+// framework batches its tab changes). Every address gets a tab whatever
+// happens to the split: when an open, the split or a join is refused, the
+// remaining addresses still open, as normal tabs. The split's id; "" when a
+// step failed.
 std::string OpenPagesAsSplit(TabBackend& tabs,
                              int64_t window,
                              const std::vector<std::string>& urls,

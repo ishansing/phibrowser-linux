@@ -1148,11 +1148,19 @@ struct ClientDelegate::Account final
     // One that is still on its way is closed when it comes.
     owner->shell_->ForgetLoginBrowser();
     const int64_t login = owner->shell_->login_browser();
-    if (login != 0) {
-      if (FrameworkPort* port = owner->port()) {
+    if (login == 0) {
+      return;
+    }
+    // From a task: this may run inside the auth callback, which the
+    // framework calls from the navigation throttle of this Browser's own
+    // tab. Closing it there destroys the navigation under the throttle.
+    // A Browser already gone by then is not found and nothing happens.
+    ClientDelegate* const delegate = owner;
+    owner->shell_->PostClosure(0, [delegate, login] {
+      if (FrameworkPort* port = delegate->port()) {
         port->CloseBrowserWindow(login);
       }
-    }
+    });
   }
 
   ClientDelegate* owner;

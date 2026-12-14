@@ -2251,6 +2251,7 @@ TEST_F(DelegateOnboardingTest, CancellingEndsTheSignInAndClosesItsBrowser) {
   framework_.RequestedBrowser(300, port_.incognito_token);
   PageSends(R"({"v":1,"type":"onb_cancel_sign_in"})");
   EXPECT_FALSE(auth_.signing_in());
+  host_.RunTasks();  // The Browser is closed from a task.
   EXPECT_EQ(port_.log.back(), "close-browser:300");
   EXPECT_TRUE(PageShows("login"));
 }
@@ -2353,6 +2354,87 @@ TEST_F(DelegateOnboardingTest, ARefusalAtTheCallbackHidesTheSignInBrowser) {
   host_.RunTasks();
   EXPECT_EQ(host_.presented_instance(window_.shell()), 0);
   EXPECT_EQ(port_.log.back(), "close-browser:300");
+}
+
+// The framework calls OnAuthCallbackUrl from inside the navigation throttle
+// of the sign-in Browser's own tab (phi_framework_api.h: "return fast, defer
+// the work"). Closing that Browser there destroys the navigation under the
+// throttle; the release build then crashed when the user declined. A refusal
+// ends the sign-in at once, so its close must wait for a task.
+TEST_F(DelegateOnboardingTest,
+       ARefusalClosesTheSignInBrowserOnlyAfterTheCallbackReturned) {
+  StartOnboarding();
+  PageSends(R"({"v":1,"type":"onb_sign_in"})");
+  framework_.RequestedBrowser(300, port_.incognito_token);
+  host_.RunTasks();
+  port_.log.clear();
+  bool taken = false;
+  delegate_.OnAuthCallbackUrl(
+      ("com.example.App://auth.example.test/macos/com.example.App/callback"
+       "?error=access_denied&error_description=User%20did%20not%20authorize"
+       "&state=" +
+       Base64UrlEncode(std::string(16, 'x')))
+          .c_str(),
+      &taken);
+  EXPECT_TRUE(taken);
+  EXPECT_EQ(std::find(port_.log.begin(), port_.log.end(), "close-browser:300"),
+            port_.log.end())
+      << "closed inside the framework's callback";
+  // The failure shows at once (Mac LoginViewController.swift:411-425).
+  EXPECT_FALSE(auth_.signing_in());
+  EXPECT_TRUE(PageShows("signingIn"));
+  EXPECT_TRUE(JsonEq(R"(true)", Member(LastPage(), "sign_in_failed")));
+  host_.RunTasks();
+  EXPECT_NE(std::find(port_.log.begin(), port_.log.end(), "close-browser:300"),
+            port_.log.end());
+}
+
+// The same when the code exchange ends before the callback returns (an HTTP
+// client may answer at once), whether it fails or succeeds.
+class DelegateOnboardingExchangeTest : public DelegateOnboardingTest {
+ protected:
+  void ExchangeEndsInsideTheCallback(const std::string& token_answer) {
+    StartOnboarding();
+    PageSends(R"({"v":1,"type":"onb_sign_in"})");
+    framework_.RequestedBrowser(300, port_.incognito_token);
+    host_.RunTasks();
+    port_.log.clear();
+    http_.Answer(FakeHttp::Ok(token_answer));
+    bool taken = false;
+    delegate_.OnAuthCallbackUrl(
+        ("com.example.App://auth.example.test/macos/com.example.App/callback"
+         "?code=C&state=" +
+         Base64UrlEncode(std::string(16, 'x')))
+            .c_str(),
+        &taken);
+    EXPECT_TRUE(taken);
+    EXPECT_FALSE(auth_.signing_in());
+    EXPECT_EQ(
+        std::find(port_.log.begin(), port_.log.end(), "close-browser:300"),
+        port_.log.end())
+        << "closed inside the framework's callback";
+    host_.RunTasks();
+    EXPECT_NE(
+        std::find(port_.log.begin(), port_.log.end(), "close-browser:300"),
+        port_.log.end());
+  }
+};
+
+TEST_F(DelegateOnboardingExchangeTest,
+       AFailedExchangeInsideTheCallbackClosesTheBrowserAfterIt) {
+  ExchangeEndsInsideTheCallback(R"({"error":"invalid_grant"})");
+  EXPECT_FALSE(auth_.signed_in());
+  EXPECT_TRUE(JsonEq(R"(true)", Member(LastPage(), "sign_in_failed")));
+}
+
+TEST_F(DelegateOnboardingExchangeTest,
+       ASignInFinishedInsideTheCallbackClosesTheBrowserAfterIt) {
+  ExchangeEndsInsideTheCallback(
+      R"({"access_token":"AT","refresh_token":"RT","id_token":")" +
+      OnboardingIdToken("auth0|abc", "Ann", "ann@example.org") +
+      R"(","expires_in":86400})");
+  EXPECT_TRUE(auth_.signed_in());
+  EXPECT_TRUE(PageShows("setName"));
 }
 
 // Another attempt's callback is taken too, so the framework puts a new tab
@@ -2597,6 +2679,7 @@ TEST_F(DelegateSignInWaitTest, TheButtonAfterATimeoutEndsTheSignIn) {
   TimeoutFires();
   PageSends(R"({"v":1,"type":"onb_cancel_sign_in"})");
   EXPECT_FALSE(auth_.signing_in());
+  host_.RunTasks();  // The Browser is closed from a task.
   EXPECT_EQ(Closes(300), 1u);
   EXPECT_TRUE(PageShows("login"));
   EXPECT_FALSE(TimedOut());
@@ -3400,6 +3483,7 @@ TEST_F(GuestSignInDelegateTest, ClosingTheLoginWindowEndsTheSignInAndNoMore) {
   EXPECT_EQ(0, host_.quit_requests);
   EXPECT_FALSE(auth_.signing_in());
   EXPECT_FALSE(auth_.signed_in());
+  host_.RunTasks();  // The Browser is closed from a task.
   EXPECT_NE(std::find(port_.log.begin(), port_.log.end(), "close-browser:300"),
             port_.log.end());
   EXPECT_TRUE(Closed(onboarding));

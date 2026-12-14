@@ -371,7 +371,7 @@ class ScopeTest(unittest.TestCase):
              "multi-window",
              "new-tab-position",
              "omnibox",
-             "onboarding",
+             "onboarding", "onboarding-decline",
              "onboarding-scale", "onboarding-scale-small",
              "onboarding-slow-sign-in", "open-source-build", "overlay-dialogs",
              "overlay-host", "overlay-menus", "overlay-store", "page-frame",

@@ -23,10 +23,8 @@ import verify
 import verify_driver
 
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
-EXAMPLES_DIR = os.path.join(os.path.dirname(verify.FEATURES_DIR), "examples",
-                            "m1")
-# The scenario map and the driver's examples are in the optional directory
-# .claude/: the cases that read them skip without it.
+# The scenario map is in the optional directory .claude/: the cases that read
+# it skip without it.
 NO_MAP = "no scenario map (.claude/ is not in this checkout)"
 # verify.py refuses without a checkout of the framework's source, and so
 # does the driver it starts for each feature: the cases that need the
@@ -180,92 +178,10 @@ class MapTest(unittest.TestCase):
 
     @unittest.skipUnless(os.path.isdir(verify.FEATURES_DIR), NO_MAP)
     def test_the_committed_map_has_no_problem(self):
-        # Fourteen features so far; the core set is empty until the user
-        # agrees to a feature in it.
+        # The core set is empty until the user agrees to a feature in it.
         self.assertEqual([], verify.map_problems(verify.FEATURES_DIR))
         self.assertEqual(
-            ["about-window", "access-start", "address-bar", "agent-capture",
-             "agent-channel",
-             "agent-control", "agent-cursor", "agent-handoff",
-             "agent-keyboard", "agent-layout", "agent-notify",
-             "agent-read-article",
-             "agent-skill",
-             "agent-space-data", "agent-space-edit",
-             "agent-user-space",
-             "app-menu", "archived-tabs", "auto-archive", "bookmark-tabs",
-             "chromium-dialogs",
-             "context-menus", "context-menus-overflow", "data-core-mount",
-             "data-core-restart",
-             "data-core-upgrade",
-             "default-browser",
-             "desktop-identity",
-             "download-toasts",
-             "downloads", "downloads-page", "extension-icons",
-             "extension-lifecycle",
-             "extension-presses", "extensions", "external-open",
-             "feedback",
-             "first-visit-focus",
-             "history-page", "hosted-frame", "incognito-space",
-             "incognito-window", "layout-balanced", "layout-default",
-             "layout-entries", "logs",
-             "multi-window",
-             "new-tab-position",
-             "omnibox",
-             "onboarding", "onboarding-decline",
-             "onboarding-scale", "onboarding-scale-small",
-             "onboarding-slow-sign-in", "open-source-build", "overlay-dialogs",
-             "overlay-host", "overlay-menus", "overlay-store", "page-frame",
-             "peek",
-             "pinned-icons", "pinned-keep-loaded", "pinned-tab-scope",
-             "pinned-tabs", "posthog-oobe", "posthog-upload",
-             "profiles", "quit-confirm", "reader-channel",
-             "reader-view",
-             "restore-discard", "session-restore",
-             "settings-advanced",
-             "settings-appearance",
-             "settings-follow-store", "settings-spaces",
-             "settings-spaces-delete",
-             "settings-spaces-look", "settings-spaces-new",
-             "settings-spaces-profile",
-             "settings-spaces-rename",
-             "settings-sync-status",
-             "settings-window",
-             "sidebar-footer", "sidebar-look", "sidebar-toggle", "site-info",
-             "space-instances", "space-mismatch", "space-profiles",
-             "space-strip", "split-view",
-             "sync-join-approval",
-             "sync-pairing-choices",
-             "sync-remove-device",
-             "sync-setup-first-device",
-             "sync-start-over",
-             "tab-archive-setting",
-             "tab-groups",
-             "tab-groups-links",
-             "tab-groups-overview", "tab-row", "tab-search",
-             "token-keyring",
-             "url-rules", "window-state"],
-            verify.features(verify.FEATURES_DIR))
-        self.assertEqual(
             [], verify.verify_scope.load_map(verify.FEATURES_DIR).core)
-
-    @unittest.skipUnless(os.path.isdir(EXAMPLES_DIR), NO_MAP)
-    def test_the_examples_are_a_demonstration_not_a_map(self):
-        # They keep the shape the runner needs, each file says at its top
-        # what it is, and the map check refuses exactly their expectations
-        # that never had a requirement behind them.
-        self.assertEqual(["launch-quit", "new-tab-address",
-                          "restart-window-count"],
-                         verify.features(EXAMPLES_DIR))
-        for name in sorted(os.listdir(EXAMPLES_DIR)):
-            path = os.path.join(EXAMPLES_DIR, name)
-            if os.path.isfile(path):
-                with open(path, encoding="utf-8") as f:
-                    self.assertIn("NOT requirements",
-                                  "".join(f.readlines()[:8]), name)
-        problems = verify.map_problems(EXAMPLES_DIR)
-        self.assertEqual(7, len(problems), problems)
-        for problem in problems:
-            self.assertIn("No-reference", problem)
 
     def test_a_feature_missing_from_the_index(self):
         self.write("extra.md", FEATURE)

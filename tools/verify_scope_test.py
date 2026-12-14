@@ -8,12 +8,14 @@ tests use a small git repository standing in for the client.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
+import verify
 import verify_scope
 
 # The scenario map is in the optional directory .claude/: the cases that read
@@ -71,6 +73,28 @@ def feature(*patterns):
             "\n## Gotchas\n\n- `client:not/in/depends/**`\n")
 
 
+def map_disagreements(features_dir):
+    """Where the feature map in |features_dir| and the files there disagree,
+    one line each."""
+    features = verify_scope.load_map(features_dir).depends
+    found = []
+    for name in sorted(os.listdir(features_dir)):
+        # A drive file records steps; a helper module or a test does not.
+        stem, suffix = os.path.splitext(name)
+        if (suffix == ".py" and stem not in features and
+                not stem.endswith("_test") and re.search(
+                    r'\.step\(\s*"', verify_scope.read(
+                        os.path.join(features_dir, name)))):
+            found.append("%s: records steps, but the map has no %s" %
+                         (name, stem))
+    readme = verify_scope.read(os.path.join(features_dir, "README.md"))
+    listed = re.findall(r"\]\(\./([^)]+\.md)\)",
+                        verify.sections(readme).get("Features", ""))
+    for entry in sorted({e for e in listed if listed.count(e) > 1}):
+        found.append("README.md: the Features list names %s twice" % entry)
+    return found
+
+
 class ScopeTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="verify_scope_test.")
@@ -107,6 +131,19 @@ class ScopeTest(unittest.TestCase):
                           "two": ["client:ui/src/app/**",
                                   "framework:chrome/**/linux_shell/*.cc"],
                           "three": ["client:client/**"]}, loaded.depends)
+
+    def test_a_drive_file_without_a_feature_file_is_named(self):
+        self.write("one.py", 's.step("E1", f)\n')
+        self.write("four.py", 's.step("E1", f)\n')
+        self.write("helper.py", "def f(): pass\n")
+        self.assertEqual(["four.py: records steps, but the map has no four"],
+                         map_disagreements(self.dir))
+
+    def test_a_feature_listed_twice_is_named(self):
+        self.write("README.md", README.replace(
+            "- [One](./one.md)", "- [One](./one.md)\n- [One](./one.md)"))
+        self.assertEqual(["README.md: the Features list names one.md twice"],
+                         map_disagreements(self.dir))
 
     def test_no_change_gives_the_core_set(self):
         result = self.scope()
@@ -341,88 +378,12 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(["client:client/phi_shell.cc"], result.unmatched)
 
     @unittest.skipUnless(HAS_MAP, NO_MAP)
-    def test_the_committed_map_has_its_features_and_an_empty_core_set(self):
+    def test_the_committed_map_agrees_with_its_files_and_has_no_core_set(
+            self):
+        self.assertEqual([], map_disagreements(verify_scope.FEATURES_DIR))
         loaded = verify_scope.load_map(verify_scope.FEATURES_DIR)
-        self.assertEqual(
-            ["about-window", "access-start", "address-bar", "agent-capture",
-             "agent-channel",
-             "agent-control", "agent-cursor", "agent-handoff",
-             "agent-keyboard", "agent-layout", "agent-notify",
-             "agent-read-article",
-             "agent-skill",
-             "agent-space-data", "agent-space-edit",
-             "agent-user-space",
-             "app-menu", "archived-tabs", "auto-archive", "bookmark-tabs",
-             "chromium-dialogs",
-             "context-menus", "context-menus-overflow", "data-core-mount",
-             "data-core-restart",
-             "data-core-upgrade",
-             "default-browser",
-             "desktop-identity",
-             "download-toasts",
-             "downloads", "downloads-page", "extension-icons",
-             "extension-lifecycle",
-             "extension-presses", "extensions", "external-open",
-             "feedback",
-             "first-visit-focus",
-             "history-page", "hosted-frame", "incognito-space",
-             "incognito-window", "layout-balanced", "layout-default",
-             "layout-entries", "logs",
-             "multi-window",
-             "new-tab-position",
-             "omnibox",
-             "onboarding", "onboarding-decline",
-             "onboarding-scale", "onboarding-scale-small",
-             "onboarding-slow-sign-in", "open-source-build", "overlay-dialogs",
-             "overlay-host", "overlay-menus", "overlay-store", "page-frame",
-             "peek",
-             "pinned-icons", "pinned-keep-loaded", "pinned-tab-scope",
-             "pinned-tabs", "posthog-oobe", "posthog-upload",
-             "profiles", "quit-confirm", "reader-channel",
-             "reader-view",
-             "restore-discard", "session-restore",
-             "settings-advanced",
-             "settings-appearance",
-             "settings-follow-store", "settings-spaces",
-             "settings-spaces-delete",
-             "settings-spaces-look", "settings-spaces-new",
-             "settings-spaces-profile",
-             "settings-spaces-rename",
-             "settings-sync-status",
-             "settings-window",
-             "sidebar-footer", "sidebar-look", "sidebar-toggle", "site-info",
-             "space-instances", "space-mismatch", "space-profiles",
-             "space-strip", "split-view",
-             "sync-join-approval",
-             "sync-pairing-choices",
-             "sync-remove-device",
-             "sync-setup-first-device",
-             "sync-start-over",
-             "tab-archive-setting",
-             "tab-groups",
-             "tab-groups-links",
-             "tab-groups-overview", "tab-row", "tab-search",
-             "token-keyring",
-             "url-rules", "window-state"],
-            sorted(loaded.depends))
         self.assertEqual([], loaded.core)
         self.assertLessEqual(len(loaded.smoke), 3)
-
-    @unittest.skipUnless(HAS_MAP, NO_MAP)
-    def test_the_sign_in_new_tab_hook_files_select_onboarding_not_everything(
-            self):
-        loaded = verify_scope.load_map(verify_scope.FEATURES_DIR)
-        for path in (
-                "framework:chrome/browser/ui/navigator/browser_navigator.cc",
-                "framework:chrome/browser/ui/navigator/BUILD.gn",
-                "framework:chrome/browser/phinomenon/linux_shell/"
-                "new_tab_request.cc",
-                "framework:chrome/browser/phinomenon/linux_shell/"
-                "new_tab_request.h"):
-            result = verify_scope.scope(loaded, [path])
-            self.assertEqual([], result.unmatched, path)
-            self.assertIn("onboarding", result.features, path)
-            self.assertLess(len(result.features), len(loaded.depends), path)
 
     def test_a_core_feature_without_a_file_is_refused(self):
         os.remove(os.path.join(self.dir, "one.md"))

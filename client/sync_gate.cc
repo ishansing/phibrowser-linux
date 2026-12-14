@@ -14,7 +14,7 @@
 namespace phi_client {
 
 bool SyncSwitchOn(const char* value) {
-  return value != nullptr && std::string_view(value) == "1";
+  return value == nullptr || std::string_view(value) != "0";
 }
 
 bool SyncOfferedInThisBuild(const SyncGateInputs& inputs) {

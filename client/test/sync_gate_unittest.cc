@@ -14,17 +14,17 @@
 namespace phi_client {
 namespace {
 
-// --- PHI_LINUX_SYNC=1, read once ---
+// --- PHI_LINUX_SYNC, read once: only "0" turns sync off ---
 
-TEST(SyncGateTest, OnlyTheValueOneTurnsTheSwitchOn) {
-  EXPECT_TRUE(SyncSwitchOn("1"));
-  EXPECT_FALSE(SyncSwitchOn(nullptr));
-  EXPECT_FALSE(SyncSwitchOn(""));
+TEST(SyncGateTest, OnlyTheValueZeroTurnsTheSwitchOff) {
   EXPECT_FALSE(SyncSwitchOn("0"));
-  EXPECT_FALSE(SyncSwitchOn("true"));
-  EXPECT_FALSE(SyncSwitchOn("yes"));
-  EXPECT_FALSE(SyncSwitchOn(" 1"));
-  EXPECT_FALSE(SyncSwitchOn("11"));
+  EXPECT_TRUE(SyncSwitchOn(nullptr));
+  EXPECT_TRUE(SyncSwitchOn(""));
+  EXPECT_TRUE(SyncSwitchOn("1"));
+  EXPECT_TRUE(SyncSwitchOn("false"));
+  EXPECT_TRUE(SyncSwitchOn("no"));
+  EXPECT_TRUE(SyncSwitchOn(" 0"));
+  EXPECT_TRUE(SyncSwitchOn("00"));
 }
 
 // --- The predicate: every combination of its inputs ---
@@ -65,10 +65,31 @@ TEST(SyncGateTest, StartOverRequestsForCanaryAndTheTestOrigin) {
 
 // --- PlanSync: the command line and the switch's value, together ---
 
-TEST(SyncGateTest, NoSwitchesAndNoVariablePlanNoSync) {
+TEST(SyncGateTest, NoSwitchesAndNoVariablePlanTheChannelsService) {
   const SyncPlan plan = PlanSync({"chrome"}, nullptr,
                                  /*supports_authentication=*/true);
+  EXPECT_TRUE(plan.offered);
+  EXPECT_EQ(SyncBaseUrl({}), plan.base_url);
+}
+
+TEST(SyncGateTest, TheVariableZeroPlansNoSync) {
+  const SyncPlan plan = PlanSync({"chrome"}, "0",
+                                 /*supports_authentication=*/true);
   EXPECT_FALSE(plan.offered);
+}
+
+// A test account never reaches the real service, with no variable either.
+TEST(SyncGateTest, TheAuthTestOriginAlonePlansNoSyncWithoutTheVariable) {
+  const SyncPlan plan =
+      PlanSync({"chrome", "--phi-auth-test-origin=http://127.0.0.1:7001"},
+               nullptr, /*supports_authentication=*/true);
+  EXPECT_FALSE(plan.offered);
+}
+
+// A build without sign-in never syncs, with no variable either.
+TEST(SyncGateTest, WithoutSignInNoVariablePlansNoSync) {
+  EXPECT_FALSE(
+      PlanSync({"chrome"}, nullptr, /*supports_authentication=*/false).offered);
 }
 
 TEST(SyncGateTest, TheVariableAlonePlansTheChannelsServiceWithStartOver) {

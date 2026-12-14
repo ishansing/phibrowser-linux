@@ -10,19 +10,19 @@
 namespace phi_client {
 
 // The run-time switch of the data core's sync against a real service:
-// set to "1" at start, and only then, does this process
-// build a sync host for an account's store, in any build. The fake sync
-// service of a test (--phi-sync-test-origin) works without it.
+// sync is on, and this process builds a sync host for a signed-in
+// account's store, unless the variable is set to "0" at start. The fake
+// sync service of a test (--phi-sync-test-origin) does not ask it.
 inline constexpr char kPhiLinuxSyncSwitch[] = "PHI_LINUX_SYNC";
 
-// Whether the switch's value (getenv's answer, null when unset) turns sync
-// on: "1", nothing else.
+// Whether the switch's value (getenv's answer, null when unset) leaves sync
+// on: everything but "0".
 bool SyncSwitchOn(const char* value);
 
 // Everything "may this process sync" depends on, gathered by
 // the caller.
 struct SyncGateInputs {
-  // PHI_LINUX_SYNC=1 (SyncSwitchOn).
+  // PHI_LINUX_SYNC is not "0" (SyncSwitchOn).
   bool switch_on = false;
   // --phi-auth-test-origin was taken (AuthTestConfigFromArgs).
   bool auth_test_origin = false;

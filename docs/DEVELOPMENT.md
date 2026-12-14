@@ -32,7 +32,7 @@ not published. The last column says what each check does without it.
 | `python3 build-client.py --test --filter '<pattern>'` | Only the unit tests the googletest pattern matches, for a red-green loop; the whole set belongs to the final check. Builds like `--test`, and `--sanitize` and `--channel` take it too; write `--filter=<pattern>` when the pattern starts with `-`. The shared core's own tests do not run. Prints `filtered run: <n> of <m> tests (not a record)`, fails when no test matches, and `--check` and `--check-fast` refuse it. A whole run refuses a `GTEST_FILTER` left in the environment. | Runs; needs googletest. |
 | `python3 build-client.py --sanitize` | The unit tests under AddressSanitizer and UndefinedBehaviorSanitizer. | Runs; needs googletest. |
 | `python3 build-client.py --check-fast` | What the pre-commit hook checks, building nothing: clang-format, ASCII, the text catalogs, the data core's includes, that `.clang-format` and `.clang-tidy` equal the shared core's, and the page's types, ESLint, Stylelint and Prettier check. | Runs everything but clang-format, which is the framework's; one line says it was left out. |
-| `python3 build-client.py --check` | The check before review: `--check-fast`, then the x64 library, the unit tests, the sanitized unit tests, clang-tidy, shellcheck, every `tools/*_test.py` and `datacore/tools/*_test.py`, and the page tests with coverage. | Runs everything but clang-format and clang-tidy, one line each, and ends with a line saying the check was partial. Needs shellcheck and googletest. |
+| `python3 build-client.py --check` | The check before review: `--check-fast`, then the cheap steps (shellcheck, the quick `tools/*_test.py` and `datacore/tools/*_test.py`), the x64 library, then the long steps: the unit tests, the sanitized unit tests, clang-tidy, the slow tool tests and the page tests with coverage. A long step is not run again when a clean run with the same inputs is recorded (see below). | Runs everything but clang-format and clang-tidy, one line each, and ends with a line saying the check was partial. Needs shellcheck and googletest. |
 | `python3 build-client.py --tidy`, `--check-shell` | clang-tidy alone; the shell page in the framework's browser build. | Refused: they need the framework's source. |
 | `npm --prefix ui run check` | The page: types, ESLint, Stylelint, the Prettier check and the page tests. | Runs. |
 | `npm --prefix ui run test:coverage` | The page tests with coverage: the files under `ui/src/bridge/`, the page's half of the protocol, must stay at 90% of lines and 85% of branches. | Runs. |
@@ -42,6 +42,26 @@ not published. The last column says what each check does without it.
 | `python3 tools/<name>_test.py` | The tests of one tool. | Runs. The cases that run `tools/make_package.py` or `tools/verify.py`, which need the framework's source, and those of the framework's commit hook skip, each with its reason. |
 | `python3 tools/check_sh_test.py` | The shellcheck step (`tools/check_sh.py`). | Needs shellcheck: on `PATH` (`apt install shellcheck`) or named by `PHI_SHELLCHECK`; without it, it fails. |
 | `python3 datacore/tools/gen_host_codec_test.py` | The data core's message codec generator. | Needs the data core's source: run `python3 build-client.py` once first (it fetches it), or name an export file with `PHI_DATACORE_EXPORT`. |
+
+### What `--check` does not run again
+
+Each step of `--check` prints one line: `ran`, or `unchanged since a clean run`; the same lines, after the commit
+checked out, are appended to `out/check-record.txt`. The unit tests (also sanitized), the page tests and the tool
+tests that take long (`SLOW_TOOL_TESTS` in `build-client.py`) have a key: a SHA-256 over the files under the step's
+input roots as the working tree has them (tracked, and untracked but not ignored; an uncommitted edit counts), the
+versions of the tools it uses, its command line, the environment variables it reads and facts such as the channel
+and the framework's commit. After a clean run the key is recorded in `$PHI_CHECK_CACHE`, else
+`${XDG_CACHE_HOME:-~/.cache}/phi-linux-client/check`, shared by every checkout; a step whose key is recorded does
+not run again. A failed or interrupted run records nothing, and neither does a run during which an input changed.
+The other steps run every time: they take a few seconds, the library build is incremental, and clang-tidy leaves
+out by itself each unit of which nothing it reads changed.
+
+- The roots of each step are in `build-client.py` (`UNIT_TEST_ROOTS`, `PAGE_TEST_ROOTS` with what the page's
+  files import from elsewhere, `SLOW_TOOL_TESTS`). A step that starts to read something new needs a new root, or
+  a change there passes unseen; when in doubt, a root goes in.
+- System headers and libraries count through the compiler's version text, as for clang-tidy.
+- `PHI_CHECK_ALL=1` runs every step and clang-tidy on every unit (`PHI_TIDY_ALL=1`); a step recorded clean that
+  fails then loses its record, named in one line. Run it before a release.
 
 Format changed C++ lines with `clang-format` and the repository's `.clang-format` before you send them; in a plain
 clone `--check-fast` does not check them.

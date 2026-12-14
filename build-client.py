@@ -83,8 +83,18 @@ shellcheck over the shell scripts and the launcher (tools/check_sh.py), the
 script tests (tools/*_test.py, node --test tools/check_shell_test.mjs)
 and the page tests with coverage (npm run test:coverage; report in
 ui/coverage/; ui/src/bridge below 90% of lines or 85% of branches fails).
-Every step runs; the failed ones are named at the end. In a plain clone the
-last line says that the check was partial and which parts did not run.
+The cheap steps run first, then the library build, then the long ones. Every
+step runs, the failed ones are named at the end, but for a long step of
+which a clean run with the same inputs is recorded: the unit tests (also
+sanitized), the page tests and the slow tool tests have a key (step_key: the
+files under the step's input roots as the working tree has them, its tools'
+versions, its command line, the environment it reads, the channel and the
+framework), recorded after a clean run in $PHI_CHECK_CACHE, else
+${XDG_CACHE_HOME:-~/.cache}/phi-linux-client/check, shared by all
+checkouts. One line per step says "ran" or "unchanged since a clean run",
+and out/check-record.txt gets the same lines. PHI_CHECK_ALL=1 runs every
+step, clang-tidy on every unit. In a plain clone the last line says that the
+check was partial and which parts did not run.
 When the optional directory .claude/ is present (local additions, not part
 of this repository), the unit tests in .claude/tests/client/ are built and
 run with the others, and the script tests in .claude/tests/tools/ and
@@ -122,6 +132,7 @@ tests while ui/src has no file. --check-fast checks whatever is there.
 """
 
 import argparse
+import collections
 import concurrent.futures
 import contextlib
 import hashlib
@@ -236,8 +247,8 @@ TIDY_CACHE_FORMAT = "phi-tidy-1"
 TIDY_SAYS = "build-client: tidy: "
 TIDY_STORE_ENV = "PHI_TIDY_CACHE"
 TIDY_ALL_ENV = "PHI_TIDY_ALL"
-# What the store's file of a key holds.
-TIDY_CLEAN = b"clean\n"
+# What a store's file of a key holds (CleanStore).
+CLEAN = b"clean\n"
 # The recorded imports of the library (tools/check_library.py), one file per
 # architecture: x64 in imports.txt, the others in imports-<arch>.txt. The lists
 # can differ (outline atomics, builtins), so each is regenerated from its own
@@ -1338,29 +1349,36 @@ def tidy_jobs():
                             min(os.cpu_count() or 4, TIDY_JOBS_CAP))
 
 
-def tidy_store_dir():
-    """Where clean results are remembered, one for all checkouts."""
-    directory = os.environ.get(TIDY_STORE_ENV)
+def store_dir(variable, name):
+    """Where clean results are remembered, one for all checkouts: the
+    directory the environment variable |variable| names, else |name| in
+    the user's cache."""
+    directory = os.environ.get(variable)
     if directory:
         return os.path.abspath(directory)
     cache = (os.environ.get("XDG_CACHE_HOME") or
              os.path.join(os.path.expanduser("~"), ".cache"))
-    return os.path.join(cache, "phi-linux-client", "tidy")
+    return os.path.join(cache, "phi-linux-client", name)
 
 
-class TidyStore:
-    """The keys of units found clean, one file each. A store that cannot be
-    read or written is not believed and remembers nothing; it says so
-    once."""
+def tidy_store_dir():
+    return store_dir(TIDY_STORE_ENV, "tidy")
 
-    def __init__(self, directory):
+
+class CleanStore:
+    """The keys of what was found clean (a unit of clang-tidy's, a step of
+    the check's), one file each. A store that cannot be read or written is
+    not believed and remembers nothing; it says so once, after |says|."""
+
+    def __init__(self, directory, says=TIDY_SAYS):
         self.directory = directory
+        self.says = says
         self.complained = False
 
     def complain(self, error):
         if not self.complained:
             self.complained = True
-            print(TIDY_SAYS + "cannot use the store %s: %s" % (
+            print(self.says + "cannot use the store %s: %s" % (
                 self.directory, error))
 
     def holds(self, key):
@@ -1371,7 +1389,7 @@ class TidyStore:
             return False
         try:
             with open(os.path.join(self.directory, key), "rb") as f:
-                return f.read() == TIDY_CLEAN
+                return f.read() == CLEAN
         except FileNotFoundError:
             return False
         except OSError as error:
@@ -1384,7 +1402,7 @@ class TidyStore:
             os.makedirs(self.directory, exist_ok=True)
             handle, temporary = tempfile.mkstemp(dir=self.directory)
             with os.fdopen(handle, "wb") as f:
-                f.write(TIDY_CLEAN)
+                f.write(CLEAN)
             os.replace(temporary, os.path.join(self.directory, key))
         except OSError as error:
             self.complain(error)
@@ -1457,6 +1475,16 @@ def tidy_roots(repo, framework):
     return sorted(roots, key=lambda root: -len(root[0]))
 
 
+def placed(text, roots):
+    """|text| with each of |roots| (tidy_roots) replaced by its placeholder:
+    where a checkout is does not belong in a key."""
+    for root, placeholder in roots:
+        # The root as a whole path component, not as a prefix of one.
+        text = re.sub(re.escape(root) + r"(?![^/\"'])",
+                      lambda _: placeholder, text)
+    return text
+
+
 def tidy_key(entry, roots, version):
     """The key of one unit, of its compile database |entry|: a SHA-256 over
     what clang-tidy reads for it, as it is on disk now. None when that cannot
@@ -1470,24 +1498,18 @@ def tidy_key(entry, roots, version):
                                 for path in files):
         return None
 
-    def placed(text):
-        for root, placeholder in roots:
-            # The root as a whole path component, not as a prefix of one.
-            text = re.sub(re.escape(root) + r"(?![^/\"'])",
-                          lambda _: placeholder, text)
-        return text
-
     # Some checks (readability-identifier-naming) read the .clang-tidy of a
     # header's own directories, not only the unit's.
     configs = [config for path in files for root, _ in roots
                for config in tidy_configs(path, root)]
     try:
-        contents = sorted([placed(path), file_digest(path)]
+        contents = sorted([placed(path, roots), file_digest(path)]
                           for path in set(files + configs))
     except OSError:
         return None
     parts = [TIDY_CACHE_FORMAT, version, tidy_options("<repo>"),
-             placed(entry["file"]), [placed(a) for a in entry["arguments"]],
+             placed(entry["file"], roots),
+             [placed(a, roots) for a in entry["arguments"]],
              contents]
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
@@ -1528,7 +1550,7 @@ def tidy(clang_tidy, repo, files, framework=None):
     framework's source root). Prints how many ran. True when every unit run
     was clean; otherwise also prints the findings and returns False."""
     run_every_unit = tidy_runs_every_unit()
-    store = TidyStore(tidy_store_dir())
+    store = CleanStore(tidy_store_dir())
     roots = tidy_roots(repo, framework)
     # One reading of the database for the keys and for clang-tidy: another
     # run in this checkout rewrites the file.
@@ -1721,102 +1743,459 @@ def check_fast(repo, clang_format):
     return failed
 
 
-def check_steps(repo):
-    """The steps --check runs after the fast check, in order, as (name,
-    command, directory, fix), and a line for each group of steps left out
-    because |repo| has nothing for them yet. A new step is one more entry
-    here."""
+# --check does not run again a slow step of which a clean run with the same
+# inputs is recorded (step_key), and runs the cheap steps first.
+CHECK_CACHE_FORMAT = "phi-check-1"
+CHECK_SAYS = "build-client: check: "
+CHECK_STORE_ENV = "PHI_CHECK_CACHE"
+CHECK_ALL_ENV = "PHI_CHECK_ALL"
+UNCHANGED = "unchanged since a clean run"
+CHECK_RECORD = ("out", "check-record.txt")
+# The phases, in the order they run: the cheap steps (each well under ten
+# seconds) first, so that what they catch is found at once, then the library
+# build, then the long steps.
+CHEAP, BUILD, LONG = range(3)
+
+# One step of --check: |inputs| (Inputs) says what its key is made of; None
+# runs it every time.
+Step = collections.namedtuple("Step",
+                              "name command directory fix inputs phase")
+# |roots|: paths in the repository, files or directories, whose files count
+# as the working tree has them (git lists them: tracked, and untracked but
+# not ignored); a file of a directory root that |skip| (a regular expression
+# over the path in the repository) matches does not count, a root named as a
+# file always does. |paths|: files or directories outside the repository.
+# |tools|: commands whose output is a tool's version. |env|: environment
+# variables. |facts|: other text the result depends on (the channel, the
+# framework's commit).
+Inputs = collections.namedtuple("Inputs", "roots skip paths tools env facts")
+
+PYTHON_VERSION = [sys.executable, "--version"]
+# What npm installed for the page (git ignores node_modules).
+PAGE_INSTALLED = os.path.join("ui", "node_modules", ".package-lock.json")
+# The tool tests of tools/ that take long enough to be worth a key (the
+# others run in a few seconds each and always run), with what each reads
+# besides tools/ itself: the files they open, the programs they start.
+SLOW_TOOL_TESTS = {
+    "install_test.py": dict(
+        roots=[], tools=[["bash", "--version"], ["curl", "--version"],
+                         ["wget", "--version"], ["tar", "--version"],
+                         ["sha256sum", "--version"]]),
+    "verify_test.py": dict(
+        roots=["framework.lock", os.path.join(".claude", "skills"),
+               os.path.join(".claude", "framework-checkout.json")],
+        tools=[]),
+    "verify_driver_test.py": dict(
+        roots=["framework.lock",
+               os.path.join(".claude", "framework-checkout.json")],
+        tools=[]),
+    "build_client_test.py": dict(
+        roots=["build-client.py", "client", CORE_DIR_NAME, "ui",
+               PAGE_INSTALLED, ".clang-format", ".clang-tidy",
+               "framework.lock",
+               "datacore.lock",
+               os.path.join(".claude", "framework-checkout.json")],
+        tools=[["clang++", "--version"], [CLANG_TIDY, "--version"],
+               ["node", "--version"], ["npm", "--version"],
+               ["git", "--version"]]),
+}
+# Another tool test is not read by a tool test, unless it imports it.
+OTHER_TOOL_TESTS = re.compile(r"^tools/[^/]*_test\.(py|mjs)$")
+# What the unit tests read in this repository: the sources and the unit
+# tests (with their data and the test page they embed), the text catalogs
+# they embed, the protocol fixtures, the core, the data core's side, the
+# build script with the tools it runs, the locks; and the optional
+# directory's unit tests with the programs they start.
+UNIT_TEST_ROOTS = ["build-client.py", "tools", "client", "datacore",
+                   "protocol", "i18n", CORE_DIR_NAME, "framework.lock",
+                   "datacore.lock", ".python-version",
+                   os.path.join(*LOCAL_TESTS_DIR, "client"),
+                   os.path.join(".claude", "framework-checkout.json")]
+# What the page tests read: the page with its configuration and lock file,
+# the protocol fixtures, the text catalogs, the optional directory's page
+# tests, what these import from elsewhere (page_imports); and the packages
+# npm installed.
+PAGE_TEST_ROOTS = ["ui", "protocol", "i18n",
+                   os.path.join(*LOCAL_TESTS_DIR, "ui")]
+# An import, a dynamic import or a glob (import.meta.glob) of a relative
+# path in a page source or test.
+PAGE_IMPORT = re.compile(r"""(?:\bfrom|\bimport|\bglob(?:<[^>]*>)?)\s*"""
+                         r"""\(?\s*['"](\.\.?/[^'"?]+)""")
+
+
+def check_runs_every_step():
+    """Whether every step is to be run, recorded as clean or not."""
+    setting = os.environ.get(CHECK_ALL_ENV)
+    if setting not in (None, "1"):
+        fail("%s must be 1 or unset, not %r" % (CHECK_ALL_ENV, setting))
+    return setting == "1"
+
+
+def owning_repository(repo, path):
+    """The directory of the git repository that holds |path| (a submodule
+    or a repository inside |repo| has its own), |repo| at the latest."""
+    directory = path
+    while directory != repo and directory.startswith(repo + os.sep):
+        if os.path.exists(os.path.join(directory, ".git")):
+            return directory
+        directory = os.path.dirname(directory)
+    return repo
+
+
+def listed_files(repo, root):
+    """The files under |root| (a path in |repo|) as git lists them in the
+    repository that holds it: tracked, also when deleted, and untracked
+    but not ignored; paths in |repo|. A file named as |root| is listed
+    as it is. [] when |root| is not there; None when git cannot list it."""
+    path = os.path.join(repo, root)
+    if not os.path.lexists(path):
+        return []
+    if os.path.isfile(path):  # Named: it counts, ignored or not.
+        return [os.path.normpath(root)]
+    owner = owning_repository(repo, path)
+    result = subprocess.run(
+        ["git", "-C", owner, "ls-files", "-z", "--cached", "--others",
+         "--exclude-standard", "--", os.path.relpath(path, owner)],
+        capture_output=True, text=True)
+    if result.returncode != 0:
+        return None
+    files = []
+    for name in result.stdout.split("\0"):
+        full = os.path.join(owner, name)
+        # A submodule is listed as a directory: its own root lists it.
+        if name and not os.path.isdir(full):
+            files.append(os.path.relpath(full, repo))
+    return files
+
+
+def outside_files(path):
+    """The files under |path| (a file or directory outside the repository)
+    in name order; [] when it is not there."""
+    if os.path.isfile(path):
+        return [path]
+    found = []
+    for directory, dirs, files in os.walk(path):
+        dirs.sort()
+        found += [os.path.join(directory, name) for name in sorted(files)]
+    return found
+
+
+def tool_version(command):
+    """What |command| prints, with its exit status; "missing" when it cannot
+    start."""
+    try:
+        result = subprocess.run(command, capture_output=True, text=True)
+    except OSError:
+        return "missing"
+    return [result.returncode, result.stdout, result.stderr]
+
+
+def step_key(repo, step):
+    """The key of |step| (check_steps) in |repo|: a SHA-256 over what its
+    inputs (Inputs) are now. None when the step has none or the files of a
+    root cannot be listed or a file read: it then runs."""
+    inputs = step.inputs
+    if inputs is None:
+        return None
+    contents = {}
+    outside = []
+    try:
+        for root in inputs.roots:
+            files = listed_files(repo, root)
+            if files is None:
+                return None
+            named = os.path.normpath(root) in files
+            for name in files:
+                if named or not (inputs.skip and inputs.skip.match(name)):
+                    path = os.path.join(repo, name)
+                    # None: deleted, or not a file.
+                    contents[name] = (file_digest(path)
+                                      if os.path.isfile(path) else None)
+        for path in inputs.paths:
+            outside.append([path, [[name, file_digest(name)]
+                                   for name in outside_files(path)]])
+    except OSError:  # Unreadable, or gone while it was read.
+        return None
+    # The checkout's own path is no input: equal inputs share a key.
+    roots = [(repo, "<repo>")]
+    parts = [CHECK_CACHE_FORMAT, step.name,
+             [placed(argument, roots) for argument in step.command],
+             placed(step.directory, roots), sorted(contents.items()), outside,
+             [[command, tool_version(command)] for command in inputs.tools],
+             [[name, os.environ.get(name)] for name in sorted(inputs.env)],
+             inputs.facts]
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+
+
+def phi_environment():
+    """The names of the PHI_ environment variables set now that a unit test
+    or the build may read: all but the check's and clang-tidy's own."""
+    own = (CHECK_STORE_ENV, CHECK_ALL_ENV, TIDY_STORE_ENV, TIDY_ALL_ENV,
+           TIDY_JOBS_ENV)
+    return sorted(name for name in os.environ
+                  if name.startswith("PHI_") and name not in own)
+
+
+def check_framework(src, repo, arch):
+    """What of the framework the unit tests read, for their key, as kind,
+    channel (the default one the check builds), paths (Inputs), tools and
+    facts; None when no framework is found (the unit tests then run every
+    time). |src| is the checkout of the framework's source, None without
+    one (a kit in out/framework-<arch> is used then)."""
+    if src:
+        commit = subprocess.run(["git", "-C", src, "rev-parse", "HEAD"],
+                                capture_output=True, text=True)
+        if commit.returncode != 0:
+            return None
+        framework = checkout_framework(src)
+        # The interface headers and googletest are what the compiler reads
+        # of the checkout; the commit stands for the rest (its LLVM tools,
+        # the colour emoji font the driver's tests read).
+        paths = [os.path.join(src, framework_base.API_DIR), framework.gtest]
+        tools = [[framework.llvm.lld, "--version"]]
+        facts = ["framework commit " + commit.stdout.strip()]
+    else:
+        kit = os.path.join(repo, "out", FRAMEWORK_DIR_PREFIX + arch)
+        if not os.path.isfile(os.path.join(kit, framework_base.KIT_INFO)):
+            return None
+        framework = types.SimpleNamespace(kind="kit")
+        paths = [os.path.join(kit, framework_base.KIT_INCLUDE),
+                 os.path.join(kit, framework_base.KIT_INFO),
+                 find_gtest(os.environ)]
+        tools = [["ld.lld", "--version"]]
+        facts = []
+    return types.SimpleNamespace(
+        kind=framework.kind, channel=default_channel(framework.kind),
+        paths=paths, tools=tools, facts=facts)
+
+
+def unit_test_inputs(framework):
+    """The inputs of the unit tests' steps with |framework|
+    (check_framework); None without one."""
+    if framework is None:
+        return None
+    return Inputs(
+        roots=UNIT_TEST_ROOTS,
+        # The tool tests are not part of the build.
+        skip=OTHER_TOOL_TESTS, paths=framework.paths,
+        tools=[["clang++", "--version"], PYTHON_VERSION] + framework.tools,
+        env=phi_environment() + ["RUSTUP_HOME", "XDG_CACHE_HOME"],
+        facts=framework.facts + ["kind " + framework.kind,
+                                 "channel " + framework.channel])
+
+
+def tool_test_inputs(name, directory, repo, framework):
+    """The inputs of the tool test |name| in |directory|; None for one that
+    always runs."""
+    if directory != os.path.join(repo, "tools") or name not in SLOW_TOOL_TESTS:
+        return None
+    own = SLOW_TOOL_TESTS[name]
+    test = "tools/" + name
+    roots = ["tools", test, ".python-version"] + own["roots"]
+    # A tool test may import another (its helpers).
+    with open(os.path.join(directory, name), encoding="utf-8",
+              errors="replace") as f:
+        imported = re.findall(r"^\s*(?:import|from)\s+(\w+_test)\b", f.read(),
+                              re.MULTILINE)
+    roots += ["tools/%s.py" % module for module in imported]
+    return Inputs(roots=roots, skip=OTHER_TOOL_TESTS,
+                  paths=framework.paths if framework else [],
+                  tools=[PYTHON_VERSION] + own["tools"],
+                  env=phi_environment(),
+                  facts=framework.facts if framework else [])
+
+
+def page_imports(repo):
+    """What the page's sources and tests in |repo| (ui/src and the optional
+    directory's page tests) import by a relative path from outside
+    PAGE_TEST_ROOTS (a header of the client, a scenario's helper), as paths
+    in |repo|; a glob gives the directory before its first *."""
+    found = set()
+    for top in (os.path.join(repo, "ui", "src"),
+                os.path.join(repo, *LOCAL_TESTS_DIR, "ui")):
+        for directory, dirs, files in os.walk(top):
+            dirs[:] = [d for d in dirs if d != "node_modules"]
+            for name in files:
+                if not name.endswith((".ts", ".tsx", ".js", ".jsx", ".mjs")):
+                    continue
+                with open(os.path.join(directory, name), encoding="utf-8",
+                          errors="replace") as f:
+                    text = f.read()
+                for target in PAGE_IMPORT.findall(text):
+                    read = os.path.relpath(os.path.normpath(os.path.join(
+                        directory, target.split("*")[0])), repo)
+                    if not any(read == root or read.startswith(root + os.sep)
+                               for root in PAGE_TEST_ROOTS):
+                        found.add(read)
+    return sorted(found)
+
+
+def page_test_inputs(repo):
+    """The inputs of the page tests in |repo|."""
+    return Inputs(roots=PAGE_TEST_ROOTS + page_imports(repo) +
+                  [PAGE_INSTALLED], skip=None,
+                  paths=[], tools=[["node", "--version"],
+                                   ["npm", "--version"]],
+                  env=["NODE_OPTIONS"], facts=[])
+
+
+def check_steps(repo, framework=None):
+    """The steps --check runs after the fast check, in the order they run
+    (Step: the cheap ones, the build, the long ones), and a line for each
+    group of steps left out because |repo| has nothing for them yet.
+    |framework| (check_framework) gives the unit tests a key. A new step is
+    one more entry here."""
     script = os.path.join(repo, "build-client.py")
     tools = os.path.join(repo, "tools")
     tests_fix = "fix the failing tests above"
     skipped = []
+    unit_tests = unit_test_inputs(framework)
 
     def have(sources, what, group):
         if not sources:
             skipped.append("%s; skipped: %s" % (
-                what, ", ".join(name for name, _, _, _ in group)))
+                what, ", ".join(step.name for step in group)))
         return group if sources else []
 
     steps = have(client_sources(repo), NO_CLIENT_SOURCES, [
-        ("x64 library", [sys.executable, script, "--arch", "x64"], repo,
-         "fix the build errors above"),
-        ("unit tests", [sys.executable, script, "--test"], repo, tests_fix),
-        ("sanitizer unit tests", [sys.executable, script, "--sanitize"], repo,
-         "fix the AddressSanitizer or UndefinedBehaviorSanitizer report "
-         "above"),
-        ("clang-tidy", [sys.executable, script, "--tidy"], repo,
-         "fix the findings above (checks: .clang-tidy)"),
+        Step("x64 library", [sys.executable, script, "--arch", "x64"], repo,
+             "fix the build errors above", None, BUILD),
+        Step("unit tests", [sys.executable, script, "--test"], repo,
+             tests_fix, unit_tests, LONG),
+        Step("sanitizer unit tests", [sys.executable, script, "--sanitize"],
+             repo, "fix the AddressSanitizer or UndefinedBehaviorSanitizer "
+             "report above", unit_tests and unit_tests._replace(
+                 env=unit_tests.env + ["ASAN_OPTIONS", "UBSAN_OPTIONS"]),
+             LONG),
+        # Not keyed here: it leaves out by itself each unit of which nothing
+        # it reads changed (tidy_key).
+        Step("clang-tidy", [sys.executable, script, "--tidy"], repo,
+             "fix the findings above (checks: .clang-tidy)", None, LONG),
     ])
     # The shell scripts we ship and the launcher; the tool is looked up by
     # tools/check_sh.py, and not finding it fails the step.
-    steps.append(("shellcheck",
-                  [sys.executable, os.path.join(tools, "check_sh.py")], repo,
-                  "fix the findings above, or silence one on its own line "
-                  "with '# shellcheck disable=SCnnnn' and the reason; no "
-                  "shellcheck: see tools/check_sh.py for where it is "
-                  "looked for"))
-    steps += [(test, [sys.executable, os.path.join(tools, test)], repo,
-               tests_fix)
-              for test in sorted(os.listdir(tools))
-              if test.endswith("_test.py")]
-    # The data core's tool tests, then those of the optional directory when
-    # it is present: its script tests, its tools' tests and the tests of
-    # its feature map's helper modules.
-    for directory in (os.path.join(repo, "datacore", "tools"),
+    steps.append(Step("shellcheck",
+                      [sys.executable, os.path.join(tools, "check_sh.py")],
+                      repo, "fix the findings above, or silence one on its "
+                      "own line with '# shellcheck disable=SCnnnn' and the "
+                      "reason; no shellcheck: see tools/check_sh.py for "
+                      "where it is looked for", None, CHEAP))
+    # The tool tests, then the data core's, then those of the optional
+    # directory when it is present: its script tests, its tools' tests and
+    # the tests of its feature map's helper modules.
+    for directory in (tools,
+                      os.path.join(repo, "datacore", "tools"),
                       os.path.join(repo, *LOCAL_TESTS_DIR, "tools"),
                       os.path.join(repo, *LOCAL_TOOLS_DIR),
                       os.path.join(repo, ".claude", "skills",
                                    "verify-phi-linux", "features")):
         if os.path.isdir(directory):
-            steps += [(test, [sys.executable, os.path.join(directory, test)],
-                       repo, tests_fix)
-                      for test in sorted(os.listdir(directory))
-                      if test.endswith("_test.py")]
+            for test in sorted(os.listdir(directory)):
+                if test.endswith("_test.py"):
+                    inputs = tool_test_inputs(test, directory, repo,
+                                              framework)
+                    steps.append(Step(
+                        test, [sys.executable, os.path.join(directory, test)],
+                        repo, tests_fix, inputs,
+                        CHEAP if inputs is None else LONG))
     # Not check_shell.mjs itself: it needs the framework's browser build
     # (--check-shell).
-    steps.append(("check_shell_test.mjs",
-                  ["node", "--test",
-                   os.path.join(tools, "check_shell_test.mjs")], repo,
-                  tests_fix))
+    steps.append(Step("check_shell_test.mjs",
+                      ["node", "--test",
+                       os.path.join(tools, "check_shell_test.mjs")], repo,
+                      tests_fix, None, CHEAP))
     steps += have(has_page_sources(repo), "no page sources yet (ui/src)", [
-        ("page tests", ["npm", "run", "--silent", "test:coverage"],
-         os.path.join(repo, "ui"),
-         "fix the failing tests or the coverage the ERROR lines name; a "
-         "missing package means npm ci in ui/")])
-    return steps, skipped
+        Step("page tests", ["npm", "run", "--silent", "test:coverage"],
+             os.path.join(repo, "ui"),
+             "fix the failing tests or the coverage the ERROR lines name; a "
+             "missing package means npm ci in ui/", page_test_inputs(repo),
+             LONG)])
+    # Stable: within a phase the order above stays.
+    return sorted(steps, key=lambda step: step.phase), skipped
 
 
-def check_full(repo, clang_format):
+def check_record(repo, lines):
+    """Appends |lines| to |repo|'s out/check-record.txt, each after the
+    commit checked out."""
+    head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"],
+                          capture_output=True, text=True)
+    commit = head.stdout.strip() if head.returncode == 0 else "no-commit"
+    path = os.path.join(repo, *CHECK_RECORD)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a") as f:
+            f.writelines("%s check step: %s\n" % (commit, line)
+                         for line in lines)
+    except OSError as error:
+        print(CHECK_SAYS + "cannot write %s: %s" % (path, error))
+
+
+def check_full(repo, clang_format, framework=None):
     """Runs the full check on |repo|; returns the names of the failed items.
 
     The fast check, then each of check_steps() in turn, every one whatever
-    the others did. Quiet when everything passes, but for what clang-tidy
-    says of the units it left out; a failed step prints its output and a line
-    naming it, and the steps |repo| has nothing for yet are named as
-    skipped. Without |clang_format| (no checkout of the framework's source)
-    clang-format and clang-tidy are left out, one line each, every other
-    step runs, and a last line says that the check was partial.
+    the others did, but for a keyed step of which a clean run with the same
+    key (step_key) is recorded in the store (store_dir); with
+    PHI_CHECK_ALL=1 every step runs, clang-tidy on every unit. One line per
+    step says that it ran or that it is unchanged since a clean run, and so
+    do lines appended to out/check-record.txt; clang-tidy's own lines
+    follow its line. A failed step prints its output and a line naming it,
+    and the steps |repo| has nothing for yet are named as skipped. Without
+    |clang_format| (no checkout of the framework's source) clang-format and
+    clang-tidy are left out, one line each, every other step runs, and a
+    last line says that the check was partial.
     """
+    run_every_step = check_runs_every_step()
+    started = time.monotonic()
     failed = check_fast(repo, clang_format)
+    record = ["fast check: %s in %d s" % ("failed" if failed else "ran",
+                                         round(time.monotonic() - started))]
+    if not failed:
+        sys.stdout.write(CHECK_SAYS + "fast check: ran\n")
     has_source = clang_format is not None
-    steps, skipped = check_steps(repo)
-    has_tidy_step = any(name == "clang-tidy" for name, _, _, _ in steps)
+    steps, skipped = check_steps(repo, framework)
+    has_tidy_step = any(step.name == "clang-tidy" for step in steps)
     if not has_source:
-        steps = [step for step in steps if step[0] != "clang-tidy"]
+        steps = [step for step in steps if step.name != "clang-tidy"]
         if has_tidy_step:
             left_out("check", "clang-tidy")
     for line in skipped:
-        sys.stdout.write("build-client: check: %s\n" % line)
+        sys.stdout.write(CHECK_SAYS + line + "\n")
+    store = CleanStore(store_dir(CHECK_STORE_ENV, "check"), CHECK_SAYS)
     # One at a time: the steps build into the same out/ directories.
-    results = run_all([(cmd, cwd) for _, cmd, cwd, _ in steps], 1)
-    for (name, _, _, fix), (status, output) in zip(steps, results):
+    for step in steps:
+        key = step_key(repo, step)
+        recorded = key is not None and store.holds(key)
+        if recorded and not run_every_step:
+            sys.stdout.write("%s%s: %s\n" % (CHECK_SAYS, step.name,
+                                             UNCHANGED))
+            record.append("%s: %s" % (step.name, UNCHANGED))
+            continue
+        command = step.command
+        if run_every_step and step.name == "clang-tidy":
+            command = ["env", TIDY_ALL_ENV + "=1"] + command
+        started = time.monotonic()
+        status, output = run_all([(command, step.directory)], 1)[0]
+        seconds = round(time.monotonic() - started)
         if status != 0:
-            report_failure("check", name, output, fix)
-            failed.append(name)
-        elif name == "clang-tidy":
+            report_failure("check", step.name, output, step.fix)
+            failed.append(step.name)
+            record.append("%s: failed in %d s" % (step.name, seconds))
+            if recorded:
+                store.forget(key)
+                print(CHECK_SAYS + "%s failed although a clean run with the "
+                      "same inputs is recorded; record removed" % step.name)
+            continue
+        # Keyed again: a file edited meanwhile may not be what was checked.
+        if key is not None and step_key(repo, step) == key:
+            store.record(key)
+        sys.stdout.write("%s%s: ran\n" % (CHECK_SAYS, step.name))
+        record.append("%s: ran in %d s" % (step.name, seconds))
+        if step.name == "clang-tidy":
             sys.stdout.write("".join(
                 line for line in output.splitlines(True)
                 if line.startswith(TIDY_SAYS)))
+    check_record(repo, record)
     if not has_source:
         sys.stdout.write("build-client: check: partial: %s did not run\n" %
                          " and ".join(["clang-format"] +
@@ -1992,11 +2371,13 @@ def main():
                     "--check" if args.check else "--check-fast", LOCK)
         except framework_base.FrameworkBaseError as error:
             fail(str(error))
+        tier = "check" if args.check else "check-fast"
+        clang_format = clang_format_path(src) if src else None
         if args.check:
-            tier, check = "check", check_full
+            failed = check_full(REPO_DIR, clang_format,
+                                check_framework(src, REPO_DIR, host_arch()))
         else:
-            tier, check = "check-fast", check_fast
-        failed = check(REPO_DIR, clang_format_path(src) if src else None)
+            failed = check_fast(REPO_DIR, clang_format)
         if failed:
             fail("%s failed: %s" % (tier, ", ".join(failed)))
         return

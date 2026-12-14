@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 import unittest.mock
 
@@ -870,7 +871,7 @@ class CompileDatabaseTest(TempDirTest):
         self.assertIn(
             [sys.executable,
              os.path.join(self.repo, "datacore/tools/gen_host_codec_test.py")],
-            [command for _, command, _, _ in steps])
+            [step.command for step in steps])
 
     def test_repository_without_sources_plans_no_compilation(self):
         empty = os.path.join(self.dir, "empty")
@@ -2076,6 +2077,22 @@ class FastCheckTest(CheckRepoTest):
         self.assertEqual(([], ""), self.check())
 
 
+# The line --check prints for each step that passed or was not run again.
+STEP_STATUS = re.compile(
+    r"^build-client: check: (.+): (ran|unchanged since a clean run)\n$")
+
+
+def use_check_store(case, directory):
+    """|case|'s check_full() runs remember clean steps in |directory|, never
+    in the shared store, and leave out what they would."""
+    environment = unittest.mock.patch.dict(os.environ,
+                                           {"PHI_CHECK_CACHE": directory})
+    environment.start()
+    case.addCleanup(environment.stop)
+    os.environ.pop("PHI_CHECK_ALL", None)
+    os.environ.pop("PHI_TIDY_ALL", None)
+
+
 class FullCheckRepoTest(CheckRepoTest):
     """--check on the repository, whose build script, script tests and
     page test script are stand-ins that log how they were run."""
@@ -2093,15 +2110,17 @@ class FullCheckRepoTest(CheckRepoTest):
     # tests' directory first, then its tools'.
     LOCAL_TESTS = (".claude/tests/tools/m_test.py",
                    ".claude/tools/c_test.py")
-    STEPS = (["build-client.py --arch x64", "build-client.py --test",
-              "build-client.py --sanitize", "build-client.py --tidy",
-              "check_sh.py"] +
+    # The cheap steps first, then the build, then the long steps.
+    CHEAP = (["check_sh.py"] +
              list(TESTS) + [os.path.basename(t) for t in LOCAL_TESTS] +
-             list(FEATURE_TESTS) +
-             ["check_shell_test.mjs", "test:coverage"])
+             list(FEATURE_TESTS) + ["check_shell_test.mjs"])
+    STEPS = CHEAP + ["build-client.py --arch x64", "build-client.py --test",
+                     "build-client.py --sanitize", "build-client.py --tidy",
+                     "test:coverage"]
 
     def setUp(self):
         super().setUp()
+        use_check_store(self, os.path.join(self.dir, "check-store"))
         self.write("build-client.py", self.STUB % self.dir)
         self.write("tools/check_sh.py", self.STUB % self.dir)
         for test in self.TESTS:
@@ -2122,12 +2141,23 @@ class FullCheckRepoTest(CheckRepoTest):
         self.write("ui/src/main.tsx", "export {};\n")
         self.add()
 
-    def check(self, clang_format=CLANG_FORMAT):
+    def check(self, clang_format=CLANG_FORMAT, framework=None):
+        """The failed steps and the output, without the lines that say of
+        each step whether it ran (status())."""
         out = io.StringIO()
         with contextlib.redirect_stdout(out), \
                 contextlib.redirect_stderr(out):
-            failed = build_client.check_full(self.dir, clang_format)
-        return failed, out.getvalue()
+            failed = build_client.check_full(self.dir, clang_format,
+                                             framework)
+        lines = out.getvalue().splitlines(True)
+        self.statuses = [line for line in lines if STEP_STATUS.match(line)]
+        return failed, "".join(line for line in lines
+                               if not STEP_STATUS.match(line))
+
+    def status(self):
+        """What the last check() said of each step: {name: state}."""
+        return dict(STEP_STATUS.match(line).groups()
+                    for line in self.statuses)
 
     def ran(self):
         with open(os.path.join(self.dir, "ran")) as f:
@@ -2175,7 +2205,7 @@ class FullCheckTest(FullCheckRepoTest):
             "build-client: check: no client sources yet (client/*.cc); "
             "skipped: x64 library, unit tests, sanitizer unit tests, "
             "clang-tidy\n", out)
-        self.assertEqual(self.STEPS[4:], self.ran())
+        self.assertEqual(self.CHEAP + ["test:coverage"], self.ran())
 
     def test_without_page_sources_the_page_tests_are_skipped_by_name(self):
         self.remove("ui/src")
@@ -2227,6 +2257,420 @@ class FullCheckTest(FullCheckRepoTest):
         self.assertEqual(["ascii", "page tests"], failed)
         self.assertIn("src/bridge 80% below 90%", out)
         self.assertEqual(self.STEPS[:-1], self.ran())
+
+
+def git_repo(directory):
+    """Makes |directory| a git repository holding everything in it."""
+    subprocess.run(["git", "init", "-q", directory], check=True)
+    subprocess.run(["git", "-C", directory, "add", "-A"], check=True)
+    subprocess.run(["git", "-C", directory, "-c", "user.name=t", "-c",
+                    "user.email=t@example.com", "commit", "-q", "-m", "a"],
+                   check=True)
+
+
+def stand_in_framework(directory, kind="checkout", commit="f00d"):
+    """A framework as check_full() reads it for the unit tests' key: its
+    interface headers and googletest under |directory|."""
+    headers = os.path.join(directory, "api")
+    os.makedirs(headers, exist_ok=True)
+    with open(os.path.join(headers, "phi_framework_api.h"), "w") as f:
+        f.write("// version 1\n")
+    return types.SimpleNamespace(
+        kind=kind, channel=build_client.default_channel(kind),
+        paths=[headers], tools=[], facts=["framework commit " + commit])
+
+
+class StepKeyTest(TempDirTest):
+    """step_key(): a digest of the files under a step's input roots as the
+    working tree has them, of its tools' versions, its command line, the
+    environment it reads and its facts."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = os.path.join(self.dir, "repo")
+        self.write("repo/client/a.cc", "int a = 1;\n")
+        self.write("repo/client/test/a_unittest.cc", "// test\n")
+        self.write("repo/tools/gen.py", "# a tool\n")
+        self.write("repo/tools/other_test.py", "# another step's test\n")
+        self.write("repo/README.md", "Not an input.\n")
+        self.write("repo/.gitignore", "/out/\n/.claude/\n")
+        self.write("repo/out/a.o", "built\n")
+        git_repo(self.repo)
+        # A submodule-like checkout and an ignored directory that is a
+        # repository of its own: their files count as theirs.
+        self.write("repo/core/core.h", "// core\n")
+        git_repo(os.path.join(self.repo, "core"))
+        self.write("repo/.claude/tests/client/b_unittest.cc", "// b\n")
+        git_repo(os.path.join(self.repo, ".claude"))
+        self.version = self.write("version", "tool 1.0\n")
+
+    def step(self, repo=None, **inputs):
+        repo = repo or self.repo
+        fields = dict(roots=["client", "tools", "core", ".claude/tests/client"],
+                      skip=re.compile(r"^tools/[^/]*_test\.py$"), paths=[],
+                      tools=[["cat", self.version]], env=["PHI_X"], facts=[])
+        fields.update(inputs)
+        return build_client.Step(
+            "unit tests", [sys.executable, os.path.join(repo, "build-client.py"),
+                           "--test"], repo, "fix",
+            build_client.Inputs(**fields), build_client.LONG)
+
+    def key(self, repo=None, **inputs):
+        return build_client.step_key(repo or self.repo,
+                                     self.step(repo, **inputs))
+
+    def test_a_change_under_each_root_changes_the_key(self):
+        for name in ("client/a.cc", "client/test/a_unittest.cc",
+                     "tools/gen.py", "core/core.h",
+                     ".claude/tests/client/b_unittest.cc"):
+            with self.subTest(name):
+                before = self.key()
+                self.assertIsNotNone(before)
+                self.write("repo/" + name, "// edited, not committed\n")
+                self.assertNotEqual(before, self.key())
+
+    def test_a_new_or_removed_file_under_a_root_changes_the_key(self):
+        before = self.key()
+        self.write("repo/client/new.cc", "")  # Untracked.
+        added = self.key()
+        self.assertNotEqual(before, added)
+        os.remove(os.path.join(self.repo, "client/a.cc"))  # Tracked.
+        self.assertNotEqual(added, self.key())
+
+    def test_a_change_outside_the_roots_leaves_the_key(self):
+        before = self.key()
+        self.write("repo/README.md", "Edited.\n")
+        self.write("repo/out/a.o", "rebuilt\n")  # Ignored.
+        self.write("repo/tools/other_test.py", "# edited\n")  # Skipped.
+        self.write("repo/docs/new.md", "New.\n")
+        self.assertEqual(before, self.key())
+
+    def test_a_named_file_counts_even_where_the_skip_rule_matches(self):
+        before = self.key(roots=["tools", "tools/other_test.py"])
+        self.write("repo/tools/other_test.py", "# edited\n")
+        self.assertNotEqual(before, self.key(roots=["tools",
+                                                    "tools/other_test.py"]))
+
+    def test_tool_version_environment_and_facts_change_the_key(self):
+        before = self.key()
+        self.write("version", "tool 1.1\n")
+        after_tool = self.key()
+        self.assertNotEqual(before, after_tool)
+        with unittest.mock.patch.dict(os.environ, {"PHI_X": "2"}):
+            self.assertNotEqual(after_tool, self.key())
+        self.assertNotEqual(after_tool, self.key(facts=["channel release"]))
+
+    def test_a_change_under_an_outside_path_changes_the_key(self):
+        headers = os.path.join(self.dir, "framework")
+        self.write("framework/api.h", "// 1\n")
+        before = self.key(paths=[headers])
+        self.write("framework/api.h", "// 2\n")
+        self.assertNotEqual(before, self.key(paths=[headers]))
+
+    def test_two_checkouts_with_equal_inputs_share_a_key(self):
+        other = os.path.join(self.dir, "other")
+        shutil.copytree(self.repo, other, symlinks=True)
+        self.assertEqual(self.key(), self.key(other))
+
+    def test_a_file_that_cannot_be_read_gives_no_key(self):
+        path = os.path.join(self.repo, "client/a.cc")
+        os.chmod(path, 0)
+        self.addCleanup(os.chmod, path, 0o644)
+        if os.access(path, os.R_OK):
+            self.skipTest("runs as a user who reads every file")
+        self.assertIsNone(self.key())
+
+    def test_a_root_that_cannot_be_listed_gives_no_key(self):
+        # Outside any repository: nothing says which files are inputs.
+        plain = os.path.join(self.dir, "plain")
+        os.makedirs(os.path.join(plain, "client"))
+        self.assertIsNone(self.key(plain))
+
+
+class CheckStepsKeysTest(TempDirTest):
+    """The steps of check_steps() that are keyed, and their order."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = os.path.join(self.dir, "repo")
+        self.write("repo/client/a.cc", "int a = 1;\n")
+        self.write("repo/ui/src/main.tsx", "export {};\n")
+        for test in ("a_test.py", "install_test.py", "verify_test.py",
+                     "verify_driver_test.py", "build_client_test.py"):
+            self.write("repo/tools/" + test, "")
+        self.write("repo/tools/check_sh.py", "")
+        self.write("repo/tools/check_shell_test.mjs", "")
+        self.write("repo/.gitignore", "node_modules/\n")
+
+    def steps(self, framework=None):
+        steps, _ = build_client.check_steps(self.repo, framework)
+        return {step.name: step for step in steps}
+
+    def test_cheap_steps_have_no_key_and_come_first(self):
+        steps = self.steps(stand_in_framework(os.path.join(self.dir, "f")))
+        for name in ("shellcheck", "a_test.py", "check_shell_test.mjs",
+                     "x64 library", "clang-tidy"):
+            self.assertIsNone(steps[name].inputs, name)
+        phases = [step.phase for step in steps.values()]
+        self.assertEqual(sorted(phases), phases)
+        self.assertEqual(build_client.CHEAP, steps["a_test.py"].phase)
+        self.assertEqual(build_client.BUILD, steps["x64 library"].phase)
+
+    def test_slow_steps_are_keyed(self):
+        steps = self.steps(stand_in_framework(os.path.join(self.dir, "f")))
+        for name in ("unit tests", "sanitizer unit tests", "page tests",
+                     "install_test.py", "verify_test.py",
+                     "verify_driver_test.py", "build_client_test.py"):
+            self.assertIsNotNone(steps[name].inputs, name)
+            self.assertEqual(build_client.LONG, steps[name].phase, name)
+
+    def test_without_a_framework_the_unit_tests_have_no_key(self):
+        steps = self.steps(None)
+        self.assertIsNone(steps["unit tests"].inputs)
+        self.assertIsNone(steps["sanitizer unit tests"].inputs)
+
+    def test_the_record_of_one_channel_is_not_used_for_another(self):
+        git_repo(self.repo)
+        f = os.path.join(self.dir, "f")
+        checkout = stand_in_framework(f, "checkout")
+        kit = stand_in_framework(f, "kit")
+        self.assertNotEqual(checkout.channel, kit.channel)
+        for name in ("unit tests", "sanitizer unit tests"):
+            self.assertNotEqual(
+                build_client.step_key(self.repo, self.steps(checkout)[name]),
+                build_client.step_key(self.repo, self.steps(kit)[name]))
+
+    def test_a_framework_change_changes_the_unit_tests_key(self):
+        git_repo(self.repo)
+        f = os.path.join(self.dir, "f")
+        step = self.steps(stand_in_framework(f))["unit tests"]
+        before = build_client.step_key(self.repo, step)
+        self.write("f/api/phi_framework_api.h", "// version 2\n")
+        self.assertNotEqual(before, build_client.step_key(self.repo, step))
+        other = self.steps(stand_in_framework(f, commit="beef"))["unit tests"]
+        self.assertNotEqual(build_client.step_key(self.repo, step),
+                            build_client.step_key(self.repo, other))
+
+    def test_the_build_script_test_counts_the_installed_page_packages(self):
+        # It runs the page's own tools from ui/node_modules, which git
+        # ignores: what npm installed counts.
+        git_repo(self.repo)
+        self.write("repo/ui/node_modules/.package-lock.json", "{}\n")
+        step = self.steps()["build_client_test.py"]
+        before = build_client.step_key(self.repo, step)
+        self.write("repo/ui/node_modules/.package-lock.json", '{"a": 1}\n')
+        self.assertNotEqual(before, build_client.step_key(self.repo, step))
+
+    def test_the_installer_test_counts_the_tools_it_starts(self):
+        commands = [command[0] for command in
+                    self.steps()["install_test.py"].inputs.tools]
+        for tool in ("bash", "curl", "wget", "tar", "sha256sum"):
+            self.assertIn(tool, commands)
+
+    def test_a_tool_test_counts_its_own_file_not_the_other_tests(self):
+        git_repo(self.repo)
+        step = self.steps()["install_test.py"]
+        before = build_client.step_key(self.repo, step)
+        self.write("repo/tools/a_test.py", "# edited\n")
+        self.assertEqual(before, build_client.step_key(self.repo, step))
+        self.write("repo/tools/install_test.py", "# edited\n")
+        self.assertNotEqual(before, build_client.step_key(self.repo, step))
+
+
+class PageTestRootsTest(TempDirTest):
+    """The page tests' key counts what a page source or test imports from
+    outside the page: a file read and not keyed would let a change pass
+    unseen."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = os.path.join(self.dir, "repo")
+        self.write("repo/client/a.cc", "int a = 1;\n")
+        self.write("repo/client/names.h", "// names\n")
+        self.write("repo/client/other.h", "// other\n")
+        self.write("repo/docs/x.md", "Not read.\n")
+        self.write("repo/ui/src/main.tsx", "export {};\n")
+        self.write("repo/ui/src/app/names.test.ts",
+                   "import header from '../../../client/names.h?raw';\n"
+                   "const pages = import.meta.glob<string>(\n"
+                   "  '../../../docs/*.md', { eager: true });\n")
+        self.write("repo/.claude/tests/ui/a.test.tsx",
+                   "import { a } from '../../skills/f/handles.py?raw';\n")
+        self.write("repo/.claude/skills/f/handles.py", "# handles\n")
+        self.write("repo/.claude/skills/f/other.py", "# not read\n")
+        git_repo(self.repo)
+
+    def key(self):
+        steps, _ = build_client.check_steps(self.repo)
+        page = [step for step in steps if step.name == "page tests"][0]
+        return build_client.step_key(self.repo, page)
+
+    def test_imports_from_outside_the_page_count(self):
+        for name in ("client/names.h", "docs/x.md",
+                     ".claude/skills/f/handles.py"):
+            with self.subTest(name):
+                before = self.key()
+                self.write("repo/" + name, "// edited\n")
+                self.assertNotEqual(before, self.key())
+
+    def test_files_not_imported_do_not_count(self):
+        before = self.key()
+        self.write("repo/client/other.h", "// edited\n")
+        self.write("repo/.claude/skills/f/other.py", "# edited\n")
+        self.assertEqual(before, self.key())
+
+
+@unittest.skipUnless(CLANG_FORMAT and shutil.which("npm"), NEEDS_CLANG_FORMAT)
+class CheckLeavesUnchangedStepsTest(FullCheckRepoTest):
+    """--check does not run again a keyed step of which a clean run with the
+    same key is recorded."""
+
+    def setUp(self):
+        super().setUp()
+        # A slow tool test, keyed by its name; then a commit, so that the
+        # stand-ins' runs change nothing the keys read.
+        self.write("tools/install_test.py", self.STUB % self.dir)
+        self.write("tools/install.sh", "# the installer\n")
+        self.add()
+        subprocess.run(["git", "-C", self.dir, "-c", "user.name=t", "-c",
+                        "user.email=t@example.com", "commit", "-q", "-m",
+                        "a"], check=True)
+        self.framework = stand_in_framework(os.path.join(self.dir,
+                                                         "framework"))
+
+    def check_again(self, **environment):
+        os.remove(os.path.join(self.dir, "ran"))
+        with unittest.mock.patch.dict(os.environ, environment):
+            return self.check(framework=self.framework)
+
+    KEYED = ["build-client.py --test", "build-client.py --sanitize",
+             "test:coverage", "install_test.py"]
+    KEYED_NAMES = ["unit tests", "sanitizer unit tests", "page tests",
+                   "install_test.py"]
+
+    def test_a_second_clean_run_leaves_the_keyed_steps_unrun(self):
+        self.assertEqual(([], ""), self.check(framework=self.framework))
+        self.assertTrue(set(self.KEYED) <= set(self.ran()))
+        self.assertEqual({"ran"}, set(self.status().values()))
+        self.assertEqual(([], ""), self.check_again())
+        self.assertEqual([s for s in self.ran() if s in self.KEYED], [])
+        # The others run as before.
+        self.assertIn("build-client.py --tidy", self.ran())
+        self.assertIn("a_test.py", self.ran())
+        for name in self.KEYED_NAMES:
+            self.assertEqual("unchanged since a clean run",
+                             self.status()[name], name)
+        self.assertEqual("ran", self.status()["clang-tidy"])
+
+    def test_a_change_under_a_root_runs_that_step_again(self):
+        self.check(framework=self.framework)
+        self.write("ui/src/main.tsx", "export const a = 1;\n")  # Not added.
+        self.check_again()
+        self.assertIn("test:coverage", self.ran())
+        self.assertNotIn("install_test.py", self.ran())
+        self.write("tools/install.sh", "# changed\n")
+        self.check_again()
+        self.assertIn("install_test.py", self.ran())
+
+    def test_a_failed_step_writes_no_record(self):
+        # Fails while a file outside its roots is there.
+        self.scripts(dict(self.SCRIPTS, **{
+            "test:coverage":
+                "echo test:coverage >> ../ran; test ! -e ../planted-failure"}))
+        self.add()
+        self.write("planted-failure", "")
+        failed, _ = self.check(framework=self.framework)
+        self.assertEqual(["page tests"], failed)
+        os.remove(os.path.join(self.dir, "planted-failure"))
+        self.assertEqual(([], ""), self.check_again())
+        self.assertIn("test:coverage", self.ran())
+
+    def test_an_interrupted_step_writes_no_record(self):
+        # Killed by a signal while a file outside its roots is there.
+        flag = os.path.join(self.dir, "interrupt-install")
+        self.write("tools/install_test.py", self.STUB % self.dir +
+                   "import signal\n"
+                   "if os.path.exists(%r):\n"
+                   "    os.kill(os.getpid(), signal.SIGINT)\n" % flag)
+        self.add()
+        self.write("interrupt-install", "")
+        failed, _ = self.check(framework=self.framework)
+        self.assertEqual(["install_test.py"], failed)
+        os.remove(flag)
+        self.check_again()
+        self.assertIn("install_test.py", self.ran())
+
+    def test_the_fast_check_says_that_it_ran(self):
+        self.check(framework=self.framework)
+        self.assertEqual("ran", self.status()["fast check"])
+
+    def test_a_step_whose_inputs_changed_while_it_ran_writes_no_record(self):
+        self.scripts(dict(self.SCRIPTS, **{
+            "test:coverage": "echo test:coverage >> ../ran; "
+                             "echo // more >> src/main.tsx"}))
+        self.add()
+        self.check(framework=self.framework)
+        self.check_again()
+        self.assertIn("test:coverage", self.ran())
+
+    def test_check_all_runs_every_step_and_every_unit(self):
+        self.write("build-client.py",
+                   self.STUB % self.dir +
+                   "if '--tidy' in sys.argv:\n"
+                   "    print('build-client: tidy: all=%s' %\n"
+                   "          os.environ.get('PHI_TIDY_ALL'))\n")
+        self.add()
+        self.check(framework=self.framework)
+        failed, out = self.check_again(PHI_CHECK_ALL="1")
+        self.assertEqual([], failed)
+        self.assertEqual(self.STEPS[:len(self.CHEAP)], self.ran()[
+            :len(self.CHEAP)])
+        self.assertTrue(set(self.KEYED) <= set(self.ran()))
+        self.assertIn("build-client: tidy: all=1\n", out)
+        self.assertEqual({"ran"}, set(self.status().values()))
+
+    def test_check_all_must_be_1_or_unset(self):
+        with unittest.mock.patch.dict(os.environ, {"PHI_CHECK_ALL": "yes"}):
+            with self.assertRaises(SystemExit):
+                self.check(framework=self.framework)
+
+    def test_a_recorded_step_that_fails_under_check_all_loses_its_record(self):
+        # The stand-in fails while a file outside its roots is there: what a
+        # flaky test or a tool the key does not name looks like.
+        flag = os.path.join(self.dir, "fail-install")
+        self.write("tools/install_test.py", self.STUB % self.dir +
+                   "if os.path.exists(%r):\n    sys.exit(1)\n" % flag)
+        self.add()
+        self.check(framework=self.framework)
+        self.write("fail-install", "")
+        failed, out = self.check_again(PHI_CHECK_ALL="1")
+        self.assertEqual(["install_test.py"], failed)
+        self.assertIn("install_test.py failed although a clean run with the "
+                      "same inputs is recorded; record removed", out)
+        os.remove(flag)
+        self.check_again()
+        self.assertIn("install_test.py", self.ran())
+
+    def test_the_record_file_says_of_each_step_whether_it_ran(self):
+        self.check(framework=self.framework)
+        self.check_again()
+        record = os.path.join(self.dir, "out", "check-record.txt")
+        with open(record) as f:
+            lines = f.read().splitlines()
+        head = subprocess.run(["git", "-C", self.dir, "rev-parse", "HEAD"],
+                              capture_output=True, text=True).stdout.strip()
+        last = lines[-len(self.STEPS):]
+        self.assertIn("%s check step: page tests: unchanged since a clean "
+                      "run" % head, last)
+        self.assertTrue(any(line.startswith(
+            "%s check step: clang-tidy: ran in " % head) for line in last),
+            last)
+        for line in lines:
+            # Words of the file's other lines: the result of a whole check,
+            # and a check that could not run a part.
+            self.assertNotIn(" check rc=", line)
+            self.assertNotIn("left out", line)
+            self.assertNotIn("partial", line)
 
 
 @unittest.skipUnless(shutil.which("npm"), "needs npm")
@@ -2306,7 +2750,7 @@ class CheckEntryTest(TempDirTest):
         with no description when |src| is None; the calls of the check."""
         calls = []
 
-        def check(repo, clang_format):
+        def check(repo, clang_format, *framework):
             calls.append((repo, clang_format))
             return []
 

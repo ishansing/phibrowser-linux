@@ -2545,6 +2545,65 @@ class ImportsDriftTest(TempDirTest):
             [side[:2] for side in drift.call_args.args])
 
 
+class FilteredRunEntryTest(TempDirTest):
+    """main() for --test and --sanitize, with everything that needs the
+    framework or a compiler replaced: what --filter reaches."""
+
+    def run_main(self, *args):
+        """(what run_unit_tests was given as pattern, whether the core's own
+        tests ran)."""
+        mode = unittest.mock.Mock(out=self.dir, clang="clang++",
+                                  llvm=unittest.mock.Mock(lld="ld.lld"),
+                                  target_flags=[], link_flags=[], jobs=[],
+                                  gtest_jobs=[], link_jobs=[], seed_jobs=[],
+                                  datacore_jobs=[])
+        unit, core = unittest.mock.Mock(), unittest.mock.Mock()
+        with unittest.mock.patch.multiple(
+                build_client, REPO_DIR=self.dir,
+                client_sources=lambda repo: ["a.cc"],
+                test_sources=lambda repo: ["a_test.cc"],
+                resolve_framework=lambda args: (
+                    unittest.mock.Mock(), "head", []),
+                check_core_source=unittest.mock.DEFAULT,
+                plan_build=unittest.mock.Mock(
+                    return_value=unittest.mock.Mock(test=mode)),
+                compile_database=lambda plan: [],
+                check_toolchain=unittest.mock.DEFAULT,
+                check_gtest=unittest.mock.DEFAULT,
+                embed_page=unittest.mock.DEFAULT,
+                embed_catalog=unittest.mock.DEFAULT,
+                generate_codec=unittest.mock.DEFAULT,
+                compile_all=lambda jobs: [],
+                datacore_archive=lambda datacore, mode: "datacore.a",
+                run=unittest.mock.DEFAULT,
+                run_unit_tests=unit, run_core_tests=core), \
+                unittest.mock.patch.object(build_client.datacore_build,
+                                           "read_lock"), \
+                unittest.mock.patch.object(build_client.core_build,
+                                           "load_core"), \
+                unittest.mock.patch.dict(os.environ), \
+                unittest.mock.patch.object(sys, "argv",
+                                           ["build-client.py", *args]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            os.environ.pop(build_client.TEST_SHARDS_ENV, None)
+            build_client.main()
+        unit.assert_called_once()
+        return unit.call_args.kwargs.get("pattern"), core.called
+
+    def test_a_filtered_test_run_leaves_the_cores_own_tests_out(self):
+        self.assertEqual(("A.*", False),
+                         self.run_main("--test", "--filter", "A.*"))
+
+    def test_the_sanitized_run_and_another_channel_take_the_filter(self):
+        self.assertEqual(("A.*", False),
+                         self.run_main("--sanitize", "--filter", "A.*"))
+        self.assertEqual(("-A.*", False), self.run_main(
+            "--test", "--channel", "release", "--filter=-A.*"))
+
+    def test_without_a_filter_every_test_runs(self):
+        self.assertEqual((None, True), self.run_main("--test"))
+
+
 class OptionsTest(unittest.TestCase):
     """Options that would be ignored are refused before anything runs."""
 
@@ -2612,6 +2671,22 @@ class OptionsTest(unittest.TestCase):
         self.assertRefused(["--check", "--check-fast"], "--check",
                            "--check-fast")
 
+    def test_a_check_refuses_a_filter_saying_why(self):
+        for tier in ("--check", "--check-fast"):
+            for extra in ([], ["--test"]):
+                with self.subTest(tier=tier, extra=extra):
+                    self.assertRefused(
+                        [tier, "--filter", "A.*"] + extra, tier,
+                        "a check covers the whole set of unit tests",
+                        "drop --filter")
+
+    def test_a_filter_is_refused_where_no_unit_test_runs(self):
+        for args in ([], ["--tidy"], ["--check-shell"], ["--overlay-demo"],
+                     ["--install", "dir"]):
+            with self.subTest(args=args):
+                self.assertRefused(args + ["--filter", "A.*"],
+                                   "--test or --sanitize", "drop --filter")
+
 
 class RunAllTest(unittest.TestCase):
     """run_all: the exit status and the output of each command, in order."""
@@ -2657,21 +2732,39 @@ class RunAllTest(unittest.TestCase):
 
 
 # A stand-in for the unit-test binary: googletest's listing, sharding
-# variables and result lines, for FAKE_TESTS tests of which one is disabled.
+# variables, filter and result lines, for FAKE_TESTS tests of which one is
+# disabled.
 # FAKE_<what>_<shard index> makes that shard fail, crash, hang or run nothing.
 FAKE_GTEST = r'''#!/usr/bin/env python3
-import os, signal, sys, time
+import fnmatch, os, signal, sys, time
 count = int(os.environ["FAKE_TESTS"])
-if sys.argv[1:] == ["--gtest_list_tests"]:
-    print("Suite.")
-    for i in range(count + int(os.environ.get("FAKE_UNRUN", "0"))):
-        print("  T%d  # GetParam() = %d" % (i, i))
-    print("  DISABLED_Off")
-    print("DISABLED_Suite.\n  T0")
+pattern = os.environ.get("GTEST_FILTER", "*")
+for argument in sys.argv[1:]:
+    if argument.startswith("--gtest_filter="):
+        pattern = argument.split("=", 1)[1]
+
+
+def matches(name):
+    return any(fnmatch.fnmatchcase(name, p) for p in pattern.split(":") if p)
+
+
+if "--gtest_list_tests" in sys.argv:
+    print("Running main() from gtest_main.cc")
+    listed = range(count + int(os.environ.get("FAKE_UNRUN", "0")))
+    listed = [i for i in listed if matches("Suite.T%d" % i)]
+    if listed:
+        print("Suite.")
+        for i in listed:
+            print("  T%d  # GetParam() = %d" % (i, i))
+    if matches("Suite.DISABLED_Off"):
+        print("  DISABLED_Off" if listed else "Suite.\n  DISABLED_Off")
+    if matches("DISABLED_Suite.T0"):
+        print("DISABLED_Suite.\n  T0")
     sys.exit(0)
 total = int(os.environ.get("GTEST_TOTAL_SHARDS", "1"))
 index = int(os.environ.get("GTEST_SHARD_INDEX", "0"))
-mine = [i for i in range(count) if i % total == index]
+matching = [i for i in range(count) if matches("Suite.T%d" % i)]
+mine = [i for n, i in enumerate(matching) if n % total == index]
 if os.environ.get("FAKE_EMPTY_%d" % index):
     mine = []
 if os.environ.get("FAKE_HANG_%d" % index):
@@ -2706,12 +2799,12 @@ class RunUnitTestsTest(TempDirTest):
         self.env.start()
         self.addCleanup(self.env.stop)
 
-    def run_tests(self, shards, timeout=30):
+    def run_tests(self, shards, timeout=30, pattern=None):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             try:
                 build_client.run_unit_tests(self.binary, shards,
-                                            timeout=timeout)
+                                            timeout=timeout, pattern=pattern)
             except SystemExit as exit:
                 return str(exit.code), out.getvalue()
         return None, out.getvalue()
@@ -2782,6 +2875,55 @@ class RunUnitTestsTest(TempDirTest):
         with unittest.mock.patch.dict(os.environ, {"FAKE_FAIL_0": "1"}):
             failure, _ = self.run_tests(1)
         self.assertIsNotNone(failure)
+
+    def ran(self, output):
+        return sorted(re.findall(r"OK \] (Suite\.T\d+)", output))
+
+    def test_a_pattern_runs_only_the_matching_tests_in_every_shard(self):
+        failure, output = self.run_tests(3, pattern="Suite.T1:Suite.T4:"
+                                         "Suite.T5:Suite.T6")
+        self.assertIsNone(failure, output)
+        self.assertEqual(["Suite.T1", "Suite.T4", "Suite.T5", "Suite.T6"],
+                         self.ran(output))
+        self.assertEqual("build-client: filtered run: 4 of 7 tests (not a "
+                         "record)", output.splitlines()[-1])
+        self.assertNotIn("tests ran in", output)
+
+    def test_a_pattern_that_matches_no_test_fails_the_run(self):
+        for shards in (1, 3):
+            with self.subTest(shards=shards):
+                failure, output = self.run_tests(shards, pattern="Other.*")
+                self.assertEqual("build-client: --filter 'Other.*' matches no "
+                                 "test", failure)
+                self.assertEqual("", output)
+
+    def test_an_inherited_gtest_filter_does_not_pass_for_a_whole_run(self):
+        for shards in (1, 3):
+            with self.subTest(shards=shards), unittest.mock.patch.dict(
+                    os.environ, {"GTEST_FILTER": "Suite.T1"}):
+                failure, output = self.run_tests(shards)
+                self.assertEqual(
+                    "build-client: GTEST_FILTER is set and would leave tests "
+                    "out of a whole run; unset it, or name the tests with "
+                    "--filter", failure)
+                self.assertEqual("", output)
+
+    def test_a_pattern_counts_of_all_tests_whatever_gtest_filter_says(self):
+        with unittest.mock.patch.dict(os.environ,
+                                      {"GTEST_FILTER": "Suite.T1"}):
+            failure, output = self.run_tests(3, pattern="Suite.T2")
+        self.assertIsNone(failure, output)
+        self.assertEqual("build-client: filtered run: 1 of 7 tests (not a "
+                         "record)", output.splitlines()[-1])
+
+    def test_a_failed_filtered_run_still_says_it_was_filtered(self):
+        for shards in (1, 3):
+            with self.subTest(shards=shards), unittest.mock.patch.dict(
+                    os.environ, {"FAKE_FAIL_0": "1"}):
+                failure, output = self.run_tests(shards, pattern="Suite.T[0-2]")
+                self.assertIsNotNone(failure, output)
+                self.assertEqual("build-client: filtered run: 3 of 7 tests "
+                                 "(not a record)", output.splitlines()[-1])
 
 
 class TestShardsTest(unittest.TestCase):

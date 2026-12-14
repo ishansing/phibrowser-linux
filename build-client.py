@@ -9,6 +9,7 @@
   build-client.py --test | --sanitize | --tidy
                   [--arch x64|arm64] [--out DIR] [--strict-lock]
                   [--framework DIR]
+  build-client.py --test | --sanitize  --filter PATTERN  [...]
   build-client.py --check-fast
   build-client.py --check
 
@@ -63,6 +64,12 @@ lists.
 instead (-fno-sanitize-recover=all: any report fails the run), building in
 out/<host arch>-sanitize (or <--out>-sanitize) so the normal objects stay as
 they are.
+--filter PATTERN, with --test or --sanitize, builds the same and runs only
+the unit tests the pattern matches, for a red-green loop
+(--gtest_filter=PATTERN, to every shard). It does not run the core's own test
+programs, says "filtered run: <n> of <m> tests (not a record)" and fails
+when the pattern matches no test. --check and --check-fast refuse it: a check
+covers the whole set.
 --check-fast builds nothing: it checks the tree as the pre-commit hook does
 (tools/install-hooks.py): clang-format (the framework's, check only), ASCII
 (tools/check_ascii.py), the text catalogs (tools/check_i18n.py, rules in
@@ -1202,22 +1209,52 @@ def positive_setting(environ, name, default):
     return int(setting)
 
 
-def run_unit_tests(binary, shards, timeout=TEST_SHARD_TIMEOUT):
+def run_unit_tests(binary, shards, timeout=TEST_SHARD_TIMEOUT, pattern=None):
     """Runs the unit-test binary as |shards| googletest shards side by side
-    (GTEST_TOTAL_SHARDS, GTEST_SHARD_INDEX); 1 runs it alone, as one
-    process. Each shard's output (stdout and stderr in one file, in the
-    order written) is printed whole, in shard order, as soon as it and the
-    shards before it have ended; then one line with the number of tests,
-    the shards and the wall time. Fails on a shard that failed, crashed or
-    outlasted |timeout| seconds, and when the shards together ran another
-    number of tests than the binary lists (a shard that ran nothing is a
-    failure, not a pass)."""
-    if shards == 1:
-        run([binary])
-        return
-    started = time.monotonic()
-    expected = listed_tests(binary)
+    (run_shards); 1 runs it alone, as one process. After shards that all
+    passed, one line says the number of tests, the shards and the wall time.
 
+    With |pattern| (--filter) only the tests it matches run, as
+    --gtest_filter, in no more shards than tests match, and the run's line,
+    printed whether they pass or fail, says that it was filtered instead."""
+    if pattern is None:
+        # The variable would narrow the listing too: the counts would agree.
+        if "GTEST_FILTER" in os.environ:
+            fail("GTEST_FILTER is set and would leave tests out of a whole "
+                 "run; unset it, or name the tests with --filter")
+        if shards == 1:
+            run([binary])
+            return
+        started = time.monotonic()
+        ran = run_shards(binary, shards, timeout, [], listed_tests(binary))
+        print("build-client: %d tests ran in %d shards in %.1f s" % (
+            ran, shards, time.monotonic() - started))
+        return
+    selection = ["--gtest_filter=" + pattern]
+    matching = listed_tests(binary, selection)
+    if not matching:
+        fail("--filter '%s' matches no test" % pattern)
+    total = listed_tests(binary, ["--gtest_filter=*"])
+    try:
+        if shards == 1 or matching == 1:
+            run([binary] + selection)
+        else:
+            run_shards(binary, min(shards, matching), timeout, selection,
+                       matching)
+    finally:
+        print("build-client: filtered run: %d of %d tests (not a record)" % (
+            matching, total))
+
+
+def run_shards(binary, shards, timeout, selection, expected):
+    """Runs the unit-test binary with the arguments |selection| as |shards|
+    googletest shards side by side (GTEST_TOTAL_SHARDS, GTEST_SHARD_INDEX)
+    and returns how many tests they ran. Each shard's output (stdout and
+    stderr in one file, in the order written) is printed whole, in shard
+    order, as soon as it and the shards before it have ended. Fails on a
+    shard that failed, crashed or outlasted |timeout| seconds, and when the
+    shards together ran another number than |expected|, the tests the binary
+    lists (a shard that ran nothing is a failure, not a pass)."""
     def run_shard(index):
         environ = dict(os.environ, GTEST_TOTAL_SHARDS=str(shards),
                        GTEST_SHARD_INDEX=str(index))
@@ -1226,7 +1263,7 @@ def run_unit_tests(binary, shards, timeout=TEST_SHARD_TIMEOUT):
         with tempfile.TemporaryFile("w+", errors="backslashreplace") as out:
             # A session of its own: a hung shard is killed with the helpers
             # its tests started.
-            process = subprocess.Popen([binary], stdout=out,
+            process = subprocess.Popen([binary] + selection, stdout=out,
                                        stderr=subprocess.STDOUT, env=environ,
                                        start_new_session=True)
             try:
@@ -1262,8 +1299,7 @@ def run_unit_tests(binary, shards, timeout=TEST_SHARD_TIMEOUT):
             ran, expected))
     if failed:
         fail("unit tests: " + "; ".join(failed))
-    print("build-client: %d tests ran in %d shards in %.1f s" % (
-        ran, shards, time.monotonic() - started))
+    return ran
 
 
 def exit_text(status):
@@ -1275,10 +1311,11 @@ def exit_text(status):
     return "exit status %d" % status
 
 
-def listed_tests(binary):
-    """The number of tests the binary runs: those --gtest_list_tests names,
-    less the disabled ones (a suite or a test named DISABLED_...)."""
-    listing = subprocess.run([binary, "--gtest_list_tests"],
+def listed_tests(binary, selection=()):
+    """The number of tests the binary runs with the arguments |selection|
+    (a --gtest_filter): those --gtest_list_tests names, less the disabled
+    ones (a suite or a test named DISABLED_...)."""
+    listing = subprocess.run([binary, "--gtest_list_tests", *selection],
                              stdout=subprocess.PIPE, text=True)
     if listing.returncode != 0:
         fail("failed (%d): %s --gtest_list_tests" % (listing.returncode,
@@ -1805,10 +1842,20 @@ def refuse_ignored_options(args):
 
     options = ("arch", "out", "skip_ui", "install", "test", "sanitize",
                "strict_lock", "check_fast", "check", "check_shell", "tidy",
-               "overlay_demo", "channel", "stamp_build", "framework")
+               "overlay_demo", "channel", "stamp_build", "framework",
+               "filter")
+    # An empty pattern is one too.
+    filtered = getattr(args, "filter", None) is not None
     for tier in given("check_fast", "check"):
+        if filtered:
+            fail("%s takes no --filter: a check covers the whole set of unit "
+                 "tests, so that its pass means all of them; drop --filter" %
+                 tier)
         refuse(tier, [o for o in given(*options) if o != tier],
                "takes no other option")
+    if filtered and not (args.test or args.sanitize):
+        fail("--filter picks unit tests, so it goes with --test or "
+             "--sanitize; drop --filter")
     if args.check_shell and (args.arch or host_arch()) != "x64":
         fail("--check-shell runs the framework's chrome (the checkout's "
              "gn_out), an x64 build")
@@ -1903,6 +1950,11 @@ def main():
     parser.add_argument("--sanitize", action="store_true",
                         help="build and run the unit tests under ASan and "
                         "UBSan, in out/<host arch>-sanitize")
+    parser.add_argument("--filter", metavar="PATTERN",
+                        help="with --test or --sanitize: run only the unit "
+                        "tests the googletest pattern matches "
+                        "(--gtest_filter; write --filter=PATTERN when it "
+                        "starts with -)")
     parser.add_argument("--strict-lock", action="store_true",
                         help="fail unless the framework is exactly at the "
                         "commit the checkout description pins")
@@ -2031,9 +2083,12 @@ def main():
         run([test.clang] + test.target_flags + test.link_flags +
             ["--ld-path=" + test.llvm.lld, "-pthread"] + objs + codec_objs +
             DATACORE_LIBRARIES + [archive, "-o", binary])
-        run_unit_tests(binary, shards)
+        run_unit_tests(binary, shards, pattern=args.filter)
         if args.test:
-            run_core_tests(core, test)
+            # The core's test programs are not googletest ones, which a
+            # pattern could pick from: a filtered run leaves them out.
+            if args.filter is None:
+                run_core_tests(core, test)
             # Built beside the tests (never part of the library): the tool
             # real-binary checks use to seed Spaces.
             tests = set(test_sources(REPO_DIR))

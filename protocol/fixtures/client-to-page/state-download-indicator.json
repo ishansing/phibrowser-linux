@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "download_indicator": {
+      "active": true,
+      "permille": 250,
+      "started": 2
+    }
+  }
+}

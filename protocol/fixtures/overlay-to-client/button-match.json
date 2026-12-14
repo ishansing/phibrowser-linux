@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "type": "button",
+  "id": 12,
+  "button": "submit",
+  "text": "goo",
+  "line": 2,
+  "switch_tab": true
+}

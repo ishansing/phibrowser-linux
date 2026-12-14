@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 8,
+  "kind": "dialog",
+  "title": "Delete Space?",
+  "body": "This cannot be undone.",
+  "buttons": [
+    { "id": "cancel", "label": "Cancel" },
+    { "id": "delete", "label": "Delete", "default": true, "destructive": true }
+  ]
+}

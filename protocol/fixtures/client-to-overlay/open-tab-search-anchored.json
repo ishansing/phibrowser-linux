@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 27,
+  "kind": "tab_search",
+  "hint": "Ctrl+Shift+A",
+  "json": "[{\"kind\":\"open\",\"tabId\":12,\"windowId\":34,\"index\":0,\"title\":\"Docs\",\"url\":\"https://d.test/\",\"active\":true,\"hostWindow\":true,\"lastActiveText\":\"\"},{\"kind\":\"closed\",\"sessionId\":56,\"title\":\"News\",\"url\":\"https://n.test/\",\"lastActiveText\":\"2 mins ago\"}]",
+  "anchor": {
+    "x": 209,
+    "y": 8,
+    "width": 24,
+    "height": 24
+  }
+}

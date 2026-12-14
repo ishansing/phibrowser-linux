@@ -1,0 +1,133 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "signedIn",
+  "new_tab": "ntp",
+  "settings_profile": "",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "sync": {
+    "state": "not_started",
+    "set_up": "enabled",
+    "keyring": "usable",
+    "devices": "loading",
+    "device_list": [],
+    "setup": {
+      "page": "pairing",
+      "step": "review",
+      "note": "reviewed_again",
+      "pairing": {
+        "skipped": 0,
+        "profiles": [
+          {
+            "id": "Default",
+            "name": "Personal",
+            "fixed": true,
+            "selection": {
+              "account_profile": "acct-default"
+            },
+            "options": ["acct-default"]
+          }
+        ],
+        "account_profiles": [
+          {
+            "id": "acct-default",
+            "name": "Personal"
+          }
+        ],
+        "account_rows": [],
+        "spaces": [
+          {
+            "id": "space-a",
+            "name": "Alpha",
+            "choice": {
+              "account_space": "acct-space-a"
+            },
+            "options": ["acct-space-a"]
+          }
+        ],
+        "account_spaces": [
+          {
+            "id": "acct-space-a",
+            "name": "Alpha"
+          },
+          {
+            "id": "acct-space-b",
+            "name": "Beta"
+          }
+        ],
+        "overwrites": [
+          {
+            "space": "space-a",
+            "name": "Alpha",
+            "changes": [
+              {
+                "field": "name",
+                "local": {
+                  "text": "Alpha"
+                },
+                "account": {
+                  "text": "Alpha (work)"
+                }
+              },
+              {
+                "field": "icon",
+                "local": {
+                  "icon": "star"
+                },
+                "account": {
+                  "icon": "leaf"
+                }
+              },
+              {
+                "field": "color",
+                "local": {
+                  "text": "#00A0A0"
+                },
+                "account": {
+                  "text": "#E04040"
+                }
+              },
+              {
+                "field": "theme",
+                "local": {
+                  "default": true
+                },
+                "account": {
+                  "text": "mint"
+                }
+              },
+              {
+                "field": "opacity_light",
+                "local": {
+                  "percent": 80
+                },
+                "account": {
+                  "default": true
+                }
+              },
+              {
+                "field": "opacity_dark",
+                "local": {
+                  "default": true
+                },
+                "account": {
+                  "percent": 65
+                }
+              }
+            ]
+          }
+        ],
+        "unassigned_account_spaces": 1,
+        "complete": true
+      }
+    }
+  }
+}

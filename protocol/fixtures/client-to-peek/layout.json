@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "type": "peek_layout",
+  "card": { "x": 40, "y": 0, "width": 888, "height": 700 },
+  "strip": { "x": 928, "y": 0, "width": 48, "height": 700 },
+  "size": "large",
+  "theme": "mist"
+}

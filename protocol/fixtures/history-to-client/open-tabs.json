@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "history_open_tabs",
+  "id": 32,
+  "pages": [
+    { "url": "http://127.0.0.1:8000/a.html", "title": "Page A" },
+    { "url": "file:///tmp/b.html", "title": "" },
+    { "url": "https://localhost/c", "title": "Page C" }
+  ]
+}

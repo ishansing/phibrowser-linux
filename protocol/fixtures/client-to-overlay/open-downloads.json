@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 14,
+  "kind": "downloads",
+  "x": 12,
+  "y": 52,
+  "max_height": 640,
+  "json": "[{\"id\":3,\"name\":\"report.pdf\",\"url\":\"http://127.0.0.1:8000/slow/report.pdf\",\"host\":\"127.0.0.1\",\"state\":\"in_progress\",\"paused\":false,\"received\":300000,\"total\":4000000,\"speed\":300000,\"percent\":7,\"end_time\":0,\"exists\":true,\"danger\":\"normal\",\"insecure\":false,\"mime\":\"application/pdf\",\"can_open\":false,\"can_resume\":false,\"buttons\":[{\"id\":\"copy\",\"enabled\":true},{\"id\":\"pause\",\"enabled\":true},{\"id\":\"cancel\",\"enabled\":true}]}]"
+}

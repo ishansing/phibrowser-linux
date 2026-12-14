@@ -1,0 +1,292 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The Space icon picker. Sizes from Mac IconPicker.swift
+ * IconPickerMetrics (:511-541): 262 x 280, padding 8 above and below, the
+ * search field 24 high and rounded (:604-606), 4 above the grid; cells 26
+ * with icons of 20, 8 columns 4 apart, rows 4 apart, the grid padded 8.
+ * The row of the tabs (26, then 8) is above the search field; the pinned
+ * cell's picker has its Reset Icon button there instead. The client sizes
+ * the overlay from the same box (OverlayManager::kIconPickerWidth /
+ * kIconPickerHeight, kPopupMargin from --menu-shadow): change both together.
+ */
+
+.icon-picker-panel {
+  position: fixed;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 262px;
+  height: 280px;
+  padding: 8px 0;
+  border-radius: 10px;
+  color: var(--menu-fg);
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+  overflow: hidden;
+}
+
+/*
+ * The Space's picker: the tabs Icon and Emoji, Mac's
+ * PhiSegmentedPicker (PhiSegmentedPicker.swift:36-94, metrics :115-129): a
+ * capsule padded 2 with a faint border, its segments 4 apart, each 16 + 16
+ * wide around its 12 point title and 3 + 16 + 3 high, a faint shadow
+ * (opacity 0.06, radius 25, 20 down); the selected one filled
+ * with the accent (Mac: the Space's theme colour) and its title white.
+ */
+.icon-picker-tabs {
+  display: flex;
+  flex: none;
+  align-self: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid var(--menu-line);
+  border-radius: 999px;
+  background: var(--menu-bg-solid);
+  box-shadow: 0 20px 50px rgb(0 0 0 / 6%);
+}
+
+.icon-picker-tab {
+  height: 20px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--menu-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.icon-picker-tab[aria-selected='true'] {
+  color: #fff;
+  background: var(--accent);
+}
+
+/*
+ * The tabs' row, 26 high and 8 above the search field (Mac IconPicker.swift:
+ * 68-83, segmentHeight): the tabs in the middle, and in a pinned cell's
+ * picker the Reset Icon button at the right end.
+ */
+.icon-picker-head {
+  position: relative;
+  display: flex;
+  flex: none;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 26px;
+  margin-bottom: 8px;
+}
+
+.icon-picker-reset {
+  position: absolute;
+  top: 0;
+  right: 13px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--menu-muted);
+  background: transparent;
+}
+
+.icon-picker-reset:hover {
+  color: var(--menu-fg);
+  background: var(--menu-active);
+}
+
+/* The search field spans the grid's columns: (262 - 236) / 2 at the sides. */
+.icon-picker-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 24px;
+  margin: 0 13px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--menu-muted);
+  background: var(--cell-fill);
+}
+
+.icon-picker-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  color: var(--menu-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  outline: 0;
+}
+
+.icon-picker-clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  color: var(--menu-muted);
+  background: transparent;
+}
+
+.icon-picker-grid {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 4px;
+  padding: 8px 0;
+  overflow-y: auto;
+  gap: 4px;
+  grid-template-columns: repeat(8, 26px);
+  place-content: start center;
+}
+
+.icon-picker-grid .icon-cell {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: var(--menu-fg);
+  background: transparent;
+}
+
+.icon-picker-grid .icon-cell svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon-picker-grid .icon-cell:hover {
+  background: var(--menu-active);
+}
+
+.icon-picker-grid .icon-cell[aria-pressed='true'] {
+  background: var(--tab-selected);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 15%);
+}
+
+/*
+ * The Emoji tab (Mac IconPicker.swift EmojiPickerGridRow, :544-575): the
+ * groups one under the other, each a header (11, medium, the secondary
+ * colour; 4 under it, then the rows' 4) over the 8 columns; 10 more (with
+ * the rows' 4) above every group but the first. The rows are padded 8 and
+ * lead at the left (:230-247): a header starts 8 in, the fixed columns are
+ * centred in the row. The 8 is the header's, not the box's: a classic
+ * scrollbar takes room from the box, and with 8 on each side the columns
+ * would not fit beside it. The emoji at 14, 1 up
+ * (:525-527, :680-682).
+ */
+.icon-picker-grid.icon-picker-emoji {
+  display: block;
+  padding: 8px 0;
+}
+
+.emoji-group + .emoji-group {
+  margin-top: 14px;
+}
+
+.emoji-group-header {
+  margin: 0 0 8px;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--menu-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.emoji-cells {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(8, 26px);
+  justify-content: center;
+}
+
+.icon-picker-grid .emoji-cell {
+  overflow: hidden;
+}
+
+.icon-picker-grid .emoji-cell span {
+  position: relative;
+  top: -1px;
+  font-size: 14px;
+  font-variant-emoji: emoji;
+  line-height: 1;
+}
+
+/*
+ * The skin variant row (Mac IconPicker.swift
+ * EmojiSkinVariantPicker, :705-730): the base form and its variants as
+ * grid cells 8 apart, padded 10, the emoji at 14, 1 up (:526-527, :724).
+ * Mac's is a popover of its own under the cell (:684), opaque; here it is
+ * laid over the grid inside the box, placed by placeSkinRow, which also
+ * sets its size and columns. Opaque too: the emoji under it must not show
+ * through. Its shadow reaches no further than the 4 it is kept inside the
+ * box (the box clips).
+ */
+.emoji-skin-row {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--menu-bg-solid);
+  box-shadow:
+    0 0 0 1px var(--menu-line),
+    0 1px 3px rgb(0 0 0 / 15%);
+}
+
+.emoji-skin-row .emoji-cell {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  color: var(--menu-fg);
+  background: transparent;
+}
+
+.emoji-skin-row .emoji-cell span {
+  position: relative;
+  top: -1px;
+  font-size: 14px;
+  font-variant-emoji: emoji;
+  line-height: 1;
+}
+
+.emoji-skin-row .emoji-cell:hover {
+  background: var(--menu-active);
+}
+
+.emoji-skin-row .emoji-cell[aria-pressed='true'] {
+  background: var(--tab-selected);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 15%);
+}
+
+.icon-picker-none {
+  margin: 0;
+  padding-top: 90px;
+  color: var(--menu-muted);
+  font-size: 11px;
+  grid-column: 1 / -1;
+  text-align: center;
+}

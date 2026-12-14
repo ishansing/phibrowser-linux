@@ -1,0 +1,268 @@
+# The undefined dynamic symbols of the x64 libphi_client.so (the other
+# architecture's list is imports-arm64.txt; they differ), one `name kind [reason]`
+# per line, sorted. Checked by tools/check_library.py on every build; see its
+# docstring for the kinds. Regenerate with:
+#   python3 tools/check_library.py out/x64/libphi_client.so \
+#       --imports client/imports.txt --update-imports
+# then classify each `new` line and review the diff.
+# A new import goes into both lists, each measured from its own library:
+# every library build fails while they differ in more than
+# ARCH_ONLY_IMPORTS of build-client.py. The arm64 library is built on this
+# host with `python3 build-client.py --arch arm64`; no framework build is
+# needed.
+OPENSSL_memory_alloc weak
+OPENSSL_memory_free weak
+OPENSSL_memory_get_size weak
+_ITM_deregisterTMCloneTable weak
+_ITM_registerTMCloneTable weak
+_Unwind_Backtrace system
+_Unwind_DeleteException system
+_Unwind_GetDataRelBase system
+_Unwind_GetIP system
+_Unwind_GetIPInfo system
+_Unwind_GetLanguageSpecificData system
+_Unwind_GetRegionStart system
+_Unwind_GetTextRelBase system
+_Unwind_RaiseException system
+_Unwind_Resume system
+_Unwind_SetGR system
+_Unwind_SetIP system
+_ZNKSt10filesystem7__cxx114path5_List13_Impl_deleterclEPNS2_5_ImplE system
+_ZNKSt8__detail20_Prime_rehash_policy14_M_need_rehashEmmm system
+_ZNSo5writeEPKcl system
+_ZNSt10filesystem7__cxx114path14_M_split_cmptsEv system
+_ZNSt10filesystem7__cxx114path5_ListC1Ev system
+_ZNSt10filesystem8absoluteERKNS_7__cxx114pathERSt10error_code system
+_ZNSt12__basic_fileIcED1Ev system
+_ZNSt13basic_filebufIcSt11char_traitsIcEE5closeEv system
+_ZNSt13random_device7_M_finiEv system
+_ZNSt13random_device7_M_initERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE system
+_ZNSt13random_device9_M_getvalEv system
+_ZNSt14basic_ifstreamIcSt11char_traitsIcEEC1ERKNSt7__cxx1112basic_stringIcS1_SaIcEEESt13_Ios_Openmode system
+_ZNSt14basic_ofstreamIcSt11char_traitsIcEEC1ERKNSt7__cxx1112basic_stringIcS1_SaIcEEESt13_Ios_Openmode system
+_ZNSt18condition_variable10notify_allEv system
+_ZNSt18condition_variable10notify_oneEv system
+_ZNSt18condition_variable4waitERSt11unique_lockISt5mutexE system
+_ZNSt18condition_variableC1Ev system
+_ZNSt18condition_variableD1Ev system
+_ZNSt19_Sp_make_shared_tag5_S_eqERKSt9type_info system
+_ZNSt3_V215system_categoryEv system
+_ZNSt6chrono3_V212steady_clock3nowEv system
+_ZNSt6chrono3_V212system_clock3nowEv system
+_ZNSt6localeD1Ev system
+_ZNSt6thread15_M_start_threadESt10unique_ptrINS_6_StateESt14default_deleteIS1_EEPFvvE system
+_ZNSt6thread4joinEv system
+_ZNSt6thread6_StateD2Ev system
+_ZNSt6thread6detachEv system
+_ZNSt8ios_baseD2Ev system
+_ZSt10from_charsPKcS0_RdSt12chars_format system
+_ZSt17__throw_bad_allocv chromium binds to Chromium's libc++abi, not libstdc++; equivalence on exception and unwind paths is not proven (report 02 s6b)
+_ZSt18_Rb_tree_decrementPKSt18_Rb_tree_node_base system
+_ZSt18_Rb_tree_decrementPSt18_Rb_tree_node_base system
+_ZSt18_Rb_tree_incrementPKSt18_Rb_tree_node_base system
+_ZSt18_Rb_tree_incrementPSt18_Rb_tree_node_base system
+_ZSt19__throw_logic_errorPKc system
+_ZSt20__throw_length_errorPKc system
+_ZSt20__throw_out_of_rangePKc system
+_ZSt20__throw_system_errori system
+_ZSt21__glibcxx_assert_failPKciS0_S0_ system
+_ZSt24__throw_out_of_range_fmtPKcz system
+_ZSt25__throw_bad_function_callv system
+_ZSt28_Rb_tree_rebalance_for_erasePSt18_Rb_tree_node_baseRS_ system
+_ZSt28__throw_bad_array_new_lengthv system
+_ZSt29_Rb_tree_insert_and_rebalancebPSt18_Rb_tree_node_baseS0_RS_ system
+_ZSt7nothrow chromium binds to Chromium's libc++abi, not libstdc++; equivalence on exception and unwind paths is not proven (report 02 s6b)
+_ZSt8to_charsPcS_dSt12chars_format system
+_ZSt9terminatev chromium binds to Chromium's libc++abi, not libstdc++; equivalence on exception and unwind paths is not proven (report 02 s6b)
+_ZTTSt14basic_ifstreamIcSt11char_traitsIcEE system
+_ZTTSt14basic_ofstreamIcSt11char_traitsIcEE system
+_ZTVSt13basic_filebufIcSt11char_traitsIcEE system
+_ZTVSt15basic_streambufIcSt11char_traitsIcEE system
+_ZdaPv chromium Chromium's allocator shim replaces the process allocator, so the client heap is PartitionAlloc (report 02 s6b)
+_ZdlPv chromium Chromium's allocator shim replaces the process allocator, so the client heap is PartitionAlloc (report 02 s6b)
+_Znam chromium Chromium's allocator shim replaces the process allocator, so the client heap is PartitionAlloc (report 02 s6b)
+_Znwm chromium Chromium's allocator shim replaces the process allocator, so the client heap is PartitionAlloc (report 02 s6b)
+_ZnwmRKSt9nothrow_t chromium Chromium's allocator shim replaces the process allocator, so the client heap is PartitionAlloc (report 02 s6b)
+__assert_fail system
+__cxa_atexit system
+__cxa_begin_catch system
+__cxa_finalize system
+__cxa_guard_acquire chromium binds to Chromium's libc++abi, not libstdc++; equivalence on exception and unwind paths is not proven (report 02 s6b)
+__cxa_guard_release chromium binds to Chromium's libc++abi, not libstdc++; equivalence on exception and unwind paths is not proven (report 02 s6b)
+__cxa_thread_atexit_impl system weak reference of the data core's Rust std, which works without it
+__divti3 system
+__errno_location system
+__gmon_start__ weak
+__gxx_personality_v0 chromium binds to Chromium's libc++abi, not libstdc++; equivalence on exception and unwind paths is not proven (report 02 s6b)
+__isoc23_sscanf system
+__libc_single_threaded system
+__stack_chk_fail system
+__tls_get_addr system
+__xpg_strerror_r system
+abort system
+accept4 system
+access system
+bcmp system
+bind system
+calloc chromium Chromium's allocator shim replaces the process allocator, so the client heap is PartitionAlloc (report 02 s6b)
+chmod system
+clock_gettime system
+close system
+closedir system
+dirfd system
+dl_iterate_phdr system
+dlclose system
+dlerror system
+dlopen system
+dlsym system
+dup2 system
+environ system
+eventfd system
+fchmod system
+fchown system
+fclose system
+fcntl system
+fcntl64 system
+fdopendir system
+flock system
+floor system
+fmod system
+fopen system
+fprintf system
+fread system
+free chromium Chromium's allocator shim replaces the process allocator, so the client heap is PartitionAlloc (report 02 s6b)
+fstat system
+fstat64 system
+fstatat system
+fstatat64 system
+fsync system
+ftruncate64 system
+fwrite system
+getauxval system
+getcwd system
+getenv system
+geteuid system
+gethostname system
+getpid system
+getpwuid_r system
+getrandom system
+getsockopt system
+gettid system weak reference of the data core's Rust std, which works without it
+gettimeofday system
+getuid system
+gmtime_r system
+ioctl system
+isspace system
+listen system
+llround system
+localtime chromium Chromium's sandbox services library replaces this libc function (report 02 s6b)
+localtime_r system
+log system
+lseek64 system
+lstat system
+lstat64 system
+madvise system
+malloc chromium Chromium's allocator shim replaces the process allocator, so the client heap is PartitionAlloc (report 02 s6b)
+memchr system
+memcmp system
+memcpy system
+memmove system
+memset system
+mkdir system
+mkostemp system the record of the native profiles: its atomic write (profile_record.cc)
+mmap system
+mmap64 system
+mprotect system
+mremap system
+munmap system
+nanosleep system
+nftw system
+open system
+open64 system
+openat64 system
+opendir system
+pause system
+perror system
+pipe2 system
+poll system
+posix_memalign chromium Chromium's allocator shim replaces the process allocator, so the data core's aligned allocations are PartitionAlloc like malloc and free (measured, data-core D1 report)
+posix_spawn_file_actions_adddup2 system
+posix_spawn_file_actions_addopen system
+posix_spawn_file_actions_destroy system
+posix_spawn_file_actions_init system
+posix_spawnp system
+pread system
+pread64 system
+pthread_attr_destroy system
+pthread_attr_getguardsize system
+pthread_attr_getstack system
+pthread_attr_init system
+pthread_attr_setstacksize system
+pthread_cond_clockwait system
+pthread_create system
+pthread_detach system
+pthread_getattr_np system
+pthread_getspecific system
+pthread_join system
+pthread_key_create system
+pthread_key_delete system
+pthread_mutex_destroy system
+pthread_mutex_init system
+pthread_mutex_lock system
+pthread_mutex_trylock system
+pthread_mutex_unlock system
+pthread_mutexattr_destroy system
+pthread_mutexattr_init system
+pthread_mutexattr_settype system
+pthread_once system
+pthread_rwlock_unlock system
+pthread_rwlock_wrlock system
+pthread_self system
+pthread_setname_np system
+pthread_setspecific system
+pthread_sigmask system
+pwrite64 system
+qsort system
+read system
+readdir system
+readdir64 system
+readlink system
+realloc chromium Chromium's allocator shim replaces the process allocator, so the client heap is PartitionAlloc (report 02 s6b)
+realpath system
+recv system
+remove system
+rename system
+rmdir system
+round system
+send system
+sigaltstack system
+sigfillset system
+snprintf system
+socket system
+stat system
+stat64 system
+statx system the record of the native profiles (profile_record.cc) and the data core's Rust std
+stderr system
+strchr system
+strcmp system
+strcspn system
+strerror system
+strftime system
+strlen system
+strncmp system
+strrchr system
+strspn system
+symlink system
+syscall system
+sysconf system
+time system
+timegm system
+tolower system
+trunc system
+uname system
+unlink system
+unlinkat system
+utimes system
+waitpid system
+write system
+writev system

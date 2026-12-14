@@ -1,0 +1,118 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The agent fog (Fog.tsx; Mac EdgeFogOverlayView.swift). Below every other
+ * item of the overlay page: rendered first, at the lowest layer.
+ */
+
+/* Takes every press on the overlay's window while the fog is up. */
+.fog-catcher {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+
+.agent-fog {
+  /* The light or the dark theme colour, by the color-scheme (overlay.css). */
+  --fog-color: light-dark(var(--fog-light), var(--fog-dark));
+  --fog-conic: light-dark(var(--fog-conic-light), var(--fog-conic-dark));
+
+  position: absolute;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+
+  /* Mac tintOpacity 0.2, in both appearances (:19-22). */
+  background: color-mix(in srgb, var(--fog-color) 20%, transparent);
+}
+
+/* The 1 pt edge line, 0.5 light and 0.72 dark (:24-28), and its breathing glow (:268-271). */
+.agent-fog-line {
+  position: absolute;
+  inset: 0;
+  border: 1px solid
+    light-dark(
+      color-mix(in srgb, var(--fog-color) 50%, transparent),
+      color-mix(in srgb, var(--fog-color) 72%, transparent)
+    );
+  box-shadow: inset 0 0 12px color-mix(in srgb, var(--fog-color) 45%, transparent);
+  animation: fog-glow 1.7s ease-in-out infinite alternate;
+}
+
+/* The ring 2 wide flush inside the edge (:37-38); its conic light turns once in 3.0 s (:40-41). */
+.agent-fog-ring {
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: fog-breathe 1.7s ease-in-out infinite alternate;
+}
+
+.agent-fog-ring::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--fog-side);
+  height: var(--fog-side);
+  content: '';
+  background: var(--fog-conic);
+  translate: -50% -50%;
+  animation: fog-flow 3s linear infinite;
+}
+
+/* Clockwise, as Mac sweeps it (:253-257). */
+@keyframes fog-flow {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* The breathe: 3.4 s a cycle, each leg half of it (:42-43, :262-279). */
+@keyframes fog-breathe {
+  from {
+    opacity: 0.82;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fog-glow {
+  from {
+    box-shadow: inset 0 0 8px color-mix(in srgb, var(--fog-color) 30%, transparent);
+  }
+
+  to {
+    box-shadow: inset 0 0 18px color-mix(in srgb, var(--fog-color) 66%, transparent);
+  }
+}
+
+/* Reduce Motion: the ring stays lit and still (Mac refreshEdgeAnimations, :238-248). */
+@media (prefers-reduced-motion: reduce) {
+  .agent-fog-line,
+  .agent-fog-ring,
+  .agent-fog-ring::before {
+    animation: none;
+  }
+}
+
+/*
+ * The Developer switch (Mac EdgeFogOverlayView.swift:133-141):
+ * the wash, the line and the ring stop drawing; the catcher and the agent's
+ * cursor are untouched.
+ */
+.agent-fog.transparent {
+  background: none;
+}
+
+.agent-fog.transparent .agent-fog-line {
+  display: none;
+}
+
+.agent-fog.transparent .agent-fog-ring {
+  display: none;
+}

@@ -1,0 +1,19 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The fresh sign-in's window: the login Browser covers
+ * the window below the strip. The strip is Mac's hidden title bar of the
+ * onboarding window (OnboardingWindowController.swift:133-140; AppKit's
+ * standard 28, as ui/src/onboarding/onboarding.css .drag-strip): it
+ * moves the window. Drawn only with the page-drawn frame (SignInWindow.tsx);
+ * its colour is set by the page. SIGN_IN_STRIP_HEIGHT holds the same height.
+ */
+.sign-in-strip {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 28px;
+  app-region: drag;
+}

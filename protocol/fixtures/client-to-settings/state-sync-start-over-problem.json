@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "signedIn",
+  "new_tab": "ntp",
+  "settings_profile": "",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "sync": {
+    "state": "not_started",
+    "set_up": "enabled",
+    "keyring": "usable",
+    "devices": "loading",
+    "device_list": [],
+    "setup": {
+      "page": "problem",
+      "problem": "stale_sign_in"
+    }
+  }
+}

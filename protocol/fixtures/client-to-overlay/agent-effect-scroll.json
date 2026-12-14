@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "type": "agent_effect",
+  "kind": "scroll",
+  "x": 300,
+  "y": 200,
+  "dy": -120
+}

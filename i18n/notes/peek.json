@@ -1,0 +1,6 @@
+{
+  "linux.peek.documentTitle": "Linux only: the Peek page's document title (probably never shown). Translation source key: settings.navigations.peek.sectionTitle (same English).",
+  "peek.panel.closeButtonTooltip": "Mac key; PeekPanelController.swift:1065. Title and aria-label of the strip's Close button.",
+  "peek.panel.expandButtonTooltip": "Mac key; PeekPanelController.swift:1072. Title and aria-label of the Open as Tab button.",
+  "peek.panel.splitButtonTooltip": "Mac key; PeekPanelController.swift:1092. Title and aria-label of the Open as Split View button. Mac's Reader View button (peek.panel.readerButtonTooltip, :1099) is not offered here."
+}

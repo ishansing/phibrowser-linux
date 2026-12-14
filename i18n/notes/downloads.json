@@ -1,0 +1,23 @@
+{
+  "downloads.all.windowTitle": "Mac key. The downloads texts are Mac's English, the value: of each NSLocalizedString under phibrowser-mac Sources/UserInterface/Downloads/: AllDownloadsListView.swift (page), DownloadItemRow.swift (rows), DownloadSafetyTypes.swift (safety texts), DownloadsListView.swift (popup), LivingDownloadsListView.swift (toast). The page, the downloads popup and the toasts share this catalog; a text both show has one entry. Mac's %@ and %d are {0}.",
+  "linux.downloads.item.showInFolderButtonTooltip": "Linux only: Mac's downloads.item.showInFinderButtonTooltip says \"Show in Finder\" (DownloadItemRow.swift:339), Linux has no Finder; the wording is Windows' downloads.item.showInFolderButtonTooltip (client/resources/strings.json). Used by the page's row and the popup's and the toast's Show button.",
+  "linux.downloads.item.progress.megabytesOfTotal": "Linux key: Mac writes this unit in String(format: \"%.1f / %.1f MB\") (DownloadsManager.swift:121), not in its catalog, so there is no translation source key. {0} the megabytes received, {1} the total, each with one decimal (1 MB = 1,000,000 bytes). Shown in a download row of the page and of the popup while it runs.",
+  "linux.downloads.item.progress.gigabytesOfTotal": "Linux key: Mac String(format: \"%.2f / %.2f GB\") (DownloadsManager.swift:117), not in its catalog. {0} the gigabytes received, {1} the total, each with two decimals (1 GB = 1,000,000,000 bytes).",
+  "linux.downloads.item.progress.megabytes": "Linux key: Mac String(format: \"%.1f MB\") (DownloadsManager.swift:131), not in its catalog. {0} the megabytes received when the total is unknown, one decimal.",
+  "linux.downloads.item.progress.gigabytes": "Linux key: Mac String(format: \"%.2f GB\") (DownloadsManager.swift:128), not in its catalog. {0} the gigabytes received when the total is unknown, two decimals.",
+  "linux.downloads.item.speed.kilobytesPerSecond": "Linux key: Mac String(format: \"%.0f KB/s\") (DownloadsManager.swift:144), not in its catalog. {0} the speed in kilobytes (1000 bytes) per second, no decimals; used up to 1000 KB/s.",
+  "linux.downloads.item.speed.megabytesPerSecond": "Linux key: Mac String(format: \"%.1f MB/s\") (DownloadsManager.swift:142), not in its catalog. {0} the speed in megabytes per second, one decimal; used above 1000 KB/s.",
+  "downloads.list.emptyMessage": "Mac key; the downloads popup's empty state: DownloadsListView.swift:40. The page's own is downloads.all.empty.",
+  "downloads.list.openAllDownloadsButton": "Mac key; the popup's footer that opens Phi's own list of downloads (the Downloads page; off the record it opens Chromium's): DownloadsListView.swift:104-114.",
+  "downloads.item.completedTime.justNow": "Mac key; when a download finished, less than a minute ago: DownloadItemRow.swift:122.",
+  "downloads.item.completedTime.minutesAgo": "Mac key; {0} is the number of minutes: DownloadItemRow.swift:125.",
+  "downloads.item.completedTime.hoursAgo": "Mac key; {0} is the number of hours (Mac's text says \"hour\" for every count): DownloadItemRow.swift:128.",
+  "downloads.item.completedTime.today": "Mac key; DownloadItemRow.swift:132.",
+  "downloads.item.completedTime.yesterday": "Mac key; DownloadItemRow.swift:134.",
+  "downloads.item.completedTime.daysAgo": "Mac key; {0} is the number of days: DownloadItemRow.swift:136.",
+  "downloads.livingItem.completed.dismissButtonTooltip": "Mac key; the toast's Dismiss button (LivingDownloadsListView.swift:513). Mac has the same text under .cancelled. and .interrupted. too (:530, :538): one key serves every state here.",
+  "downloads.item.sourceHostLabel": "Mac key; {0} is the host the file came from: DownloadItemRow.swift:152. The page, the popup and the toast show it.",
+  "downloads.item.inProgress.copyLinkButtonTooltip": "Mac key; DownloadItemRow.swift:312. The page's rows and the popup's and the toast's Copy Link button show it in every state (Mac has the same text under .completed. and .interrupted. too).",
+  "downloads.item.status.pausedIndicator": "Mac key; DownloadItemRow.swift:248.",
+  "downloads.item.status.cancelled": "Mac key; DownloadItemRow.swift:101. The status words (cancelled, failed, deleted) show in the popup row and the page row."
+}

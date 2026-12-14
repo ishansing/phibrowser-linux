@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "history_query",
+  "id": 7,
+  "query": {
+    "kind": "visits",
+    "keyword": "cat",
+    "host": "",
+    "begin": 1700000000,
+    "end": 1700086400,
+    "cursor": "",
+    "limit": 150
+  }
+}

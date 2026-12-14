@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 26,
+  "kind": "editor",
+  "icon_url": "http://127.0.0.1:8000/a.html",
+  "title": "Edit Pinned Tab",
+  "subtitle": "Edit the name and address for this pinned tab.",
+  "panes": [
+    {
+      "name": "Work",
+      "url": "http://127.0.0.1:8000/a.html",
+      "name_label": "Name",
+      "url_label": "URL",
+      "name_placeholder": "Tab Name",
+      "url_placeholder": "https://example.com",
+      "name_required": true,
+      "url_required": true
+    }
+  ],
+  "cancel": "Cancel",
+  "save": "Save"
+}

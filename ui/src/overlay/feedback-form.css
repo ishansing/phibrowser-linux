@@ -1,0 +1,327 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The feedback form: Mac FeedbackView.swift in a
+ * dialog over the scrim. 520 wide and at most 580 high
+ * (SpaceSessionController+Actions.swift:730-739), smaller in a smaller window;
+ * the content scrolls over the Send row, which stays (FeedbackView.swift:
+ * 70-97, :234-261).
+ */
+.feedback-form {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 520px;
+  max-width: calc(100vw - 32px);
+  max-height: min(580px, calc(100vh - 32px));
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--menu-bg-solid);
+  color: var(--menu-fg);
+  box-shadow: var(--menu-shadow);
+}
+
+/* The title row: Mac's window title, Linux's close button. */
+.feedback-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 0 24px;
+}
+
+.feedback-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.feedback-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--menu-muted);
+}
+
+.feedback-close:hover {
+  background: var(--menu-active);
+}
+
+.feedback-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* :70-88: the sections 24 apart, 24 at the sides, 20 above, 24 below. */
+.feedback-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  padding: 20px 24px 24px;
+  overflow-y: auto;
+  border: 0;
+}
+
+/* :150-151, :181-182: .headline, 12 above the box. */
+.feedback-heading {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.feedback-heading:not(:first-child) {
+  margin-top: 24px;
+}
+
+/* :153-163: 144 high, 4 inside, radius 8, the separator's line. */
+.feedback-description {
+  box-sizing: content-box;
+  flex: none;
+  height: 144px;
+  padding: 4px;
+  border: 1px solid var(--menu-line);
+  border-radius: 8px;
+  background: var(--cell-fill);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  resize: none;
+  user-select: text;
+}
+
+.feedback-description:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* :170-175: caption size, at the right, yellow, red at the limit. */
+.feedback-counter {
+  margin-top: 4px;
+  font-size: 10px;
+  line-height: 13px;
+  text-align: right;
+}
+
+.feedback-counter[data-level='warn'] {
+  color: #fc0;
+}
+
+.feedback-counter[data-level='limit'] {
+  color: var(--danger);
+}
+
+/*
+ * :184-213: the rows in a box, 11 apart, 16 inside, radius 8; then the
+ * divider, the attach row and the list (:198-205).
+ */
+.feedback-box {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 16px;
+  border: 1px solid var(--menu-line);
+  border-radius: 8px;
+  background: var(--cell-fill);
+  font-size: 13px;
+}
+
+.feedback-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.feedback-divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--menu-line);
+}
+
+/* :263-285: the title over the caption hint (secondary), 3 apart. */
+.feedback-attach-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.feedback-hint {
+  color: var(--menu-muted);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+/* :277-284: "+ Choose Files", the plus 4 from the text. */
+.feedback-choose {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--menu-line);
+  border-radius: 6px;
+  background: var(--menu-bg-solid);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}
+
+.feedback-choose:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.feedback-choose:hover:not(:disabled) {
+  background: var(--menu-active);
+}
+
+/* :20-21, :287-300: rows 24 high, 6 apart. */
+.feedback-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* :322-360: 12 point, the icon 16 wide and secondary, 8 apart. */
+.feedback-attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  font-size: 12px;
+}
+
+.feedback-attachment-icon {
+  flex: none;
+  color: var(--menu-muted);
+}
+
+/* :331-332: one line, cut in the middle: the head shrinks, the end stays. */
+.feedback-attachment-name {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.feedback-name-head {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.feedback-name-tail {
+  flex: none;
+}
+
+.feedback-attachment-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--menu-muted);
+}
+
+.feedback-attachment-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.feedback-attachment-button:hover:not(:disabled) {
+  background: var(--menu-active);
+}
+
+.feedback-url-label {
+  flex: none;
+}
+
+/* :189-195: plain, right-aligned, secondary, one line. */
+.feedback-url {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--menu-muted);
+  font: inherit;
+  text-align: right;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+
+.feedback-url:focus {
+  outline: none;
+}
+
+/* :217-221: 11, secondary; :39-47 the links underlined. */
+.feedback-legal {
+  margin: 24px 0 0;
+  color: var(--menu-muted);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.feedback-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.feedback-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* :234-258: the Send row, 24 at the sides, 14 above and below. */
+.feedback-footer {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 14px 24px;
+}
+
+.feedback-footer .dialog-button:disabled {
+  opacity: 0.5;
+  filter: none;
+}
+
+/* The alert over the form (:116-130). */
+.feedback-alert-scrim {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+}
+
+.feedback-alert {
+  width: 360px;
+}

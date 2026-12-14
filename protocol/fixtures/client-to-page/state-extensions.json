@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "extensions": {
+      "items": [
+        {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name": "Exp Popup",
+          "pinned": true,
+          "pinned_index": 0,
+          "badge_text": "7",
+          "badge_background": "#FFFF0000",
+          "badge_text_color": "#FF202124",
+          "visible": true,
+          "enabled": true,
+          "grayscale": false,
+          "icon": "/exticon/3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/2718.png"
+        },
+        {
+          "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "name": "Exp \"Cmd\"",
+          "pinned": false,
+          "pinned_index": -1,
+          "badge_text": "",
+          "badge_background": "",
+          "badge_text_color": "",
+          "visible": false,
+          "enabled": false,
+          "grayscale": true,
+          "icon": ""
+        }
+      ]
+    }
+  }
+}

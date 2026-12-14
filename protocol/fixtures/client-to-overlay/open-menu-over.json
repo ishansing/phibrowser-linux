@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 9,
+  "kind": "menu",
+  "x": 333,
+  "y": 364,
+  "items": [
+    { "id": "cookie", "label": "Clear Cookie" },
+    { "separator": true },
+    { "id": "more", "label": "More Settings" }
+  ],
+  "over": 8
+}

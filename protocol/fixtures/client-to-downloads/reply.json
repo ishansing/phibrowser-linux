@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "type": "downloads_reply",
+  "request": 3,
+  "items": [
+    {
+      "canOpenDownload": true,
+      "canResume": false,
+      "canShowInFolder": true,
+      "currentSpeed": 0,
+      "dangerType": 0,
+      "endTime": 1700000005000,
+      "fileExternallyRemoved": false,
+      "fileNameToReportUser": "a.zip",
+      "guid": "g1",
+      "insecureDownloadStatus": 0,
+      "isDangerous": false,
+      "isDone": true,
+      "isInsecure": false,
+      "isOffTheRecord": false,
+      "isPaused": false,
+      "mimeType": "application/zip",
+      "percentComplete": 100,
+      "profileId": "Default",
+      "receivedBytes": 10,
+      "startTime": 1700000000000,
+      "state": 1,
+      "targetFilePath": "/tmp/a.zip",
+      "totalBytes": 10,
+      "url": "http://127.0.0.1:8000/a.zip"
+    }
+  ],
+  "failed": ["Profile 2"]
+}

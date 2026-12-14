@@ -1,0 +1,46 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 41,
+  "kind": "group_overview",
+  "x": 260,
+  "y": 40,
+  "width": 740,
+  "height": 560,
+  "group": "g1",
+  "name": "Work",
+  "title": "Work",
+  "color": "blue",
+  "cards": [
+    {
+      "tab": 1,
+      "title": "First page",
+      "url": "http://127.0.0.1/a",
+      "favicon": 7,
+      "picture": 9
+    },
+    {
+      "tab": 2,
+      "title": "",
+      "url": "http://127.0.0.1/b",
+      "favicon": 0,
+      "picture": 0
+    },
+    {
+      "tab": 3,
+      "title": "Left pane",
+      "url": "http://127.0.0.1/c",
+      "favicon": 0,
+      "picture": 4,
+      "split": "s1"
+    },
+    {
+      "tab": 4,
+      "title": "Right pane",
+      "url": "http://127.0.0.1/d",
+      "favicon": 8,
+      "picture": 0,
+      "split": "s1"
+    }
+  ]
+}

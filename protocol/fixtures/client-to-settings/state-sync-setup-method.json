@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "signedIn",
+  "new_tab": "ntp",
+  "settings_profile": "",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "sync": {
+    "state": "not_started",
+    "set_up": "enabled",
+    "keyring": "usable",
+    "devices": "loading",
+    "device_list": [],
+    "setup": {
+      "page": "method",
+      "offer": {
+        "replaceable": true,
+        "default_unavailable": false,
+        "device": {
+          "profiles": 2,
+          "spaces": 3,
+          "bookmarks": 0,
+          "pins": 4,
+          "rules": 1
+        },
+        "account": {
+          "profiles": 1,
+          "spaces": 2,
+          "items": {
+            "bookmarks": 5,
+            "pins": 0,
+            "rules": 2
+          }
+        },
+        "removed_profiles": ["Home"]
+      }
+    }
+  }
+}

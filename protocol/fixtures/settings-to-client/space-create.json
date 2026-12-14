@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "set_space_create",
+  "text": "Travel",
+  "profile_id": "Profile 1",
+  "icon": "phi:phi-icon-mail",
+  "theme": "mint",
+  "color": "#8AE25A",
+  "request": "r1k2-1-ab12cd"
+}

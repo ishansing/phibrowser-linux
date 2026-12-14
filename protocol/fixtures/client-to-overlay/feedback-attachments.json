@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "type": "feedback_attachments",
+  "id": 25,
+  "attachments": [
+    { "id": "1", "name": "notes.txt", "image": false, "show": true }
+  ],
+  "error": "big.bin: big.bin is larger than 10 MB."
+}

@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 10,
+  "kind": "notice",
+  "text": "Saved",
+  "timeout_ms": 4000,
+  "x": 700,
+  "y": 12
+}

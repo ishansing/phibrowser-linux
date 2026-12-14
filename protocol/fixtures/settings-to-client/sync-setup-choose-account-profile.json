@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "type": "set_sync_setup_choose_account_profile",
+  "account_profile": "acct-school",
+  "choice": "adopt",
+  "adopted_by": "Profile 2"
+}

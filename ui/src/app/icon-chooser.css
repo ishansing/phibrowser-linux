@@ -1,0 +1,227 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The icon chooser inside a page: Mac IconPicker.swift given a width
+ * (IconPickerMetrics, :511-541; the reflow, :144-168). Padded 8 above and
+ * below; the tabs' row 26 high, then 8; the search field 24 high, 8 in
+ * from each side, then 4; the grid padded 8, as many columns of 26 as fit
+ * (chooserColumns sets --chooser-columns), the columns 2 apart sharing what
+ * is left and the rows 4 apart. The page that holds it sizes its height and
+ * gives the colours:
+ *   --chooser-fg, --chooser-muted   text, secondary text
+ *   --chooser-bg                    the fill the chooser sits on
+ *   --chooser-field                 the search field's fill
+ *   --chooser-hover                 a cell under the pointer
+ *   --chooser-selected              the selected cell
+ *   --chooser-accent                the selected tab
+ *   --chooser-line                  the tabs' and the skin row's edge
+ */
+
+.icon-chooser {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 8px 0;
+  overflow: hidden;
+  color: var(--chooser-fg);
+}
+
+.icon-chooser-head {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  height: 26px;
+  margin-bottom: 8px;
+}
+
+/* Mac PhiSegmentedPicker (PhiSegmentedPicker.swift:36-94, :115-129), as the popup's tabs. */
+.icon-chooser-tabs {
+  display: flex;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid var(--chooser-line);
+  border-radius: 999px;
+  background: var(--chooser-bg);
+}
+
+.icon-chooser-tab {
+  height: 20px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--chooser-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.icon-chooser-tab[aria-selected='true'] {
+  color: #fff;
+  background: var(--chooser-accent);
+}
+
+.icon-chooser-tab:focus-visible {
+  outline: 2px solid var(--chooser-accent);
+}
+
+.icon-chooser-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 24px;
+  margin: 0 8px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--chooser-muted);
+  background: var(--chooser-field);
+}
+
+.icon-chooser-search:focus-within {
+  outline: 2px solid var(--chooser-accent);
+}
+
+.icon-chooser-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  color: var(--chooser-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  outline: 0;
+}
+
+.icon-chooser-clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  color: var(--chooser-muted);
+  background: transparent;
+}
+
+.icon-chooser-grid {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  min-height: 0;
+  margin-top: 4px;
+  padding: 8px;
+  overflow-y: auto;
+  gap: 4px 2px;
+  grid-template-columns: repeat(var(--chooser-columns, 1), minmax(0, 1fr));
+  justify-items: center;
+}
+
+.icon-chooser .icon-cell {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: var(--chooser-fg);
+  background: transparent;
+}
+
+.icon-chooser .icon-cell svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon-chooser .icon-cell:hover {
+  background: var(--chooser-hover);
+}
+
+.icon-chooser .icon-cell[aria-pressed='true'] {
+  background: var(--chooser-selected);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 15%);
+}
+
+.icon-chooser .icon-cell:focus-visible {
+  outline: 2px solid var(--chooser-accent);
+}
+
+/*
+ * The Emoji tab (Mac EmojiPickerGridRow, :544-575): each group a header (11,
+ * medium, secondary; 4 more under it) over the columns, 10 more above every
+ * group but the first; the emoji at 14, 1 up (:525-527, :680-682), in
+ * emoji presentation (Mac draws every emoji icon with its colour font).
+ */
+.icon-chooser-grid.icon-chooser-emoji {
+  display: block;
+}
+
+.icon-chooser .emoji-group + .emoji-group {
+  margin-top: 14px;
+}
+
+.icon-chooser .emoji-group-header {
+  margin: 0 0 8px;
+  overflow: hidden;
+  color: var(--chooser-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-chooser .emoji-cells {
+  display: grid;
+  gap: 4px 2px;
+  grid-template-columns: repeat(var(--chooser-columns, 1), minmax(0, 1fr));
+  justify-items: center;
+}
+
+.icon-chooser .emoji-cell {
+  overflow: hidden;
+}
+
+.icon-chooser .emoji-cell span {
+  position: relative;
+  top: -1px;
+  font-size: 14px;
+  font-variant-emoji: emoji;
+  line-height: 1;
+}
+
+/*
+ * The row of skin forms, laid over the grid in the chooser's box
+ * (placeSkinRow); its cells are the grid's (the emoji in emoji presentation
+ * above).
+ */
+.icon-chooser .emoji-skin-row {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--chooser-bg);
+  box-shadow:
+    0 0 0 1px var(--chooser-line),
+    0 1px 3px rgb(0 0 0 / 15%);
+}
+
+.icon-chooser-none {
+  margin: 0;
+  padding-top: 24px;
+  color: var(--chooser-muted);
+  font-size: 11px;
+  grid-column: 1 / -1;
+  text-align: center;
+}

@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 32,
+  "kind": "agent_pill",
+  "x": 260,
+  "y": 0,
+  "width": 1020,
+  "height": 800,
+  "name": "Claude Code",
+  "mark": "agent-claude",
+  "caption": "Agent paused",
+  "error": false,
+  "user": true,
+  "minimised": true
+}

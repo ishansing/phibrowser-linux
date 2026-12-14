@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "type": "onb_state",
+  "page": "setName",
+  "sign_in_failed": false,
+  "sign_in_timed_out": true,
+  "prefilled_name": "Ann \"A\"",
+  "name_status": "failed",
+  "metrics_default": false,
+  "busy": true,
+  "token_save_failed": true,
+  "session_may_return": true,
+  "guest_offered": false,
+  "close_button": "leading"
+}

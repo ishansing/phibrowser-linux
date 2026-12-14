@@ -1,0 +1,11 @@
+{
+  "about.versionLabel": "Version {0} ({1})",
+  "about.chromiumVersionLabel": "Chromium Engine Version {0}",
+  "linux.about.chromiumVersionUnknown": "Unknown",
+  "linux.about.windowTitle": "About Phi",
+  "about.copyrightNotice": "\u00a9 {0} Phinomenon. All rights reserved.",
+  "about.acknowledgements.text": "Phi is made possible by the {0} open source project, Chromium's {1}, as well as other {2}.",
+  "about.acknowledgements.chromiumProjectLink": "Chromium",
+  "about.acknowledgements.chromiumSourceLink": "open source software",
+  "about.acknowledgements.otherOpenSourceLink": "open source software"
+}

@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "frame": {
+      "maximized": true,
+      "fullscreen": false,
+      "active": true,
+      "tiled": false,
+      "system": true,
+      "leading": ["close"],
+      "trailing": ["minimize", "maximize"]
+    }
+  }
+}

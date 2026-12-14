@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 31,
+  "kind": "fog",
+  "x": 260,
+  "y": 0,
+  "width": 1020,
+  "height": 800,
+  "theme": "mint",
+  "transparent": true
+}

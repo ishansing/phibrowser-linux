@@ -1,0 +1,57 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The Edit Theme strip: the shell page's old strip of
+ * swatches (shell.css .space-popover .color-swatches, 232 wide in a sidebar of
+ * 240) on the overlay's menu surface. One row: padding 8, the row's padding
+ * 4, a swatch 16, so 8 + 4 + 16 + 4 + 8 = 40 high. The client sizes the
+ * overlay from the same box (OverlayManager::kThemePickerWidth /
+ * kThemePickerHeight, kPopupMargin from --menu-shadow): change both together;
+ * theme-picker-css.test.ts holds them to each other.
+ */
+
+.theme-picker-panel {
+  position: fixed;
+  z-index: 3;
+  box-sizing: border-box;
+  width: 232px;
+  padding: 8px;
+  border-radius: 10px;
+  color: var(--menu-fg);
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+}
+
+.theme-swatches {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 6px;
+  gap: 3px;
+}
+
+/*
+ * As the shell page's swatches: the table's light value in both looks (the
+ * create form's do the same, shell.css .color-swatch).
+ */
+.theme-swatch {
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid rgb(0 0 0 / 15%);
+  border-radius: 50%;
+  background: var(--swatch-light);
+}
+
+.theme-swatch[aria-pressed='true'] {
+  outline: 2px solid var(--menu-fg);
+  outline-offset: 1px;
+}
+
+.theme-swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

@@ -1,0 +1,122 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * An agent's brand image (AgentMark.tsx): a template image, so
+ * only its alpha is used and the text colour of where it is paints it. The
+ * ink spans 42 of the canvas's 54 (Mac assetInkRatio); each place sizes the
+ * canvas.
+ */
+
+.agent-mark {
+  display: inline-block;
+  flex: none;
+  background-color: currentcolor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+.agent-mark[data-agent-image='agent-antigravity'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-antigravity.png') 1x,
+    url('./assets/agents/agent-antigravity@2x.png') 2x,
+    url('./assets/agents/agent-antigravity@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-claude'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-claude.png') 1x,
+    url('./assets/agents/agent-claude@2x.png') 2x,
+    url('./assets/agents/agent-claude@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-codebuddy'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-codebuddy.png') 1x,
+    url('./assets/agents/agent-codebuddy@2x.png') 2x,
+    url('./assets/agents/agent-codebuddy@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-copilot'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-copilot.png') 1x,
+    url('./assets/agents/agent-copilot@2x.png') 2x,
+    url('./assets/agents/agent-copilot@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-cursor'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-cursor.png') 1x,
+    url('./assets/agents/agent-cursor@2x.png') 2x,
+    url('./assets/agents/agent-cursor@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-grok'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-grok.png') 1x,
+    url('./assets/agents/agent-grok@2x.png') 2x,
+    url('./assets/agents/agent-grok@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-grokbot'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-grokbot.png') 1x,
+    url('./assets/agents/agent-grokbot@2x.png') 2x,
+    url('./assets/agents/agent-grokbot@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-hermes'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-hermes.png') 1x,
+    url('./assets/agents/agent-hermes@2x.png') 2x,
+    url('./assets/agents/agent-hermes@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-openai'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-openai.png') 1x,
+    url('./assets/agents/agent-openai@2x.png') 2x,
+    url('./assets/agents/agent-openai@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-openclaw'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-openclaw.png') 1x,
+    url('./assets/agents/agent-openclaw@2x.png') 2x,
+    url('./assets/agents/agent-openclaw@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-opencode'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-opencode.png') 1x,
+    url('./assets/agents/agent-opencode@2x.png') 2x,
+    url('./assets/agents/agent-opencode@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-pi'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-pi.png') 1x,
+    url('./assets/agents/agent-pi@2x.png') 2x,
+    url('./assets/agents/agent-pi@3x.png') 3x
+  );
+}
+
+.agent-mark[data-agent-image='agent-qwen'] {
+  mask-image: image-set(
+    url('./assets/agents/agent-qwen.png') 1x,
+    url('./assets/agents/agent-qwen@2x.png') 2x,
+    url('./assets/agents/agent-qwen@3x.png') 3x
+  );
+}

@@ -1,0 +1,86 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The handoff card (HandoffCard.tsx; Mac HandoffPromptView, AgentSpaceManager.swift:1593-1634).
+ * Above the fog and the pill (their layers are below) and below every modal item.
+ */
+
+/* The content area; only the card itself takes presses. */
+.handoff-card-area {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.handoff-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 320px;
+
+  /* A window narrower or lower than the card never cuts its buttons off: the
+     message scrolls instead. */
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  padding: 20px;
+  color: light-dark(#1d1d1f, #f5f5f7);
+  pointer-events: auto;
+  background: light-dark(rgb(246 246 246 / 96%), rgb(40 40 42 / 94%));
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 10%)),
+    0 8px 24px rgb(0 0 0 / 28%);
+  translate: -50% -50%;
+}
+
+.handoff-card-title {
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.handoff-card-body {
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 12px;
+  color: light-dark(rgb(60 60 67 / 60%), rgb(235 235 245 / 60%));
+  text-align: center;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.handoff-card-buttons {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.handoff-card-button {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  color: light-dark(#1d1d1f, #f5f5f7);
+  cursor: default;
+  background: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 12%));
+  border: 0;
+  border-radius: 6px;
+}
+
+.handoff-card-button.primary {
+  color: #fff;
+  background: light-dark(#3aa4d5, #2a7aa0);
+}
+
+.handoff-card-button:hover {
+  filter: brightness(0.95);
+}

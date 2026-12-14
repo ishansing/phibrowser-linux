@@ -1,0 +1,187 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The agent pill (AgentPill.tsx; Mac AgentSpaceOverlayView.swift). Above the
+ * fog (fog.css, layer 0) and below every modal item.
+ */
+
+/* The content area; only the pill itself takes presses. */
+.agent-pill-area {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.agent-pill {
+  --pill-accent: light-dark(#3aa4d5, #2a7aa0);
+
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  display: flex;
+
+  /* The 8 between the parts is each button's margin; the one before the first
+     button is inside the detail (the caption's), so a folded detail leaves no
+     gap behind (Mac setCustomSpacing(0, after: detailBox), PILL :270-275,
+     :290). */
+  gap: 0;
+  align-items: center;
+  box-sizing: border-box;
+
+  /* At most 720 wide and 16 from either side (Mac PILL :316-326, :341-344). */
+  max-width: min(720px, calc(100% - 32px));
+  height: 40px;
+  padding: 0 16px;
+  overflow: hidden;
+  font-size: 12px;
+  color: light-dark(#1d1d1f, #f5f5f7);
+  pointer-events: auto;
+  background: light-dark(rgb(246 246 246 / 94%), rgb(40 40 42 / 92%));
+  border-radius: 16px;
+  box-shadow: 0 0 0 0.5px light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 14%));
+  translate: -50% 0;
+}
+
+/* Folded: parked in the bottom-right corner, 24 in (Mac pillCornerInset, :336-340). */
+.agent-pill.collapsed {
+  right: 24px;
+  left: auto;
+  translate: none;
+}
+
+.agent-pill-detail {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+
+  /* A fixed cap, not a percentage: a percentage max-width does not count for
+     the shrink-to-fit pill's width, which then stayed wide through the fold.
+     The pill's own max-width bounds it in a narrow pane. */
+  max-width: 720px;
+  overflow: hidden;
+  transition:
+    max-width 0.3s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.14s ease-out;
+}
+
+/* The fold takes the badge, divider and caption away (Mac :396-401). */
+.agent-pill.collapsed .agent-pill-detail {
+  max-width: 0;
+  opacity: 0;
+}
+
+.agent-pill-mark {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+}
+
+/* A brand image: 14 of ink, as Mac draws it (:572-582), so the
+   canvas is 14 * 54 / 42 = 18; the 2 of clear canvas on each side is taken
+   from the margins, so what follows stays where it was. */
+.agent-pill-mark[data-mark^='agent-'] {
+  width: 18px;
+  height: 18px;
+  margin: 0 4px 0 -2px;
+}
+
+.agent-pill-mark .agent-mark {
+  width: 100%;
+  height: 100%;
+}
+
+.agent-pill-mark svg,
+.agent-pill-fold svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.4;
+}
+
+.agent-pill-name {
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* A vertical hairline 18 high (Mac :303-306). */
+.agent-pill-divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 10px 0 8px;
+  background: light-dark(rgb(0 0 0 / 18%), rgb(255 255 255 / 22%));
+}
+
+/* The one part that gives up width (Mac :239-244). */
+.agent-pill-caption {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: 8px;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-pill-error {
+  color: light-dark(#ff3b30, #ff453a);
+}
+
+/* Never squeezed by a long caption (Mac configureButton, :349-363). */
+.agent-pill-button {
+  flex: none;
+  height: 22px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: inherit;
+  white-space: nowrap;
+  cursor: default;
+  background: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 12%));
+  border: none;
+  border-radius: 6px;
+}
+
+/* The ownership move in the theme colour (Mac applyPrimaryButtonTint, :491-503). */
+.agent-pill-button.primary {
+  color: #fff;
+  background: var(--pill-accent);
+}
+
+.agent-pill-fold {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  color: light-dark(rgb(0 0 0 / 55%), rgb(255 255 255 / 60%));
+  cursor: default;
+  background: none;
+  border: none;
+}
+
+/* The 8 before each button and the fold; none right after the detail. */
+.agent-pill-button,
+.agent-pill-fold {
+  margin-left: 8px;
+}
+
+.agent-pill-detail + .agent-pill-button {
+  margin-left: 0;
+}
+
+/* Reduce Motion: the same end state without the travel (Mac :407-415). */
+@media (prefers-reduced-motion: reduce) {
+  .agent-pill-detail {
+    transition: none;
+  }
+}

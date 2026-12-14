@@ -1,0 +1,87 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "guest",
+  "new_tab": "omnibox",
+  "new_tabs_at_top": true,
+  "layout_mode": "balanced",
+  "settings_profile": "Profile 1",
+  "settings_loading": true,
+  "engines": [
+    { "keyword": "google.com", "name": "Google" },
+    { "keyword": "bing.com", "name": "Microsoft Bing" }
+  ],
+  "engine": "bing.com",
+  "download_dir": "/home/user/Downloads",
+  "archive_after": 4320,
+  "archive_error": true,
+  "profiles": [
+    { "id": "Default", "name": "Person 1", "default": true, "spaces": 2 },
+    { "id": "Profile 1", "name": "Work", "default": false, "spaces": 0 }
+  ],
+  "spaces": [
+    {
+      "id": "default-space",
+      "name": "Home",
+      "icon": "phi:phi-icon-3",
+      "theme": "pure",
+      "profile_id": "Default",
+      "deletable": true,
+      "profile_locked": true
+    },
+    {
+      "id": "space-2",
+      "name": "Work",
+      "icon": "emoji:1F600",
+      "theme": "",
+      "profile_id": "Profile 1",
+      "deletable": true,
+      "profile_locked": false
+    }
+  ],
+  "default_space": "default-space",
+  "pin_scope": "space",
+  "created": "Profile 1",
+  "rename_failed": true,
+  "delete_failed": "in_use",
+  "pin_scope_result": "failed",
+  "developer_mode": true,
+  "double_click_close": true,
+  "group_tabs_from_links": true,
+  "restore_last_session": false,
+  "always_show_url_path": true,
+  "open_tab_indicators": true,
+  "unloaded_tab_indicators": false,
+  "keep_pinned_tabs_loaded": false,
+  "peek_view": false,
+  "peek_panel_size": "medium",
+  "auto_peek_view": false,
+  "auto_peek_same_site": true,
+  "appearance": "dark",
+  "agent_access": true,
+  "unstyled_operating_page": true,
+  "user_space_operations": true,
+  "default_browser": "not_default",
+  "agent_profiles": [
+    { "id": "Default", "name": "Person 1", "allowed": true },
+    { "id": "Profile 1", "name": "Work", "allowed": false }
+  ],
+  "skill_targets": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "folder": "~/.claude/skills",
+      "image": "agent-claude",
+      "installed": true
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "folder": "~/.codex/skills",
+      "image": "agent-openai",
+      "installed": false
+    }
+  ],
+  "skill_question": "/home/user/.codex/skills/phi-browser",
+  "skill_notice": { "installed": ["Claude Code", "Codex"] }
+}

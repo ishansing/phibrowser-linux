@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "tabs": {
+      "items": []
+    },
+    "nav": {
+      "url": "",
+      "copy_url": "",
+      "title": "",
+      "not_secure": "",
+      "can_go_back": false,
+      "can_go_forward": false,
+      "loading": false,
+      "reader": false,
+      "page_color": "",
+      "progress": 1
+    }
+  }
+}

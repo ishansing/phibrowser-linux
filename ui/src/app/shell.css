@@ -1,0 +1,2562 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * Both looks are one set of values: each colour that differs is a
+ * light-dark(), picked by the color-scheme. A normal window's follows the
+ * system; an incognito window is dark whatever the system says (incognito-window
+ * 03; Mac BrowserThemeContext.swift:41-50). No other rule may ask
+ * prefers-color-scheme: the forced dark would not reach it.
+ */
+:root {
+  color-scheme: light dark;
+
+  --sidebar-width: 240px;
+  --bg: light-dark(#f3f3f5, #2a2a2d);
+  --line: light-dark(#d2d2d7, #48484a);
+
+  /* Mac's separator role, black or white 6% (DefaultColors.swift:54-57). */
+  --separator: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 6%));
+
+  /* Mac DefaultColors.swift:16-33: text colours follow the appearance only; primary black 85%, secondary white 0.4, tertiary black 30%. */
+  --fg: light-dark(rgb(0 0 0 / 85%), rgb(255 255 255 / 80%));
+  --muted: light-dark(#666, #b3b3b3);
+  --tertiary: light-dark(rgb(0 0 0 / 30%), rgb(255 255 255 / 30%));
+
+  /* Measured on Mac (NOTES-BUILTIN.md): the bookmark header is black 55% over the sidebar; the selected row's text is a fixed #232323. */
+  --header-text: light-dark(rgb(0 0 0 / 55%), rgb(255 255 255 / 55%));
+  --row-selected-text: light-dark(#232323, rgb(255 255 255 / 80%));
+
+  /* Mac sidebar-tab-hovered (4%) and -emphasized (8%) colour sets: the address bar's fill and its hover, and the rows' hover. */
+  --field-fill: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 4%));
+  --field-hover: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 8%));
+  --row-hover: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 4%));
+  --cell-hover: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 8%));
+  --row-selected: light-dark(#fff, rgb(255 255 255 / 29%));
+
+  /* An input on a row stays opaque (the dark selected row is translucent). */
+  --field-edit: light-dark(#fff, #3a3a3d);
+
+  /* Mac SideTabView.swift:41-55: dark mode border and shadow of the selected row. */
+  --row-selected-border: light-dark(transparent, rgb(255 255 255 / 20%));
+  --row-selected-shadow: 0 1px 1px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 15%));
+
+  /* Mac TabContentView.swift:293-298: light is black-ish at 0.13 (approximating BookmarkFolderIcon.strokeColor), dark white at 0.06. */
+  --tab-ring: light-dark(rgb(0 0 0 / 13%), rgb(255 255 255 / 6%));
+}
+
+:root[data-window-mode='incognito'] {
+  color-scheme: dark;
+}
+
+/*
+ * The colours a Space's theme gives the window (themes.ts). The page sets
+ * the *-light and *-dark custom properties of the current Space's theme on
+ * .shell; these rules pick the pair for the window's appearance. Without a
+ * theme (before the client has spoken) the plain page colours stay.
+ */
+.shell {
+  display: flex;
+  height: 100%;
+  background: var(--space-window);
+
+  --space-sidebar: light-dark(
+    var(--space-sidebar-light, var(--bg)),
+    var(--space-sidebar-dark, var(--bg))
+  );
+  --space-window: light-dark(
+    var(--space-window-light, var(--bg)),
+    var(--space-window-dark, var(--bg))
+  );
+  --space-accent: light-dark(var(--space-accent-light, #3aa4d5), var(--space-accent-dark, #1e7099));
+
+  /* A row's agent badge: the bookmark folder icon's stroke, Mac BookmarkFolderIcon.swift:320-346 (light from the theme, themes.ts; dark white); labelColor without a theme (SideTabView.swift:932). */
+  --space-badge: light-dark(var(--space-badge-light, var(--fg)), #fff);
+
+  /* Mac sidebar-tab-selected / -hovered colour sets; dark: white 29% (measured, NOTES-BUILTIN.md) and white 4% (19 s1.3-1.4). */
+  --strip-selected: light-dark(#fff, rgb(255 255 255 / 29%));
+  --strip-hover: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 4%));
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.sidebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: var(--sidebar-width);
+
+  /* Mac MainSplitViewController.swift:9-10. */
+  min-width: 193px;
+  max-width: 500px;
+  box-sizing: border-box;
+
+  /* Mac SidebarHeaderView.swift:50-51: 8 between rows with the address bar in the sidebar. */
+  padding: 8px;
+  gap: 8px;
+  background: var(--space-sidebar);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Balanced: no address bar in the sidebar, the Space strip is 12 under the control row (Mac SidebarHeaderView.swift:48-50). */
+.header[data-layout='balanced'] {
+  gap: 12px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.row.navigation {
+  /* Mac SidebarHeaderView.swift:352 (navigation stack height 24). */
+  height: 24px;
+
+  /*
+   * Mac SidebarHeaderView.swift:301-307, :66, :385-390: back, forward and reload right-aligned, 1 apart, 9 from the edge (the sidebar's 8 and 1).
+   * The "..." button leads, its left edge on the Space strip's.
+   */
+  justify-content: flex-start;
+  padding-right: 1px;
+  gap: 1px;
+  background: transparent;
+}
+
+.nav-button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--fg);
+  background: transparent;
+}
+
+/*
+ * The head row never has less than 8 empty between "..." and back, so that
+ * there is always something to move the window by; the sidebar's narrowest
+ * width counts it (client/shell_json.h kHeadRowDragStretch).
+ */
+.nav-more {
+  margin-right: 8px;
+}
+
+.nav-more + .nav-button {
+  margin-left: auto;
+}
+
+/* Balanced: Search Tabs is at the head row's end. */
+.nav-search-tabs {
+  margin-left: auto;
+}
+
+/*
+ * Balanced: the sidebar toggle leads the head row (after the window
+ * buttons on the left); the row keeps the stretch to move the window by after it, as after
+ * "..." in Performance (client/shell_json.h kHeadRowDragStretch).
+ */
+.row.navigation > .nav-sidebar-toggle {
+  margin-right: 8px;
+}
+
+.nav-button:disabled {
+  opacity: 0.35;
+}
+
+.nav-button:hover:not(:disabled) {
+  background: var(--row-hover);
+}
+
+.row.spaces {
+  /* 32; Mac SpacesStripView.sidebarHeight. */
+  height: 32px;
+  border-radius: 0;
+  background: transparent;
+}
+
+/*
+ * The Space strip, Mac SpacesStripView.swift: row 32 high, 8 side
+ * padding (:423; the sidebar's own padding), items 24 square 4 apart (:438-440), selection block
+ * radius 8 with the sidebarTabSelected asset colour and a shadow of black 15%
+ * radius 1 (:1031-1033), hover block the sidebarTabHovered asset colour
+ * (:1414-1423). None of these colours follows the Space's theme on Mac.
+ */
+.space-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  gap: 4px;
+}
+
+.space-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+
+  /* Room above and below for the selected block's shadow, laid out as none (Mac SpacesStripView.swift:1054, :1083). */
+  padding: 4.8px 0;
+  margin: -4.8px 0;
+
+  /* Many Spaces: the ends fade where more is hidden (:921, :1054-1080). */
+  --fade-start: 0px;
+  --fade-end: 0px;
+
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent 100%
+  );
+}
+
+.space-viewport[data-more-start='true'] {
+  --fade-start: 14px;
+}
+
+.space-viewport[data-more-end='true'] {
+  --fade-end: 14px;
+}
+
+.space-track {
+  display: flex;
+  width: max-content;
+  gap: 4px;
+}
+
+.space-item {
+  /* The agent divider and badge hang from it. */
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--fg);
+  background: transparent;
+  font: inherit;
+  cursor: default;
+}
+
+.space-item:hover:not([aria-pressed='true']) {
+  background: var(--strip-hover);
+}
+
+.space-item[aria-pressed='true'] {
+  background: var(--strip-selected);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 15%);
+}
+
+/*
+ * An agent Space's pip. The divider before the agent group: 1 by
+ * 14 in the separator colour, centred in the 4 px gap before the first agent
+ * pip, drawn inside it so the slots stay uniform (Mac SpacesStripView.swift:
+ * 1159-1169).
+ */
+.space-agent-divider {
+  position: absolute;
+  top: 5px;
+  left: -2.5px;
+  width: 1px;
+  height: 14px;
+  border-radius: 0.5px;
+  background: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 10%));
+  pointer-events: none;
+}
+
+/*
+ * The badge in the pip's top trailing corner, inside its frame (:1336-1368:
+ * 8 pt glyphs, 2 pt in): a green dot working, a grey dot idle, a red mark on
+ * error, a green check for an unseen completion, an orange mark while the
+ * user holds control. The system colours of macOS.
+ */
+.space-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  width: 7px;
+  height: 7px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--badge, light-dark(#34c759, #30d158));
+  font-size: 6px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.space-badge[data-badge='idle'] {
+  --badge: light-dark(#8e8e93, #98989d);
+}
+
+.space-badge[data-badge='error'] {
+  --badge: light-dark(#ff3b30, #ff453a);
+
+  width: 8px;
+  height: 8px;
+}
+
+.space-badge[data-badge='error']::after {
+  content: '!';
+}
+
+.space-badge[data-badge='completed'] {
+  width: 8px;
+  height: 8px;
+}
+
+/* The check: two strokes of a rotated corner. */
+.space-badge[data-badge='completed']::after {
+  width: 2px;
+  height: 4px;
+  margin-top: -1px;
+  border-right: 1px solid #fff;
+  border-bottom: 1px solid #fff;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.space-badge[data-badge='user'] {
+  --badge: light-dark(#ff9500, #ff9f0a);
+
+  width: 8px;
+  height: 8px;
+}
+
+/* The raised hand, reduced to a palm. */
+.space-badge[data-badge='user']::after {
+  width: 3px;
+  height: 4px;
+  border-radius: 1px 1px 1.5px 1.5px;
+  background: #fff;
+  content: '';
+}
+
+/* The Space being made: dashed, after the current one (:1234-1272). */
+.space-item.creating {
+  border: 1.5px dashed var(--muted);
+  background: transparent;
+}
+
+/* A known agent's pip: 14 of ink, Mac's iconSize
+   (SpacesStripView.swift:431), so the canvas is 14 * 54 / 42 = 18. */
+.space-item .agent-mark {
+  width: 18px;
+  height: 18px;
+}
+
+/* An emoji icon in its colour (emoji) presentation, as Mac draws it: the
+ * page's own font may hold a black and white glyph for it. */
+.space-emoji {
+  font-size: 13px;
+  font-variant-emoji: emoji;
+  line-height: 1;
+}
+
+.space-letter {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The + shows while the pointer is in the row (:1698-1726), in its place always. */
+.space-add {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.space-add:hover {
+  background: var(--strip-hover);
+}
+
+.space-strip:hover .space-add,
+.space-strip:has(:focus-visible) .space-add {
+  opacity: 1;
+}
+
+/*
+ * The create form over the rest of the sidebar: the sidebar's own colour
+ * (opaque), so what is under it is hidden; Mac CreateSpacePanel, column at
+ * most 320 wide (:172).
+ */
+.create-space-overlay {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  overflow-y: auto;
+  background: var(--space-sidebar);
+}
+
+.create-space {
+  display: flex;
+  justify-content: center;
+  padding: 8px 16px 16px;
+}
+
+.create-space form {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 320px;
+}
+
+.create-space h2 {
+  margin: 8px 0 0;
+  font-size: 18px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.create-space-subtitle {
+  margin: 4px 0 12px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.create-space-name {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--fg);
+  background: var(--strip-hover);
+  font: inherit;
+  font-size: 13px;
+  outline: 0;
+}
+
+/*
+ * The icon chooser (IconChooser, icon-chooser.css) as the create panel holds
+ * it (Mac CreateSpacePanel.swift:206-219): 280 high (IconPicker.
+ * preferredHeight) and 2 more above and below, on a faint fill with corners
+ * of 8.
+ */
+.create-space-icon {
+  margin-top: 12px;
+  padding: 2px 0;
+  border-radius: 8px;
+  background: var(--strip-hover);
+}
+
+.create-space-icon .icon-chooser {
+  --chooser-fg: var(--fg);
+  --chooser-muted: var(--muted);
+  --chooser-bg: var(--space-sidebar);
+  --chooser-field: var(--strip-hover);
+  --chooser-hover: var(--strip-hover);
+  --chooser-selected: var(--strip-selected);
+  --chooser-accent: var(--space-accent);
+  --chooser-line: var(--strip-hover);
+
+  height: 280px;
+}
+
+.create-space-name:focus-visible {
+  outline: 2px solid var(--space-accent);
+}
+
+/*
+ * The Color row (Linux's own stand-in for Mac's one swatch that opens the
+ * picker, CreateSpacePanel.swift:286-309): the 8 swatches wrap onto a
+ * second line when the sidebar is too narrow for them (193), so the
+ * form never scrolls sideways. At the default 240 they stay on one line: that
+ * needs the row's inner width (240 - 32 - 14 - the label and its gap) to hold
+ * 8 x 16 + 7 gaps, which 4 px gaps no longer fit once the padding is Mac's
+ * (leading 8, trailing 6, :307-308), hence 3 px (Linux's own choice).
+ */
+.color-row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 32px;
+  margin-top: 12px;
+  padding: 6px 6px 6px 8px;
+  border-radius: 8px;
+  background: var(--strip-hover);
+  gap: 4px 8px;
+}
+
+.color-label {
+  flex: none;
+  font-size: 13px;
+}
+
+.color-swatches {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  gap: 4px 3px;
+}
+
+.color-swatch {
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid rgb(0 0 0 / 15%);
+  border-radius: 50%;
+  background: var(--swatch-light);
+}
+
+.color-swatch[aria-pressed='true'] {
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
+}
+
+/* The Profile row (Mac CreateSpacePanel.swift:236-283): 32 high, the label at the left, a capsule pill with the chosen profile's name at the right. */
+.profile-row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 32px;
+  margin-top: 8px;
+  padding: 0 6px 0 8px;
+  border-radius: 8px;
+  background: var(--strip-hover);
+  gap: 8px;
+}
+
+.profile-label {
+  flex: 1;
+  font-size: 13px;
+}
+
+.profile-pill {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 60%;
+  height: 20px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--fg);
+  background: var(--cell-hover);
+  font: inherit;
+  font-size: 11px;
+  gap: 4px;
+}
+
+.profile-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-pill svg {
+  flex: none;
+  opacity: 0.5;
+}
+
+/*
+ * The New Profile dialog (src/shared/ProfileNameDialog.tsx, Mac's alert of ProfilesSettingsView.swift:409-429) of the New Space form and of the app menu: the web content covers the rest of the window, so the scrim covers the sidebar only and the dialog is centred in it.
+ */
+.sidebar .scrim {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sidebar-width);
+  background: rgb(0 0 0 / 25%);
+}
+
+.sidebar .dialog {
+  box-sizing: border-box;
+  width: calc(100% - 24px);
+  max-width: 260px;
+  padding: 16px;
+  border-radius: 12px;
+  color: var(--fg);
+  background: var(--field-edit);
+  font-size: 13px;
+  text-align: center;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 30%);
+}
+
+.sidebar .dialog-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sidebar .dialog-message {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sidebar .text-field {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--bg);
+  font: inherit;
+}
+
+.sidebar .field-error {
+  min-height: 16px;
+  margin: 4px 0 12px;
+  color: #d93025;
+  font-size: 11px;
+  text-align: left;
+}
+
+.sidebar .dialog-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sidebar .dialog-buttons .button {
+  flex: 1;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+
+.sidebar .dialog-buttons .button.primary {
+  border-color: transparent;
+  color: #fff;
+  background: var(--space-accent);
+}
+
+.sidebar .dialog-buttons .button:disabled {
+  opacity: 0.4;
+}
+
+.create-space-error {
+  margin: 12px 0 0;
+  color: #d93025;
+  font-size: 12px;
+  text-align: center;
+}
+
+.create-space-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 16px;
+  gap: 12px;
+}
+
+/* Capsule in the chosen theme's colour, white text (:340-352). */
+.create-button {
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  color: rgb(255 255 255 / 95%);
+  background: var(--space-accent-light);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cancel-button {
+  padding: 0;
+  border: 0;
+  color: var(--fg);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.row.address {
+  /* Mac SidebarHeaderView.swift:60 (addressViewHeight). */
+  height: 32px;
+
+  /* The controls lie over its right end. */
+  position: relative;
+
+  /* Mac SideAddressBar.swift:17,21: the text starts 12 in. */
+  padding: 0 8px 0 12px;
+  background: var(--field-fill);
+}
+
+.row.address:hover {
+  background: var(--field-hover);
+}
+
+/*
+ * The address row's controls (Mac SideAddressBar.swift:14-21, :700-726): 24
+ * square, 2 apart, 4 from the bar's right edge, over the end of the address.
+ * Shown and hidden with a 0.1 s fade (:20, :145-175).
+ */
+.address-controls {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s ease-in-out;
+}
+
+.address-controls[data-shown='true'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Mac SideAddressBar.swift:28-42. */
+.address-control {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--fg);
+  background: transparent;
+}
+
+.address-control:hover {
+  background: var(--row-hover);
+}
+
+/*
+ * A pinned extension (Mac SideAddressBar.swift:517-586):
+ * the 16 square icon in the 24 button, the badge as a pill whose lower right
+ * is at the button's (4 beyond the icon's; HeaderExtensionsView.swift:18-31,
+ * :84-93: 8pt semibold, 2 side padding, at least 11 square). Its colours come
+ * inline from the list.
+ */
+.extension-action {
+  position: relative;
+}
+
+/*
+ * The pinned extensions that do not fit the address row, above the pinned
+ * tabs (Mac PinnedTabLayout.swift:31-36, :216-246): cells
+ * 28 high, 8 apart, the columns from the layout (inline).
+ */
+.extension-shelf {
+  display: grid;
+  flex: none;
+  grid-auto-rows: 28px;
+  gap: 8px;
+}
+
+/* Mac PinnedExtensionItem.swift:150-190. */
+.extension-cell {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--fg);
+  background: var(--row-hover);
+}
+
+.extension-cell:hover {
+  background: var(--cell-hover);
+}
+
+/* The icon and its badge: the same 24 square in the row and in a cell. */
+.extension-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.extension-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Mac PinnedExtensionItem.swift:170-174: a cell's icon is rounded. */
+.extension-cell .extension-icon {
+  border-radius: 4px;
+}
+
+/* The header's icon is 14 in the 24 button (HeaderExtensionsView.swift:10-14). */
+.header-control .extension-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/*
+ * A grayed action (ExtensionManager.swift:576-600): no saturation, then each
+ * channel 0.8 * c + 0.2 (20% towards white), alpha kept: invert, scale by
+ * 0.8, invert again.
+ */
+.extension-action[data-grayscale='true'] .extension-icon {
+  filter: grayscale(1) invert(1) brightness(0.8) invert(1);
+}
+
+.extension-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  min-width: 11px;
+  height: 11px;
+  padding: 0 2px;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 11px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/*
+ * The pinned grid (Mac PinnedTabLayout.swift, PinnedTabItem.swift:
+ * 29 section 1): the region's height comes from the layout (inline), 0 and
+ * hidden without a pinned tab.
+ */
+.pinned {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+}
+
+.pinned[data-empty] {
+  display: none;
+}
+
+.pin-grid {
+  display: grid;
+  grid-auto-rows: 45px;
+  gap: 8px;
+}
+
+.pin-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 8px;
+  color: var(--fg);
+  background: var(--strip-hover);
+  cursor: default;
+  user-select: none;
+}
+
+/* The picker's cell keeps the hover look while its picker is open (Mac
+ * PinnedTabItem.swift:407-424 isHoverPinned). */
+.pin-cell:hover,
+.pin-cell[data-picker-open] {
+  background: var(--cell-hover);
+}
+
+/* Mac PinnedTabItem.swift:229-236: sidebar-tab-selectedColor. */
+.pin-cell[aria-pressed='true'] {
+  background: var(--strip-selected);
+}
+
+.pin-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.pin-icon-custom svg {
+  width: 18px;
+  height: 18px;
+}
+
+.pin-icon-custom .space-emoji,
+.pin-icon-custom .space-letter {
+  font-size: 14px;
+  line-height: 18px;
+}
+
+/* A pinned split's cell: its two panes' icons side by
+ * side, 16 square with their centres 20 apart, 22 while every pane has its
+ * dashed ring (Mac PinnedSplitItem.swift:20-35, :285-296). */
+.pin-split-icons {
+  display: flex;
+  gap: 4px;
+}
+
+.pin-split-icons[data-separated] {
+  gap: 6px;
+}
+
+.pin-split-pane {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.pin-split-icons .pin-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* An unloaded cell: the icon at 0.8 inside a dashed ring (29 section 1.4);
+ * a pinned split's icons keep their size. */
+.pin-cell[data-unloaded] > .pin-icon {
+  transform: scale(0.8);
+}
+
+.pin-unloaded-ring {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.pin-unloaded-ring circle {
+  stroke: var(--tab-ring);
+}
+
+/*
+ * The open dot of a pinned cell or a bookmark that is open and not the active
+ * one, with "Show open tab indicators" on. Mac
+ * TabOpenIndicatorView (TabContentView.swift:346-361): a circle 2 across, black
+ * on a light and white on a dark sidebar. Pinned cell: centred, 3 under the
+ * 18 icon (PinnedTabItem.swift:298-306; the cell is 45 high, so the icon ends
+ * 9 below the middle). Bookmark row: 2 left of the 16 icon slot, centred on it
+ * (BookmarkCellView.swift:1443-1452). Placed absolutely, so nothing moves when
+ * it shows. 0.3 while the tab is unloaded and unloaded indicators are on (the
+ * rows carry data-unloaded then; TabFaviconPresentation.opacity, :63-70); on a
+ * bookmark row while its first or its open split's second pane is
+ * (data-dot-unloaded, BookmarkCellView.swift:1453-1460).
+ */
+.tab-open-dot {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: light-dark(#000, #fff);
+  pointer-events: none;
+}
+
+.pin-cell .tab-open-dot {
+  inset: calc(50% + 12px) auto auto calc(50% - 1px);
+}
+
+.bm-favicon .tab-open-dot {
+  inset: calc(50% - 1px) auto auto -4px;
+}
+
+.pin-cell[data-unloaded] .tab-open-dot,
+.bm-row[data-dot-unloaded] .tab-open-dot {
+  opacity: 0.3;
+}
+
+.tabs {
+  flex: 1;
+  min-height: 0;
+
+  /* The list scrolls inside this region. */
+  overflow-y: auto;
+}
+
+/*
+ * An agent's notification card, Mac's sidebar form: under the
+ * tab list, which gives up the height; 8 in from both edges, 12 above for the
+ * stack behind it (SidebarViewController.swift:1050-1075, :1590-1599).
+ * NotificationMessageCardView.swift gives the card's numbers. The 8 below is
+ * Linux's (nothing follows it in this sidebar).
+ */
+.notification-area {
+  flex: none;
+  margin: 12px 8px 8px;
+
+  /* The card behind (z-index -1) paints here: under the card, above the sidebar. */
+  isolation: isolate;
+}
+
+.notification-card {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--fg);
+  background: light-dark(#fff, #212121);
+}
+
+.notification-card[data-stacked]::before {
+  position: absolute;
+  z-index: -1;
+  inset: -1px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: light-dark(#f5f5f5, #0a2230);
+  content: '';
+
+  /* SwiftUI's order: scale about the centre, rotate about the bottom right corner, offset. */
+  transform: translate(-6px, -12px) translate(50%, 50%) rotate(2deg) translate(-50%, -50%)
+    scale(0.9);
+}
+
+.notification-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.notification-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%);
+}
+
+.notification-icon,
+.notification-page {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--fg);
+  background: transparent;
+}
+
+.notification-icon {
+  width: 20px;
+}
+
+/* Menu, close and hide, 2 apart (NotificationMessageCardView.swift:229-238). */
+.notification-head-buttons {
+  display: flex;
+  gap: 2px;
+}
+
+.notification-page {
+  flex: none;
+  width: 24px;
+  transition: opacity 0.15s ease-in-out;
+}
+
+.notification-icon:hover,
+.notification-page:hover {
+  background: var(--cell-hover);
+}
+
+.notification-card:not(:hover) .notification-page {
+  opacity: 0;
+}
+
+.notification-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.notification-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notification-message {
+  display: -webkit-box;
+  line-height: 16px;
+  white-space: pre-wrap;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+}
+
+.notification-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.notification-run {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  color: #fff;
+  background: var(--space-accent);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Mac's themeColorOnHover is the theme's own; Linux's themes have none: a darker accent. */
+.notification-run:hover {
+  background: color-mix(in srgb, var(--space-accent), #000 15%);
+}
+
+/*
+ * The sidebar's bottom bar (first made for the bulb). Mac's bar is 24 high, 8 in from the
+ * edges, the buttons 4 apart from the window's edge, 8 below the bar
+ * (SidebarBottomBar.swift:35, :137-166; SidebarViewController.swift:1072-1084): the 8 are
+ * the sidebar's own padding.
+ */
+.sidebar-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0;
+}
+
+/* Mac SidebarBottomBar.swift:644-649: the controls hidden, the bar's height kept. */
+.sidebar-footer[data-covered] > * {
+  visibility: hidden;
+}
+
+/*
+ * Mac DownloadButton.swift:85-97, :113 and CardEntryButton (SidebarBottomBar.swift:
+ * 460-505): 24 by 24, radius 6, the tab hover colour.
+ */
+.sidebar-footer-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--fg);
+  background: transparent;
+}
+
+.sidebar-footer-button:hover {
+  background: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 4%));
+}
+
+/*
+ * Mac DownloadButton.swift:87-89, :101-112: a bar 14 by 2 under the icon, 1
+ * above the button's bottom, in the theme colour on a 20% track, faded in and
+ * out in 0.2 s as downloads run or stop.
+ */
+.sidebar-footer-downloads {
+  position: relative;
+}
+
+.sidebar-footer-progress {
+  position: absolute;
+  bottom: 1px;
+  left: 5px;
+  width: 14px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--space-accent) 20%, transparent);
+  opacity: 0;
+  transition: opacity 0.2s ease-in-out;
+}
+
+.sidebar-footer-progress[data-active] {
+  opacity: 1;
+}
+
+.sidebar-footer-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--space-accent);
+}
+
+/* The arrow's one move for a new download (Mac plays its icon once, :122, :154-157). */
+.download-arrow-play {
+  animation: download-arrow-move 0.6s ease-in-out;
+}
+
+@keyframes download-arrow-move {
+  50% {
+    transform: translateY(2.5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download-arrow-play {
+    animation: none;
+  }
+
+  .sidebar-footer-progress {
+    transition: none;
+  }
+}
+
+/* Mac SidebarBottomBar.swift:139-177: the feedback button after the flexible space. */
+.sidebar-footer-feedback {
+  margin-left: auto;
+}
+
+/* Mac ProfileButton.swift:48-53: round, no hover colour, no border without a picture. */
+.sidebar-footer-profile,
+.sidebar-footer-profile:hover {
+  border-radius: 12px;
+  background: transparent;
+}
+
+/*
+ * Mac ProfileButton.swift:48-55, :82-83: the account's picture scaled to
+ * fit the round 24 button, with a border of 1 in common-border-color (Mac
+ * Assets common-border-color: black 8%, white 8% in the dark). Mac draws the
+ * border over the picture's edge; here the picture sits inside it.
+ */
+.sidebar-footer-avatar {
+  display: block;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1px solid light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 8%));
+  border-radius: 12px;
+  object-fit: contain;
+}
+
+/* Mac pops the bulb once as it appears: after 0.22 s to 1.18 in 0.12 s, back in 0.18 s. */
+.notification-bulb {
+  animation: notification-bulb-pop 0.52s;
+}
+
+@keyframes notification-bulb-pop {
+  0%,
+  42% {
+    transform: scale(1);
+    animation-timing-function: ease-out;
+  }
+
+  65% {
+    transform: scale(1.18);
+    animation-timing-function: ease-in-out;
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+.address-input {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  container-type: inline-size;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--fg);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: default;
+
+  /*
+   * Mac SideAddressBar.swift:686: clip, no ellipsis; :19, :215-260: a 24px
+   * fade that ends where the shown controls begin, at the end without them.
+   */
+  text-overflow: clip;
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - var(--address-clear) * (46px + var(--address-extensions, 0) * 26px) - 24px),
+    transparent calc(100% - var(--address-clear) * (46px + var(--address-extensions, 0) * 26px))
+  );
+  transition: --address-clear 0.1s ease-in-out;
+}
+
+/* The fade ends where the controls begin: 24 + 2 + 24 from the bar's end, the text's 8 before them. */
+.web-address .address-input {
+  /* The whole capsule left of the controls is the click surface, an empty text too (Mac WebContentAddressBar.swift:254-269). */
+  align-self: stretch;
+  transition-duration: 0.15s;
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - var(--address-clear) * (42px + var(--address-extensions, 0) * 26px) - 24px),
+    transparent calc(100% - var(--address-clear) * (42px + var(--address-extensions, 0) * 26px))
+  );
+}
+
+/*
+ * 1 while the controls show, and the fade ends 46px before the address
+ * button's end: where the two 24 controls, 2 apart and 4 from the bar's edge,
+ * begin (the button ends 8 from it), and 26 more for each extension icon shown
+ * and for the Reader View button (--address-extensions, set on the row by
+ * AddressControls). Registered so
+ * that the fade can move.
+ */
+@property --address-clear {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+.row.address:has(> [data-shown='true']) .address-input {
+  --address-clear: 1;
+}
+
+.address-placeholder {
+  color: var(--tertiary);
+}
+
+.address-text {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The Not secure cue, as the Windows client's chip (phi_shell_window.cc:11145-11200,
+   :7606-7619, phi_shell_window.h:2084-2089): 24 high, fully round, 8 before the
+   16 triangle, 5 to the label, 10 after; white on light, a lighter ground on dark;
+   neutral ink for plain http, red for a certificate error. */
+.address-cue {
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: 24px;
+  margin: 0 8px 0 4px;
+  padding: 0 10px 0 8px;
+  gap: 5px;
+  border-radius: 12px;
+  color: light-dark(#1f1f1f, #f2f2f2);
+  background: light-dark(#fff, color-mix(in srgb, #fff 20%, var(--bg)));
+  box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 14%));
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.address-cue[data-kind='cert'] {
+  color: light-dark(#c42b1c, #ffb4ab);
+}
+
+/* The label stays only while 120 px are left for the address beside the chip
+   (Windows phi_shell_window.cc:7609-7616): 4 + 8 + 16 + 5 + 79.3 (the label, 13px
+   semibold in Chromium) + 10 + 120, up. Narrower: the triangle alone. */
+@container (width < 243px) {
+  .address-cue {
+    margin: 0 4px 0 0;
+    padding: 0 4px;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .address-cue-label {
+    display: none;
+  }
+}
+
+/* Row geometry: Mac SidebarTabListViewController.swift:4187-4203 (row slot 36),
+   SideTabView.swift body padding (2 top and bottom: pill 32 high). The 8 side
+   inset (WebContentViewController.swift:88 edgesSpacing) is the sidebar's own
+   padding here, so the pill is as wide as the list. */
+.tab-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Flex, so the 2px margins of neighbouring rows do not collapse: the pitch is 36 (Mac row height). */
+.tab-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.new-tab-row,
+.tab-row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 32px;
+  margin: 2px 0;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  text-align: left;
+  gap: 8px;
+  padding: 2px 4px 2px 6px;
+}
+
+.new-tab-row {
+  width: 100%;
+  color: var(--tertiary);
+
+  /* Opaque, so a list scrolling under the stuck row does not show through. */
+  background: var(--space-sidebar);
+}
+
+/* Mac SidebarNewTabStickyResolver (SidebarTabListViewController.swift:22-26),
+   States/TabOrder/README.md:274-276: the row sticks to its edge of the tab area once
+   it would scroll past it; a short list keeps it in flow. */
+.new-tab-row[data-edge='top'] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.new-tab-row[data-edge='bottom'] {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+
+.tab-row {
+  position: relative;
+  color: var(--fg);
+  cursor: default;
+  user-select: none;
+}
+
+.new-tab-row:hover,
+.tab-row:hover {
+  background: var(--row-hover);
+}
+
+/* The hover tint over the sidebar's colour: the stuck row stays opaque. */
+.new-tab-row:hover {
+  background: linear-gradient(var(--row-hover), var(--row-hover)), var(--space-sidebar);
+}
+
+/* Mac SideTabView.swift:41-55. */
+.tab-row[aria-selected='true'] {
+  color: var(--row-selected-text);
+  background: var(--row-selected);
+  box-shadow: var(--row-selected-shadow);
+  outline: 1px solid var(--row-selected-border);
+  outline-offset: -1px;
+}
+
+/*
+ * The agent badge of a row whose tab an agent drives: Mac
+ * TabCornerBadgeMetrics (TabContentView.swift:13-16), 12 at the row's top
+ * trailing corner, 2 out over its top (SideTabView.swift:272-277). Linux
+ * differs: the tab and bookmark rows are as wide as the scrolling list, so
+ * the badge stands on the row's trailing edge instead of 2 past it (it
+ * would be clipped and scroll the list sideways); a pinned cell is not in
+ * a scrolling box and keeps Mac's 2 (PinnedTabItem.swift:336-342).
+ * The opacity runs agent.json's frames 0, 9, 19, 30 at 30 a second.
+ */
+.agent-badge {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  fill: var(--space-badge);
+  pointer-events: none;
+  animation: agent-badge-blink 1s linear infinite;
+}
+
+.pin-cell > .agent-badge {
+  right: -2px;
+}
+
+@keyframes agent-badge-blink {
+  0% {
+    opacity: 1;
+  }
+
+  30% {
+    opacity: 0;
+  }
+
+  63.333% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+.tab-favicon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.tab-favicon img {
+  border-radius: 3px;
+}
+
+/* No favicon: Mac's globe symbol in the secondary colour (FaviconProvider.swift:151-162). */
+.favicon-globe {
+  color: var(--muted);
+}
+
+/* Phi's default icon, where an internal page has no favicon. */
+.phi-default-icon {
+  display: block;
+  line-height: 0;
+}
+
+.phi-default-icon img {
+  display: block;
+  border-radius: 3px;
+}
+
+.tab-mute,
+.tab-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+}
+
+/* Shown under the pointer (Mac SideTabView.swift:109) or when the button itself has the keyboard; opacity, so the keyboard reaches it. A row that merely holds the keyboard (a click leaves it there) does not show it. */
+.tab-close {
+  opacity: 0;
+}
+
+.tab-close:focus-visible {
+  opacity: 1;
+}
+
+.tab-mute:hover,
+.tab-close:hover {
+  background: var(--row-hover);
+}
+
+.tab-row:hover .tab-close {
+  opacity: 1;
+}
+
+/* Mac TabContentView.swift UnifiedTabTitleTextView: single line, fade of the last 24px. */
+.tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+.tab-title-text {
+  display: inline-block;
+  min-width: 100%;
+}
+
+/* Mac TabContentView.swift:373-380, 441-500: band 0.5, period 1.5 s, black to 10% to black. */
+.tab-row[data-loading] .tab-title-text {
+  mask-image: linear-gradient(to right, #000 0%, rgb(0 0 0 / 10%) 25%, #000 50%);
+  mask-size: 200% 100%;
+  animation: tab-shimmer 1.5s linear infinite;
+}
+
+@keyframes tab-shimmer {
+  from {
+    mask-position: 100% 0;
+  }
+
+  to {
+    mask-position: -100% 0;
+  }
+}
+
+/*
+ * Unloaded rows (Mac TabContentView.swift:30-56): the favicon
+ * is scaled to 0.8 and gets a dashed ring; the title and the row keep their
+ * look (the 0.3 opacity of TabFaviconPresentation.reclaimedOpacity is not
+ * used for tabs).
+ */
+.tab-row[data-unloaded] .tab-favicon-art {
+  transform: scale(0.8);
+}
+
+.tab-unloaded-ring {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.tab-unloaded-ring circle {
+  stroke: var(--tab-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .address-controls,
+  .address-input,
+  .web-address .address-controls,
+  .web-address .address-input {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-row[data-loading] .tab-title-text {
+    animation: none;
+  }
+}
+
+.placeholder {
+  margin: 0;
+  padding: 0 8px;
+  color: var(--muted);
+}
+
+.ticket {
+  opacity: 0.7;
+}
+
+.resize-edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  margin-right: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resize-edge:focus-visible {
+  outline: 2px solid var(--muted);
+}
+
+/*
+ * The right of the sidebar: the web content fills it up to the window's right
+ * and bottom edge, in either frame: no card, no band; up to its
+ * top edge in Performance, below the web header in Balanced. With the
+ * page-drawn frame (the default) the window buttons on the right are
+ * the framework's corner island, drawn over the window's top right corner.
+ */
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/*
+ * The web header of the Balanced layout: above the web content, from
+ * the sidebar's right edge to the window's right edge, at the window's top
+ * edge (the web content fills the window, so Mac's gap above it is not
+ * taken). Mac WebContentConstant.headerHeight 40 (WebContentViewController.
+ * swift:89). Its colour is the page's or Mac's extension surface, set by
+ * the page (WebHeader.tsx, header-colour.ts), with color-scheme for the page's
+ * appearance so that every light-dark() inside it follows (Mac
+ * WebContentHeader.swift:557-615).
+ */
+.web-header {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 40px;
+}
+
+/* A colour change within one tab fades, 0.25 s ease-in-out (Mac WebContentHeader.swift:25-52); WebHeader.tsx sets data-fade only then. */
+.web-header[data-fade='on'] {
+  transition: background-color 0.25s ease-in-out;
+}
+
+/*
+ * The separator on the header's bottom edge, inside its 40, full width, in
+ * the header's appearance (Mac WebContentHeader.swift:166-170, :231-238,
+ * :603-605); not drawn while the active tab is in a split (:172-187).
+ */
+.web-header-separator {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: var(--separator);
+  pointer-events: none;
+}
+
+/*
+ * Back, forward and reload, 24 square, 8 apart, the first 16 from the
+ * header's left edge, centred in its height (Mac WebContentHeaderView.swift:
+ * 92-99, :182-184, :233-264, :339-360). Linux's own rule: in a
+ * narrow window they give way after the address bar, clipped from their end,
+ * long before the Extensions button (the shrink weighs 1000 to its 1).
+ */
+.web-navigation {
+  display: flex;
+  flex: 0 1000 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 16px;
+  overflow: clip;
+}
+
+/*
+ * With the sidebar hidden the header leads with the sidebar's window buttons on the left
+ * and the toggle: the toggle 16 from the header's left edge, 8 in placeholder mode (Mac
+ * WebContentHeaderView.swift:182-184); with window buttons they start 8 in, and the toggle
+ * is 9 and 1 after them, at the head row's x; Back 8 after the toggle (:233-237), the bar 6 after it in placeholder
+ * mode (:114-115). It never shrinks: a narrow window clips the navigation buttons first.
+ */
+.web-leading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  padding-left: 16px;
+}
+
+.web-leading:has(.window-buttons) {
+  padding-left: 8px;
+}
+
+.shell[data-placeholder='on'] .web-leading {
+  padding-left: 8px;
+}
+
+.web-leading + .web-navigation {
+  padding-left: 8px;
+}
+
+/*
+ * The address bar right of Reload, 6 after it and 6 before the header's right end, 26 high
+ * (a capsule), centred in the 40 (Mac WebContentHeaderView.swift:97-117, WebContentAddressBar.
+ * swift:276, :323). The text is 12 in and the controls follow it, 24 square and 2 apart, flush
+ * to the capsule's end (:260-269). The controls fade in 0.15 s (:484-485). No fill at rest
+ * (the header passes its colour, WebContentHeaderView.swift:109), the emphasized hovered colour on
+ * hover, the hovered colour in placeholder mode (WebContentAddressBar.swift:333-345). Its own
+ * stacking context holds the progress glow behind its content.
+ */
+.row.address.web-address {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  margin: 0 6px;
+  border-radius: 13px;
+  background: transparent;
+  isolation: isolate;
+}
+
+.row.address.web-address:hover {
+  background: var(--field-hover);
+}
+
+/*
+ * The load progress in the Balanced bar (Mac WebContentAddressBar.swift:280-286, :299,
+ * :347-376, :761-805): clipped to the capsule; the glow behind the content (a gradient of the theme
+ * colour at 0 / 20% at 80% / 0), the line 1 high on the bottom edge with rounded ends, the solid
+ * theme colour crossfading to the window-to-theme gradient (opacities from header-colour.ts).
+ * Widths change in 0.2 s ease-in-out (:802, :372).
+ */
+.address-progress {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.address-progress.behind {
+  z-index: -1;
+}
+
+.address-progress-glow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--space-accent) 0%, transparent),
+    color-mix(in srgb, var(--space-accent) 20%, transparent) 80%,
+    color-mix(in srgb, var(--space-accent) 0%, transparent)
+  );
+  transition: width 0.2s ease-in-out;
+}
+
+.address-progress-line {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  border-radius: 0.5px;
+  overflow: hidden;
+  transition: width 0.2s ease-in-out;
+}
+
+.address-progress-solid,
+.address-progress-gradient {
+  position: absolute;
+  inset: 0;
+}
+
+.address-progress-solid {
+  background: var(--space-accent);
+}
+
+.address-progress-gradient {
+  background: linear-gradient(to right, var(--space-window), var(--space-accent));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .address-progress-glow,
+  .address-progress-line {
+    transition: none;
+  }
+}
+
+/* No navigation buttons (placeholder mode): the bar's edge padding is 8 (WebContentHeaderView.swift:182-184). */
+.web-header > .row.address.web-address:first-child {
+  margin-left: 8px;
+}
+
+/* The bar in placeholder mode has the hovered colour (WebContentAddressBar.swift:333-345). */
+.shell[data-placeholder='on'] .row.address.web-address:not(:hover) {
+  background: var(--field-fill);
+}
+
+.web-address .address-controls {
+  top: 1px;
+  right: 0;
+  transition-duration: 0.15s;
+}
+
+/*
+ * The site menu button, the bar's last (Mac WebContentAddressBar.swift:510-540): a circular
+ * hover fill (cornerRadius 999) and, while its menu is open, the same 24 circle fill behind it
+ * (:521-525; sidebarTabHovered, the colour of the row hover).
+ */
+.site-menu-button {
+  border-radius: 50%;
+}
+
+.site-menu-button[data-open='true'] {
+  background: var(--row-hover);
+}
+
+/*
+ * The header's right end: the pinned icons and the Extensions button in one group 26 high,
+ * 2 apart (24 square buttons, a 14 icon), then "..." 6 after the group, then 6 to the header's
+ * end (Mac HeaderTrailingArea.swift:106-121, :296; HeaderExtensionsView.swift:10-14, :316-381).
+ * The window buttons come after it. "..." and the window buttons stay whole at
+ * every window width; the Extensions group is the last part to give way, clipped from its end.
+ */
+.web-trailing {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  padding-right: 6px;
+}
+
+.header-extensions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: clip;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  transition: border-color 0.12s ease-in-out;
+}
+
+/* The capsule's border fades in on hover, only with an icon (HeaderExtensionsView.swift:316-381). */
+.header-extensions[data-capsule='true']:hover {
+  border-color: var(--field-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-extensions,
+  .header-control {
+    transition: none;
+  }
+}
+
+/* "..." stays whole; the Extensions group before it gives way. */
+.header-more {
+  flex: none;
+}
+
+/* The header's buttons take clicks in a dragging header (the rule for .nav-button). */
+.shell[data-page-frame='true'] .header-extensions {
+  app-region: no-drag;
+}
+
+/* "..." too, so a press opens its menu and does not move the window. */
+.shell[data-page-frame='true'] .header-more {
+  app-region: no-drag;
+}
+
+/* A round hover fill, 0.12 s (HeaderExtensionsView.swift:199-234). */
+.header-control {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--fg);
+  background: transparent;
+  transition: background-color 0.12s ease-in-out;
+}
+
+.header-control:hover {
+  background: var(--row-hover);
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+}
+
+/*
+ * A page that is fullscreen: the web content covers the whole
+ * window, the sidebar included; nothing gets back to the sidebar until the page
+ * ends (Esc).
+ */
+.shell[data-content-fullscreen='on'] .sidebar {
+  display: none;
+}
+
+/*
+ * The sidebar hidden in Balanced (the page sets data-sidebar-hidden): 0 wide, nothing
+ * drawn; App.tsx makes it inert and drops its resize edge. Its contents keep the width they
+ * have shown, so that they are not laid out again while the width moves (Choice).
+ */
+.shell[data-sidebar-hidden] .sidebar {
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  overflow: clip;
+}
+
+/*
+ * A toggle in flight (data-sidebar-toggling, set with the new state, cleared at the end
+ * of the width's transition): 110 ms on Mac's curve (PhiSplitView.swift:88-92),
+ * the padding with it; no minimum, so that the width grows from 0 and shrinks to 0 smoothly.
+ * Only then: a drag, a key step, a layout switch and a new
+ * window change the width at once.
+ */
+.shell[data-sidebar-toggling] .sidebar {
+  min-width: 0;
+  overflow: clip;
+  transition:
+    width 0.11s cubic-bezier(0.1, 0.4, 0.6, 1),
+    padding 0.11s cubic-bezier(0.1, 0.4, 0.6, 1);
+}
+
+.shell[data-sidebar-hidden] .sidebar > *,
+.shell[data-sidebar-toggling] .sidebar > * {
+  flex-shrink: 0;
+  min-width: calc(var(--sidebar-width) - 16px);
+}
+
+/* Mac: no animation with reduced motion (ShellSplitViewController.swift:207, :212-213). */
+@media (prefers-reduced-motion: reduce) {
+  .shell[data-sidebar-toggling] .sidebar {
+    transition: none;
+  }
+}
+
+/*
+ * With the page-drawn frame what is not a button of the head row moves the
+ * window; the row keeps the default's layout.
+ */
+.shell[data-page-frame='true'] .row.navigation {
+  app-region: drag;
+}
+
+/*
+ * The web header's empty part moves the window too (Windows
+ * phi_shell_layout.cc:84, the title area spans the top row; Mac moves the
+ * window by its background, SpaceSessionController.swift:521).
+ */
+.shell[data-page-frame='true'] .web-header {
+  app-region: drag;
+}
+
+.shell[data-page-frame='true'] .nav-button {
+  app-region: no-drag;
+}
+
+/* The address bar is not a drag area in either mode, a click must reach it. */
+.shell[data-page-frame='true'] .web-address {
+  app-region: no-drag;
+}
+
+/*
+ * The window buttons: round flat icon buttons, a light grey
+ * circle of 28 under the pointer (the close button too: no red), the icon
+ * faded while the window is not the active one.
+ */
+.window-buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.window-buttons[data-side='leading'] {
+  margin-right: 9px;
+}
+
+.window-button {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  color: var(--fg);
+  background: transparent;
+}
+
+.shell[data-page-frame='true'] .window-button {
+  app-region: no-drag;
+}
+
+.window-button::before {
+  content: '';
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.window-button:hover::before {
+  background: var(--cell-hover);
+}
+
+.window-button svg {
+  position: relative;
+}
+
+/*
+ * The trailing buttons in the Balanced web header: the same 32 cells and glyphs, flush to
+ * the header's end (the "..." and its 6 gap are before them; Windows' band has a 16 gap and a
+ * divider, phi_shell_layout.h:63), the hover fill of the header's other controls
+ * (.header-control) so that it reads on a header that took the page's colour.
+ */
+.window-buttons[data-side='trailing'] .window-button:hover::before {
+  background: var(--row-hover);
+}
+
+/* The "..." in the + button's place when the items do not fit. */
+.space-more {
+  opacity: 1;
+}
+
+/*
+ * The bookmark section (Mac SpaceRootCellView.swift, BookmarkCellView.swift):
+ * rows are 36 apart like the tab rows (32 high, 2 margin), the header is
+ * level 0 and each level of the tree is indented by 10
+ * (SideBarOutlineView.swift:232). The class names are its own so nothing that
+ * reads the tab rows sees these.
+ */
+.bookmarks {
+  display: flex;
+  flex-direction: column;
+}
+
+.bm-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.bm-header,
+.bm-row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 32px;
+  margin: 2px 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  gap: 8px;
+  padding: 2px 4px 2px 6px;
+  cursor: default;
+  user-select: none;
+}
+
+.bm-row {
+  position: relative;
+  margin-left: calc(var(--bm-level, 1) * 10px);
+}
+
+.bm-row[data-folder] {
+  gap: 6px;
+  padding-left: 4px;
+}
+
+.bm-header:hover,
+.bm-row:hover {
+  background: var(--row-hover);
+}
+
+/* Mac BookmarkCellView.swift:1010-1017, 1226-1229: the current page's row. */
+.bm-row[aria-selected='true'] {
+  color: var(--row-selected-text);
+  background: var(--row-selected);
+  box-shadow: var(--row-selected-shadow);
+  outline: 1px solid var(--row-selected-border);
+  outline-offset: -1px;
+}
+
+.bm-chevron {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 20px;
+  color: var(--tertiary);
+}
+
+.bm-chevron[data-open] svg {
+  transform: rotate(90deg);
+}
+
+.bm-header-title {
+  flex: 1;
+  color: var(--header-text);
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-favicon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.bm-favicon img {
+  border-radius: 3px;
+}
+
+.bm-row[data-folder] svg[data-folder-icon] {
+  flex: none;
+}
+
+.bm-row[data-unloaded] .bm-favicon-art {
+  transform: scale(0.8);
+}
+
+.bm-favicon .tab-unloaded-ring {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bm-favicon .tab-unloaded-ring circle {
+  stroke: var(--tab-ring);
+}
+
+.bm-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+.bm-row[data-folder] .bm-title {
+  font-weight: 500;
+}
+
+.bm-title-text {
+  display: inline-block;
+  min-width: 100%;
+}
+
+.bm-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 0 2px;
+  border: 1px solid var(--space-accent);
+  border-radius: 4px;
+  color: var(--fg);
+  background: var(--field-edit);
+  font: inherit;
+  outline: 0;
+}
+
+.bm-mute,
+.bm-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+}
+
+/* Under the pointer, or when the button itself has the keyboard (as the tab rows' close button). */
+.bm-close {
+  opacity: 0;
+}
+
+.bm-mute:hover,
+.bm-close:hover {
+  background: var(--row-hover);
+}
+
+.bm-close:focus-visible,
+.bm-row:hover .bm-close {
+  opacity: 1;
+}
+
+/* Mac TabListViewController.swift: the separator row is 28 high. */
+.bm-divider {
+  display: flex;
+  align-items: center;
+  height: 28px;
+}
+
+.bm-divider::before {
+  width: 100%;
+  height: 1px;
+  background: var(--line);
+  content: '';
+}
+
+/* The window buttons' icons (after the other icon rules: specificity order). */
+
+.window-buttons[data-active='false'] .window-button svg {
+  opacity: 0.38;
+}
+
+.window-buttons[data-active='false'] .window-button:hover svg {
+  opacity: 1;
+}
+
+/*
+ * Tab groups. Mac TabGroupHeaderView.swift:105-200: chevron 20 wide (10 pt,
+ * turned a quarter when expanded), a 10 pt dot with a 1 pt white ring, the title
+ * in 13 pt semibold on one line. The members are indented under the header. The
+ * nine colours are Mac's TabGroupColor asset set (light, dark).
+ */
+.tab-group-header {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 32px;
+  margin: 2px 0;
+  border-radius: 8px;
+  color: var(--fg);
+  gap: 6px;
+  padding: 2px 6px 2px 4px;
+  cursor: default;
+  user-select: none;
+}
+
+.tab-group-header[data-color='grey'] {
+  --group-colour: light-dark(#5f6368, #dadce0);
+}
+
+.tab-group-header[data-color='blue'] {
+  --group-colour: light-dark(#1a73e8, #8ab4f8);
+}
+
+.tab-group-header[data-color='red'] {
+  --group-colour: light-dark(#d93025, #f28b82);
+}
+
+.tab-group-header[data-color='yellow'] {
+  --group-colour: light-dark(#f9ab00, #fdd663);
+}
+
+.tab-group-header[data-color='green'] {
+  --group-colour: light-dark(#188038, #81c995);
+}
+
+.tab-group-header[data-color='pink'] {
+  --group-colour: light-dark(#d01884, #ff8bcb);
+}
+
+.tab-group-header[data-color='purple'] {
+  --group-colour: light-dark(#a142f4, #c58af9);
+}
+
+.tab-group-header[data-color='cyan'] {
+  --group-colour: light-dark(#007b83, #78d9ec);
+}
+
+.tab-group-header[data-color='orange'] {
+  --group-colour: light-dark(#fa903e, #fcad70);
+}
+
+.tab-group-chevron {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+
+.tab-group-chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.tab-group-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: var(--group-colour);
+}
+
+.tab-group-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-group .tab-row {
+  margin-left: 20px;
+}
+
+/*
+ * A split view as one row, one segment per pane of equal width (Mac
+ * SidebarSplitCellView, SidebarCellViews.swift:540-622): the row is a tab row's
+ * pill (selected when any pane is the active tab, :1503-1517); the segments sit
+ * 2px in from it and 2px apart (segmentSpacing :560), a 1x16 seam in each gap
+ * (:1036-1044, ThemedColor.separator); the first favicon at a tab row's 6px
+ * edge (:553-556), the next ones 8px after the seam (:558).
+ */
+.split-row {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  height: 32px;
+  margin: 2px 0;
+  padding: 2px;
+  border-radius: 8px;
+  color: var(--fg);
+  cursor: default;
+  user-select: none;
+  gap: 2px;
+}
+
+.split-row:hover {
+  background: var(--row-hover);
+}
+
+.split-row[aria-selected='true'] {
+  color: var(--row-selected-text);
+  background: var(--row-selected);
+  box-shadow: var(--row-selected-shadow);
+  outline: 1px solid var(--row-selected-border);
+  outline-offset: -1px;
+}
+
+.tab-group .split-row {
+  margin-left: 20px;
+}
+
+.split-segment {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding: 0 4px;
+  border-radius: 6px;
+}
+
+.split-segment + .split-segment {
+  padding-left: 8px;
+}
+
+.split-segment + .split-segment::before {
+  position: absolute;
+  top: 50%;
+  left: -1.5px;
+  width: 1px;
+  height: 16px;
+  background: var(--separator);
+  content: '';
+  translate: 0 -50%;
+}
+
+.split-segment[data-unloaded] .tab-favicon-art {
+  transform: scale(0.8);
+}
+
+/*
+ * The segments' close buttons. They take room only while the pointer is
+ * on the row (Mac updateHoverChrome, SidebarCellViews.swift:1210-1221), so a
+ * segment's title keeps the whole width otherwise; also while the keyboard is
+ * in the row, and collapsed rather than hidden, so that Tab reaches them.
+ */
+.split-close {
+  width: 0;
+  margin-left: -8px;
+  overflow: hidden;
+}
+
+.split-row:hover .split-close,
+.split-row:focus-within .split-close {
+  width: 24px;
+  margin-left: -4px;
+  opacity: 1;
+}
+
+/* The header's close button shows on hover or when the header has the keyboard (as .tab-close). */
+.tab-group-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+  opacity: 0;
+}
+
+.tab-group-close:hover {
+  background: var(--row-hover);
+}
+
+.tab-group-header:hover .tab-group-close,
+.tab-group-header:focus-within .tab-group-close {
+  opacity: 1;
+}
+
+.tab-group-header:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/*
+ * The header of the group whose overview is shown has a selected row's look (Mac
+ * TabGroupHeaderView.swift:163-167, sidebarTabSelected), and meanwhile the active row has none
+ * (SidebarTabListViewController.swift:3788-3800, setActiveSuppressed).
+ */
+.tab-group-header[data-selected='true'] {
+  color: var(--row-selected-text);
+  background: var(--row-selected);
+  box-shadow: var(--row-selected-shadow);
+  outline: 1px solid var(--row-selected-border);
+  outline-offset: -1px;
+}
+
+.tab-rows[data-overview='true'] .tab-row[aria-selected='true'],
+.tab-rows[data-overview='true'] .split-row[aria-selected='true'] {
+  color: inherit;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.tab-rows[data-overview='true'] .tab-row[aria-selected='true']:hover,
+.tab-rows[data-overview='true'] .split-row[aria-selected='true']:hover {
+  background: var(--row-hover);
+}

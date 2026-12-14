@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "spaces": {
+      "items": [
+        {
+          "id": "default-space",
+          "name": "Default",
+          "color": "#3A6FF8",
+          "icon": "phi:phi-icon-view-grid-add",
+          "theme": "",
+          "profile": "Person 1",
+          "profile_id": "Default"
+        },
+        {
+          "id": "s-2",
+          "name": "Play \"time\"",
+          "color": "#FF8800",
+          "icon": "",
+          "theme": "coral",
+          "profile": "",
+          "profile_id": "Default::incognito"
+        },
+        {
+          "id": "space.incognito.1",
+          "name": "Incognito",
+          "color": "#5F6368",
+          "icon": "emoji:1F977",
+          "theme": "",
+          "profile": "",
+          "profile_id": "PhiIncognitoSpace",
+          "kind": "incognito"
+        },
+        {
+          "id": "agentspace-1",
+          "name": "R1",
+          "color": "#8E8E93",
+          "icon": "emoji:1F916",
+          "theme": "",
+          "profile": "Person 1",
+          "profile_id": "Default",
+          "kind": "agent",
+          "badge": "working",
+          "agent_image": "agent-claude"
+        }
+      ],
+      "current": "s-2",
+      "profiles": [
+        { "id": "Default", "name": "Person 1" },
+        { "id": "Profile 1", "name": "Work \"B\"" }
+      ]
+    }
+  }
+}

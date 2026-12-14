@@ -1,0 +1,199 @@
+#!/bin/sh
+# Copyright 2026 Phinomenon Inc.
+# Licensed under the Apache License, Version 2.0; see the LICENSE file.
+# Phi launcher, generated when the package is made.
+# It works in two places:
+# - beside chrome (the package): starts that chrome with every argument
+#   unchanged;
+# - as the installed launcher <root>/phi-browser, a copy with no chrome beside
+#   it: the first argument "update" or "uninstall" runs <root>/install.sh;
+#   otherwise it sets CHROME_WRAPPER and CHROME_DESKTOP, checks that chrome can have a
+#   sandbox, and starts <root>/current/chrome with every argument unchanged.
+# It never adds --no-sandbox.
+@NOTE@
+self=$(readlink -f -- "$0")
+here=$(dirname -- "$self")
+
+# The sandbox check of the installed launcher. Read from files only,
+# no root. It can only refuse: when it passes, chrome chooses its sandbox
+# itself (content/browser/zygote_host/zygote_host_impl_linux.cc:102-157) and
+# stops with "No usable sandbox!" when it finds none. Every path it reads is
+# here; PHI_BROWSER_TEST_SYSROOT is set by the launcher's tests only.
+sandbox_problem() {
+  sys=${PHI_BROWSER_TEST_SYSROOT-}
+  restrict=$(first_line "$sys/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+  max_ns=$(first_line "$sys/proc/sys/user/max_user_namespaces")
+  clone=$(first_line "$sys/proc/sys/kernel/unprivileged_userns_clone")
+  # "Y" while the AppArmor module is in force; "N" or absent: Ubuntu's
+  # restriction, which lives in AppArmor, does not apply.
+  apparmor=$(first_line "$sys/sys/module/apparmor/parameters/enabled")
+  # One profile per channel, the one install.sh's AppArmor step writes.
+  profile=$sys/etc/apparmor.d/@NAME@
+
+  # A usable setuid helper makes either restriction harmless.
+  usable_helper && return 1
+  if [ "$apparmor" = Y ] && [ "$restrict" = 1 ] && [ ! -e "$profile" ]; then
+    cat >&2 <<EOF
+phi-browser: not started: this system lets programs use user namespaces only
+with an AppArmor profile (kernel.apparmor_restrict_unprivileged_userns = 1),
+and $profile is not there, so chrome would have no sandbox.
+Ways out:
+  - the install script's AppArmor step (sudo once), then start again:
+      $here/install.sh --channel @CHANNEL@ --apparmor-only
+  - or the distribution's own setting: sysctl
+    kernel.apparmor_restrict_unprivileged_userns=0 (for the whole machine).
+If you know chrome has a sandbox here, PHI_BROWSER_SKIP_SANDBOX_CHECK=1 skips
+this check; chrome still refuses to start without a sandbox.
+EOF
+    notify_refusal "Phi did not start" \
+      "Phi needs its AppArmor profile on this system, so run $here/install.sh --channel @CHANNEL@ --apparmor-only and then start Phi again."
+    return 0
+  fi
+  if [ "$max_ns" = 0 ] || [ "$clone" = 0 ]; then
+    cat >&2 <<EOF
+phi-browser: not started: unprivileged user namespaces are off on this system
+(user.max_user_namespaces = ${max_ns:-?}, kernel.unprivileged_userns_clone =
+${clone:-?}), so chrome would have no sandbox.
+Way out: the distribution's own setting (allow unprivileged user namespaces).
+If you know chrome has a sandbox here, PHI_BROWSER_SKIP_SANDBOX_CHECK=1 skips
+this check; chrome still refuses to start without a sandbox.
+EOF
+    notify_refusal "Phi did not start" \
+      "Unprivileged user namespaces are off on this system, so Phi would have no sandbox. Start phi-browser in a terminal to read how to allow them."
+    return 0
+  fi
+  return 1
+}
+
+# A refusal is also shown as one desktop notification when stderr is not a
+# terminal (a start from the desktop icon: the text on stderr then lands in
+# the journal and the user sees nothing). org.freedesktop.Notifications
+# .Notify takes (app_name s, replaces_id u, app_icon s, summary s, body s,
+# actions as, hints a{sv}, expire_timeout i). gdbus first, then notify-send,
+# else nothing more. "--": gdbus would take the "-1" for an option. Only the
+# notification can fail here: the exit code and the stderr text are the
+# caller's, and nothing waits or retries.
+notify_refusal() {
+  [ -t 2 ] && return 0
+  if command -v gdbus >/dev/null 2>&1; then
+    # GVariant text: a backslash or quote in a string is escaped.
+    esc_summary=$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g")
+    esc_body=$(printf '%s' "$2" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g")
+    gdbus call --session --dest org.freedesktop.Notifications \
+      --object-path /org/freedesktop/Notifications \
+      --method org.freedesktop.Notifications.Notify -- \
+      "'@MENU_NAME@'" 0 "'@NAME@'" "'$esc_summary'" "'$esc_body'" '[]' '{}' -1 \
+      >/dev/null 2>&1
+  elif command -v notify-send >/dev/null 2>&1; then
+    notify-send --app-name="@MENU_NAME@" --icon="@NAME@" "$1" "$2" \
+      >/dev/null 2>&1
+  fi
+  return 0
+}
+
+# Not the shell's read: dash reads a file a byte at a time, and a /proc/sys
+# file answers a read past its start with end-of-file, so dash's read gets
+# the first character only and returns 1. head reads it whole; a file
+# without a line end counts too.
+first_line() {
+  [ -r "$1" ] && head -n 1 -- "$1" 2>/dev/null
+}
+
+# The helper chrome would use, tested as chrome tests it
+# (sandbox/linux/suid/client/setuid_sandbox_host.cc:134-176): chrome-sandbox
+# beside chrome whenever it exists; otherwise $CHROME_DEVEL_SANDBOX, read only
+# when chrome belongs to the user. Usable: executable by us, owned by root,
+# setuid, executable by others.
+usable_helper() {
+  helper=$chrome-sandbox
+  if [ ! -e "$helper" ]; then
+    [ -n "${CHROME_DEVEL_SANDBOX-}" ] || return 1
+    # shellcheck disable=SC2046 # the output is split into words on purpose
+    set -- $(stat -L -c '%u %a' -- "$chrome" 2>/dev/null)
+    [ "${1-}" = "$(id -u)" ] || return 1
+    helper=$CHROME_DEVEL_SANDBOX
+  fi
+  [ -x "$helper" ] || return 1
+  # shellcheck disable=SC2046 # the output is split into words on purpose
+  set -- $(stat -L -c '%u %a' -- "$helper" 2>/dev/null)
+  [ "${1-}" = 0 ] && [ -n "${2-}" ] || return 1
+  [ $((0$2 & 04000)) -ne 0 ] && [ $((0$2 & 01)) -ne 0 ]
+}
+
+# The caller's own --no-sandbox (Chromium's switch forms on POSIX, before any
+# "--"; base/command_line.cc): the check is the caller's to skip.
+caller_no_sandbox() {
+  for arg in "$@"; do
+    case $arg in
+      --) return 1 ;;
+      --no-sandbox | --no-sandbox=* | -no-sandbox | -no-sandbox=*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+if [ -e "$here/chrome" ]; then
+  chrome=$here/chrome
+else
+  case ${1-} in
+    update | uninstall)
+      # Only as the first argument; the installed copy of the install
+      # script does the work.
+      if [ ! -x "$here/install.sh" ]; then
+        echo "phi-browser: cannot $1: $here/install.sh is missing or not" \
+          "executable; run the install script again." >&2
+        exit 1
+      fi
+      word=$1
+      shift
+      if [ "$word" = update ]; then
+        exec "$here/install.sh" --channel @CHANNEL@ "$@"
+      fi
+      exec "$here/install.sh" --channel @CHANNEL@ --uninstall "$@"
+      ;;
+  esac
+  # Through the link, not resolved: argv[0] is then the current version,
+  # which Chromium's installed-version check runs again
+  # (chrome/browser/upgrade_detector/get_installed_version_linux.cc:24-31).
+  chrome=$here/current/chrome
+  if [ ! -e "$chrome" ]; then
+    echo "phi-browser: no current version in $here (no $chrome);" \
+      "run the install script again." >&2
+    exit 1
+  fi
+  # As Chromium's own wrapper (chrome/installer/linux/common/wrapper:8);
+  # read by chrome/browser/shell_integration_linux.cc:497-509 and
+  # chrome/common/channel_info_posix.cc:144-151.
+  CHROME_WRAPPER=$self
+  CHROME_DESKTOP=@DESKTOP@
+  export CHROME_WRAPPER CHROME_DESKTOP
+  if [ "${PHI_BROWSER_SKIP_SANDBOX_CHECK-}" != 1 ] &&
+    ! caller_no_sandbox "$@" && sandbox_problem; then
+    exit 1
+  fi
+fi
+
+# BEGIN-DATA-DIR
+# "The caller gave a directory": the environment variable Chromium reads
+# (chrome/app/chrome_main_delegate.cc:690) or the switch before any "--".
+# Chromium itself honours only the "--user-data-dir=" form (base/command_line.cc
+# IsSwitch); a bare "--user-data-dir" is still the caller's choice here.
+given=
+[ -n "${CHROME_USER_DATA_DIR:-}" ] && given=1
+for arg in "$@"; do
+  case $arg in
+    --) break ;;
+    --user-data-dir | --user-data-dir=* | -user-data-dir | -user-data-dir=*)
+      given=1
+      break
+      ;;
+  esac
+done
+
+if [ -z "$given" ]; then
+  # Chromium's config home rule (chrome/common/chrome_paths_linux.cc:80-90).
+  config_home=${CHROME_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}}
+  exec "$chrome" "--user-data-dir=$config_home/@DATA_DIR@" "$@"
+fi
+# END-DATA-DIR
+exec "$chrome" "$@"

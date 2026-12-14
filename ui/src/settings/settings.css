@@ -1,0 +1,1665 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The settings window: Mac's toolbar of panes across the top
+ * (SettingsWindowController style .toolbarItems, AppController+Settings.swift
+ * :124-127) and the selected pane below, inset 36 like Mac's panes
+ * (AccountSettingViewController.swift:150-175). The window is a fixed
+ * 680 x 561; nothing scrolls in the first set. It follows the system's
+ * light and dark look, as the shell page does. A pane taller than the
+ * window scrolls (Mac's General pane is a ScrollView, GeneralSettingView
+ * .swift:46).
+ */
+
+:root {
+  --bg: #f5f5f7;
+  --fg: #1d1d1f;
+  --muted: #6e6e73;
+  --line: rgb(0 0 0 / 12%);
+  --card-bg: #fff;
+  --selected-bg: rgb(0 0 0 / 7%);
+  --button-bg: #fff;
+  --danger: #d70015;
+  --scrim: rgb(0 0 0 / 25%);
+  --accent: #3a6ff8;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --fg: #f5f5f7;
+    --muted: #a1a1a6;
+    --line: rgb(255 255 255 / 14%);
+    --card-bg: #2c2c2e;
+    --selected-bg: rgb(255 255 255 / 10%);
+    --button-bg: #3a3a3c;
+    --danger: #ff6961;
+    --scrim: rgb(0 0 0 / 45%);
+  }
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  font:
+    13px / 1.4 system-ui,
+    sans-serif;
+  color: var(--fg);
+}
+
+/*
+ * #root needs a height of its own: without it .settings' 100% is auto, the
+ * pane grows with its content and nothing scrolls (when
+ * the General pane first became taller than the window).
+ */
+#root {
+  height: 100%;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.toolbar {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.toolbar-item {
+  min-width: 64px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+.toolbar-item[aria-selected='true'] {
+  background: var(--selected-bg);
+}
+
+.pane {
+  flex: 1;
+  min-height: 0;
+  padding: 24px 36px;
+  overflow-y: auto;
+}
+
+.section + .section {
+  margin-top: 24px;
+}
+
+.section-title,
+.subsection-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.subsection-title {
+  margin-top: 16px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+}
+
+.row + .row {
+  margin-top: 8px;
+}
+
+.row-top {
+  align-items: flex-start;
+}
+
+/* A section's one sentence under its title (the Peek section). */
+.section-hint {
+  margin: 0 0 8px;
+}
+
+/* A row that takes no input (Mac .disabled with .opacity(0.4)). */
+.row-disabled {
+  opacity: 0.4;
+}
+
+.cards {
+  display: flex;
+  gap: 16px;
+}
+
+.picture-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+.card-picture {
+  width: 120px;
+  height: 72px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+}
+
+.picture-card[aria-checked='true'] .card-picture {
+  border-color: var(--accent);
+}
+
+.picture-frame {
+  fill: var(--bg);
+  stroke: var(--line);
+}
+
+.picture-sidebar {
+  fill: var(--selected-bg);
+}
+
+.picture-bar,
+.picture-tile {
+  fill: var(--line);
+}
+
+.picture-plus {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.picture-omnibox {
+  fill: var(--card-bg);
+  stroke: var(--accent);
+}
+
+.popup {
+  min-width: 130px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--button-bg);
+  font: inherit;
+  color: inherit;
+}
+
+.folder-button {
+  max-width: 320px;
+  padding: 4px 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--button-bg);
+  font: inherit;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* The General pane with more than one profile (Mac GeneralSettingView.swift:633-650). */
+.hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.text-link {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line);
+  border-top-color: var(--muted);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.link-rows {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+}
+
+.link-row {
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.link-row + .link-row {
+  border-top: 1px solid var(--line);
+}
+
+.link-row::after {
+  float: right;
+  color: var(--accent);
+  content: '\2192';
+}
+
+/* Without a Space of the profile (Mac ProfileDetailSettingsView.swift:283-285). */
+.link-rows.unavailable {
+  opacity: 0.5;
+}
+
+.link-note {
+  margin: 8px 2px 0;
+}
+
+.card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+}
+
+/* Mac's sections stand 20 points apart (AccountSettingViewController.swift:188-197). */
+.card + .card {
+  margin-top: 20px;
+}
+
+/* Mac DefaultBrowserSectionView's padding (:915-922). */
+.card.default-browser {
+  padding: 8px 12px;
+}
+
+.default-browser-status {
+  margin: 0;
+}
+
+.card-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.button {
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--button-bg);
+  font: inherit;
+  color: inherit;
+}
+
+.button.danger {
+  color: var(--danger);
+}
+
+.button.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: #fff;
+}
+
+.button:disabled {
+  opacity: 0.4;
+}
+
+/* The profile-name field of the create dialog (Mac :409-429). */
+.text-field {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  font: inherit;
+  color: inherit;
+}
+
+.field-error {
+  min-height: 16px;
+  margin: 4px 0 12px;
+  font-size: 11px;
+  text-align: left;
+  color: var(--danger);
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+}
+
+.dialog {
+  width: 260px;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--card-bg);
+  text-align: center;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 30%);
+}
+
+.dialog-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dialog-message {
+  margin: 0 0 16px;
+  color: var(--muted);
+
+  /* The skill installer's lines and paths. */
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.dialog-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.dialog-buttons .button {
+  flex: 1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/*
+ * The Profiles pane (Mac ProfilesSettingsView.swift:30-60): a list 240 wide
+ * and the detail beside it.
+ */
+.profiles {
+  display: flex;
+  gap: 16px;
+  height: 100%;
+}
+
+.profile-list-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 240px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+}
+
+.profile-list-title {
+  margin: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.profile-list {
+  flex: 1;
+  min-height: 0;
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.profile-list:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: -2px;
+}
+
+.profile-row {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 6px;
+  user-select: none;
+}
+
+/* The name field of a row being renamed, with the red line under it (Mac :135-166). */
+.profile-edit {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.profile-edit .text-field {
+  padding: 1px 4px;
+  user-select: text;
+}
+
+.profile-edit .field-error {
+  display: block;
+  min-height: 0;
+  margin: 2px 0 0;
+}
+
+.profile-row[aria-selected='true'] {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.profile-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-status {
+  flex: none;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.badge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--selected-bg);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.profile-detail {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The toolbar under the list (Mac ProfilesSettingsView.swift:96-111). */
+.profile-toolbar {
+  display: flex;
+  height: 34px;
+  border-top: 1px solid var(--line);
+}
+
+.profile-tool {
+  width: 34px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+}
+
+/* Mac toolbarDivider (SpacesSettingsView.swift:395-399): 1 x 20. */
+.profile-tool-divider {
+  align-self: center;
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+}
+
+.profile-tool:disabled {
+  opacity: 0.4;
+}
+
+.profile-tool:hover:not(:disabled) {
+  background: var(--selected-bg);
+}
+
+/*
+ * A switch with its title and explanation (Windows AddToggleRow,
+ * phi_settings_window.cc:1939-1947). The knob follows the state as the
+ * system's switch does.
+ */
+.toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.switch {
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--line);
+  cursor: pointer;
+}
+
+.switch[aria-checked='true'] {
+  background: var(--accent);
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.switch[aria-checked='true'] .switch-knob {
+  left: 18px;
+}
+
+/* "Add skill to\2026" and its menu (Mac
+   DeveloperSettingsView.swift:704-743): the page's own menu, over the pane. */
+.skill-menu-button {
+  flex: none;
+}
+
+.skill-menu {
+  position: fixed;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 16px);
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 30%);
+}
+
+.skill-menu-item {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  white-space: pre;
+}
+
+.skill-menu-item:hover,
+.skill-menu-item:focus {
+  background: var(--selected-bg);
+}
+
+/* The target's image before its name: Mac's 15 canvas
+   (DeveloperSettingsView.swift:718-721). */
+.skill-menu-item .agent-mark {
+  width: 15px;
+  height: 15px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+/* A target without an image (Common agents): the terminal glyph, drawn to the
+   images' ink and in their 15 and 6. */
+.skill-menu-item .terminal-mark {
+  width: 14px;
+  height: 14px;
+  margin-right: 7px;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.4;
+}
+
+.skill-menu-separator {
+  margin: 4px 6px;
+  border-top: 1px solid var(--line);
+}
+
+/*
+ * The Spaces pane (Mac SpacesSettingsView.swift:45-59): the list 280 wide and
+ * the detail 312 wide, 16 between, 431 high. It shares the Profiles pane's
+ * card, listbox and selected row.
+ */
+.spaces {
+  display: flex;
+  gap: 16px;
+  height: 431px;
+}
+
+.profile-list-card.spaces-list-card {
+  width: 280px;
+}
+
+.spaces-detail {
+  flex: none;
+  width: 312px;
+}
+
+/* A row (SSV:237-298): icon in a 20 box, the name at 13, the profile at the right. */
+.profile-row.space-row {
+  gap: 8px;
+  padding: 6px 8px;
+}
+
+.space-row-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+
+.space-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * The profile picker (Mac SpacesSettingsView.swift:278-289): at most 100 wide, one line. Its
+ * ground is the row's, so its text follows the row's colours (white on the
+ * selected row, as the plain text was); the list it opens keeps the
+ * page's colours.
+ */
+.space-row-profile {
+  flex: none;
+  min-width: 0;
+  max-width: 100px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+}
+
+.space-row-profile option {
+  color: var(--fg);
+  background: var(--card-bg);
+}
+
+/*
+ * The selected row: Mac's solid accent ground, white name, icon and profile,
+ * corner radius 6 (SSV:246, :266, :294-297). The Profiles
+ * pane keeps its light tint.
+ */
+.profile-row.space-row[aria-selected='true'] {
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.profile-row.space-row[aria-selected='true'] .space-row-profile {
+  color: #fff;
+}
+
+/* The fallbacks of PhiIcon (the same values as the shell page's). */
+.space-emoji {
+  font-size: 13px;
+  font-variant-emoji: emoji;
+  line-height: 1;
+}
+
+.space-letter {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/*
+ * The detail of the Spaces pane (Mac SpacesSettingsView.swift:403-446): two
+ * cards 16 apart; the icon card takes the spare height and its grid scrolls
+ * inside; the colour card is one row (SettingsSectionCard.swift:128-185).
+ */
+.spaces-detail-cards {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 16px;
+}
+
+.spaces-card {
+  position: relative;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+}
+
+/*
+ * The icon card holds the icon chooser (IconChooser, icon-chooser.css) as
+ * Mac's detail card holds the picker (SpacesSettingsView.swift:410-428): 8
+ * above and below (:426), 12 at the sides (SettingsSectionCard.swift:34-39),
+ * the chooser filling the card, which takes the height left (:428).
+ */
+.space-icon-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 12px;
+}
+
+.space-icon-card .icon-chooser {
+  --chooser-fg: var(--fg);
+  --chooser-muted: var(--muted);
+  --chooser-bg: var(--card-bg);
+  --chooser-field: var(--bg);
+  --chooser-hover: var(--bg);
+  --chooser-selected: color-mix(in srgb, var(--accent) 15%, transparent);
+  --chooser-accent: var(--accent);
+  --chooser-line: var(--line);
+
+  flex: 1 1 auto;
+}
+
+/*
+ * In the light look the card is as white as Mac's selected cell, so the page
+ * marks the cell with its accent, in both looks: a soft fill (--chooser-selected above) and
+ * a line inside the cell instead of the shadow (Windows
+ * phi_icon_picker.cc:322-324).
+ */
+.space-icon-card .icon-chooser .icon-cell[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.space-color-card {
+  flex: none;
+}
+
+/* The General pane's Theme row with more than one Space (Mac opacity 0.4). */
+.theme-locked {
+  opacity: 0.4;
+}
+
+.theme-divider {
+  margin: 8px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.theme-hint-row {
+  margin-top: 8px;
+}
+
+.space-color-row {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 10px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  gap: 12px;
+  text-align: left;
+}
+
+.space-color-row:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.space-color-title {
+  flex: 1;
+  font-size: 13px;
+}
+
+.color-row-circle {
+  box-sizing: border-box;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--swatch);
+}
+
+.color-row-chevron {
+  flex: none;
+  margin-left: -10px;
+}
+
+/*
+ * Next to the row (Mac: a popover at its trailing edge, arrowEdge .trailing).
+ * The detail is the window's right edge, so it opens over the card above the
+ * row, at the row's right end, where it stays inside the window.
+ */
+.space-color-popup {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+  gap: 6px;
+}
+
+.space-color-swatch {
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid rgb(0 0 0 / 15%);
+  border-radius: 50%;
+  background: var(--swatch);
+}
+
+.space-color-swatch[aria-pressed='true'] {
+  outline: 2px solid currentcolor;
+  outline-offset: 1px;
+}
+
+.space-color-swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/*
+ * The new Space dialog of the Spaces pane: the panel's
+ * fields in its order (Mac CreateSpacePanel.swift:194-197) in the page's
+ * dialog look; the icon card and the colour row are the detail's own.
+ */
+.dialog.new-space-dialog {
+  display: flex;
+  box-sizing: border-box;
+  width: 340px;
+  max-height: calc(100% - 32px);
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.new-space-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.new-space-subtitle {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.new-space-name {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--bg);
+  font: inherit;
+}
+
+.new-space-profile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.new-space-parts {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/*
+ * Mac's New Space is the create panel, whose picker is 280 high
+ * (CreateSpacePanel.swift:206-219); with the card's 8 above and below, 296.
+ * It gives way when the window is too low for the whole dialog.
+ */
+.new-space-parts .space-icon-card {
+  flex: 0 1 296px;
+  min-height: 0;
+}
+
+.new-space-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+/* "Color appearance" pictures: fixed light and dark
+   colours, whatever the page's own appearance (Mac's assets: white and
+   #333 windows with #e5e5e5 and #555 lines). */
+.appearance-light {
+  --appearance-fill: #fff;
+  --appearance-line: #e5e5e5;
+  --appearance-part: #f0f0f0;
+}
+
+.appearance-dark {
+  --appearance-fill: #333;
+  --appearance-line: #555;
+  --appearance-part: #474747;
+}
+
+.appearance-window {
+  fill: var(--appearance-fill);
+}
+
+.appearance-line {
+  fill: var(--appearance-line);
+}
+
+.appearance-tab {
+  fill: var(--appearance-fill);
+  stroke: var(--appearance-line);
+}
+
+.appearance-pill {
+  fill: var(--appearance-part);
+}
+
+.appearance-border {
+  fill: none;
+  stroke: var(--line);
+}
+
+/*
+ * The Spaces pane's cards under its two columns, 16 apart (Mac
+ * SpacesSettingsView.swift:51-62), and the "Pinned tab scope" row in the
+ * first (:479-531; SettingsSectionCard.swift:27-41): 12 inside the card on
+ * the sides and above and below the row, 12 between the text and the picker,
+ * both at the top; the title at 13, the sentence at 11 under it (4 apart),
+ * the picker 120 wide.
+ */
+.spaces-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pin-scope-card {
+  padding: 0 12px;
+}
+
+.pin-scope-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px 0;
+}
+
+.pin-scope-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pin-scope-title {
+  font-size: 13px;
+}
+
+.pin-scope-picker {
+  flex: none;
+  width: 120px;
+  min-width: 0;
+}
+
+/*
+ * The Navigation pane's URL Rules row (Mac
+ * NavigationsSettingsView.swift:166-187): a card-like button, the title at
+ * 13 and the description at 11 under it, a chevron at the end.
+ */
+.row.nav-row {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.nav-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-row-title {
+  font-size: 13px;
+}
+
+.nav-row-description {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.nav-row-chevron {
+  font-size: 16px;
+  color: var(--muted);
+}
+
+/*
+ * The URL rules editor: a layer of the settings window
+ * in Mac's window's proportions (680 x 460, SpaceURLRulesEditor.swift
+ * :82): head, the list that scrolls, foot. A rule is two lines (:1100-1135):
+ * the kind (150 wide), the value and the delete button; then "Open in" and
+ * the target, right-aligned and ending under the value field.
+ */
+.dialog.url-rules-dialog {
+  display: flex;
+  box-sizing: border-box;
+  width: 640px;
+  height: 460px;
+  max-height: calc(100% - 24px);
+  flex-direction: column;
+  padding: 0;
+  text-align: left;
+}
+
+.url-rules-head {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.url-rules-title {
+  margin: 0 0 4px;
+}
+
+.url-rules-subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.url-rules-list {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.url-rules-empty {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.url-rules-empty-title,
+.url-rules-empty-hint {
+  margin: 0;
+}
+
+.url-rules-empty-hint {
+  font-size: 11px;
+}
+
+.url-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+}
+
+.url-rule + .url-rule {
+  margin-top: 4px;
+}
+
+.url-rule[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
+.url-rule-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.url-rule-kind {
+  flex: none;
+  width: 150px;
+}
+
+.url-rule-value {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  font: inherit;
+  color: inherit;
+}
+
+.url-rule-remove {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.url-rule-target-line {
+  justify-content: flex-end;
+  gap: 8px;
+  margin-right: 32px;
+}
+
+.url-rule-open-in {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.url-rules-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.url-rules-spacer {
+  flex: 1;
+}
+
+.url-rules-error {
+  margin: 0;
+  font-size: 11px;
+  color: var(--danger);
+}
+
+/*
+ * The Sync pane (Mac DataCoreSyncPaneView.swift):
+ * cards 24 apart (:395), a row's title at 13 and its detail at 11 in the
+ * tertiary colour (:487-503), the device rows in the devices card (:616-635).
+ */
+.sync-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sync-title {
+  margin: 0;
+}
+
+.sync-strong {
+  font-weight: 600;
+}
+
+.sync-detail {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.card.sync-devices {
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.sync-device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sync-device {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/*
+ * The cleanup buttons in one row 8 apart, the spinner beside them (Mac
+ * :577-601); a request's Approve and Deny the same (:663-675).
+ */
+.sync-cleanup,
+.sync-request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/*
+ * The requests of other devices (Mac
+ * PANE:637-679): heading, rows and a divider 8 apart, each row's lines 4
+ * apart; the heading semibold at 12; the code monospaced at 12 and not
+ * selectable (:651-662).
+ */
+.sync-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: stretch;
+}
+
+.sync-request {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sync-request-heading {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sync-request-code {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  user-select: none;
+}
+
+.sync-divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/*
+ * The setup of sync on this device (Mac
+ * DataCoreSetupView.swift, VIEW): a sheet 560 wide with 32 of padding
+ * (VIEW:50-51) over the whole window; its pages stack 20 apart, centred
+ * (VIEW:345-440). The window is 561 high: a taller page scrolls.
+ */
+.dialog.sync-setup {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 20px;
+  align-items: center;
+  width: 560px;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 32px;
+  overflow-y: auto;
+}
+
+.sync-setup:focus {
+  outline: none;
+}
+
+.sync-setup-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.sync-setup-text {
+  margin: 0;
+}
+
+/* The warning in the stronger text colour (VIEW:355-358). */
+.sync-setup-strong {
+  font-weight: 600;
+  color: var(--fg);
+}
+
+/* The code: monospaced in a box, not selectable (VIEW:359-365). */
+.sync-setup-code {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 16px;
+  border-radius: 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 15px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+
+/*
+ * The code to compare while waiting for approval: Mac's `.title` font in the
+ * same box (VIEW:297-303); its expiry in `.callout` (VIEW:305-312).
+ */
+.sync-setup-verify {
+  font-size: 22px;
+  text-align: center;
+}
+
+.sync-setup-expires {
+  font-size: 12px;
+}
+
+.sync-setup-field {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--bg);
+  font-family: ui-monospace, monospace;
+}
+
+.sync-setup-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.sync-setup-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sync-setup-actions,
+.sync-setup-locked {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+
+.sync-setup-actions {
+  flex-direction: row;
+}
+
+/*
+ * The explanation of starting sync over (Mac
+ * VIEW:66-97): five statements with a bullet drawn by the list, 10 apart,
+ * leading.
+ */
+.sync-start-over-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-self: stretch;
+  margin: 0;
+  padding-left: 20px;
+  text-align: start;
+  list-style: disc;
+}
+
+/*
+ * Another device's request to start sync over in the Devices card (Mac
+ * PANE:683-707): title semibold at 12, detail at 11, buttons and a
+ * divider, 6 apart.
+ */
+.sync-start-over {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: stretch;
+}
+
+.sync-start-over .sync-title {
+  font-size: 12px;
+}
+
+/* In the primary text colour, not the muted one (PANE:693-695). */
+.sync-start-over .sync-detail {
+  color: var(--fg);
+}
+
+/* Cancel or Done alone at the trailing end (VIEW:27-49). */
+.dialog-buttons.sync-setup-leave {
+  align-self: stretch;
+  justify-content: flex-end;
+}
+
+.dialog-buttons.sync-setup-leave .button {
+  flex: none;
+}
+
+/*
+ * The pairing pages of the setup (Mac
+ * DataCorePairingPages, VIEW:555-834): leading-aligned lines 16 apart
+ * (VIEW:566); only the rows scroll, at most 280 high (VIEW:575-576), so that
+ * Back, Continue or Finish and Cancel stay in view; each menu 220 wide
+ * (VIEW:655, :680, :742); the note in Mac's orange (VIEW:568; systemOrange,
+ * as the downloads page's).
+ */
+.sync-pairing {
+  --orange: rgb(255 149 0);
+
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: stretch;
+  align-self: stretch;
+  text-align: start;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sync-pairing {
+    --orange: rgb(255 159 10);
+  }
+}
+
+.sync-pairing-note {
+  margin: 0;
+  color: var(--orange);
+}
+
+.sync-pairing-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sync-pairing-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.sync-pairing-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sync-pairing-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sync-pairing-menu {
+  flex: none;
+  box-sizing: border-box;
+  width: 220px;
+}
+
+/* The column heads over the Space rows (VIEW:719-728). */
+.sync-pairing-heads {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sync-pairing-overwrite {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sync-pairing-change {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Back at the leading end, Continue or Finish at the trailing end (VIEW:577-598). */
+.sync-pairing-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.sync-pairing-next {
+  margin-inline-start: auto;
+}
+
+/*
+ * The replace pages of the setup (Mac
+ * DataCoreReplaceMethodPage and DataCoreReplaceConfirmPage, VIEW:907-1082):
+ * in the pairing pages' leading column, 16 apart (VIEW:914, :985). The
+ * comparison and the cards wear the settings card's chrome, 12 across
+ * (VIEW:931-933, :1079-1081); the lines 8 apart, the card headers 10
+ * (VIEW:925, :1060, :1089); the two cards scroll together at most 300 high,
+ * 12 apart (VIEW:1000-1006).
+ */
+.sync-replace-compare,
+.sync-replace-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+}
+
+.sync-replace-compare p {
+  margin: 0;
+  padding: 8px 0;
+}
+
+.sync-replace-compare p + p,
+.sync-replace-line {
+  border-top: 1px solid var(--line);
+}
+
+/* The method page's two choices: plain buttons in the card chrome (VIEW:951-971). */
+.sync-replace-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: inherit;
+  background: var(--card-bg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.sync-replace-choice-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.sync-replace-choice-title {
+  font-weight: 700;
+}
+
+.sync-replace-choice-detail {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sync-replace-cards {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.sync-replace-card-header {
+  margin: 0;
+  padding: 10px 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.sync-replace-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+}
+
+.sync-replace-caption {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Replace and Back at the trailing end (VIEW:1017-1031). */
+.sync-replace-buttons {
+  justify-content: flex-end;
+}

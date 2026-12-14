@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "type": "history_reply",
+  "id": 7,
+  "status": 0,
+  "result": {
+    "nextCursor": "",
+    "visits": [
+      {
+        "id": "9",
+        "time": 1700000001.25,
+        "title": "Cats",
+        "url": "http://127.0.0.1/cats"
+      }
+    ]
+  }
+}

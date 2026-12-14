@@ -1,0 +1,11 @@
+/* libphi_client.so exports only the loader's four entry points: the shared
+   framework ABI's two and the Linux shell interface's two. */
+{
+  global:
+    PhiClientAbiVersion;
+    PhiClientCreateDelegate;
+    PhiClientLinuxShellAbiVersion;
+    PhiClientBindLinuxShell;
+  local:
+    *;
+};

@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "type": "feedback",
+  "id": 25,
+  "action": "send",
+  "text": "It froze",
+  "url": "http://127.0.0.1:8000/a.html"
+}

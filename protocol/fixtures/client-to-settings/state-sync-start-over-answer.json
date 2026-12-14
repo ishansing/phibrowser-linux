@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "signedIn",
+  "new_tab": "ntp",
+  "settings_profile": "",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "sync": {
+    "state": "ready",
+    "set_up": "hidden",
+    "keyring": "usable",
+    "devices": "loading",
+    "device_list": [],
+    "start_over_answer": "failed",
+    "start_over_answer_note": "expired"
+  }
+}

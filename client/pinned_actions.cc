@@ -1,0 +1,959 @@
+// Copyright 2026 Phinomenon Inc.
+// Licensed under the Apache License, Version 2.0; see the LICENSE file.
+
+#include "client/pinned_actions.h"
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <optional>
+#include <set>
+#include <utility>
+#include "client/pinned_tabs.h"
+#include "client/space_model.h"
+#include "client/tab_backend.h"
+#include "client/tab_state.h"
+
+#include <string>
+#include <vector>
+
+#include "client/edited_url.h"
+#include "client/stored_url.h"
+#include "client/url_equivalence.h"
+
+namespace phi_client {
+
+namespace {
+
+// Whether a tab showing |tab_url| is on its saved page |saved_url|: Mac's
+// comparison (URLProcessor.swift:35-42) of the two addresses in the form
+// the store keeps (the data core encodes, the old store does not).
+bool IsSavedPage(const std::string& tab_url, const std::string& saved_url) {
+  return UrlsEquivalentForOrigin(StoredUrlForm(tab_url),
+                                 StoredUrlForm(saved_url));
+}
+
+const TabItem* FindTab(const std::vector<TabItem>& tabs, int32_t id) {
+  for (const TabItem& tab : tabs) {
+    if (tab.id == id) {
+      return &tab;
+    }
+  }
+  return nullptr;
+}
+
+const TabItem* TabOf(const std::vector<TabItem>& tabs,
+                     const std::string& guid) {
+  for (const TabItem& tab : tabs) {
+    if (!tab.tag.empty() && tab.tag == guid) {
+      return &tab;
+    }
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+const PinRecord* PinnedActions::Find(const std::vector<PinRecord>& records,
+                                     const std::string& guid) const {
+  for (const PinRecord& record : records) {
+    if (record.guid == guid) {
+      return &record;
+    }
+  }
+  return nullptr;
+}
+
+std::set<int32_t> PinnedActions::Binding(
+    int64_t instance,
+    const std::vector<TabItem>& tabs) const {
+  std::set<int32_t> hidden;
+  const auto it = opening_.find(instance);
+  if (it == opening_.end()) {
+    return hidden;
+  }
+  hidden.insert(it->second.pinning.begin(), it->second.pinning.end());
+  if (it->second.watching) {
+    for (const TabItem& tab : tabs) {
+      if (tab.tag.empty() && !it->second.known.count(tab.id)) {
+        hidden.insert(tab.id);
+      }
+    }
+  }
+  return hidden;
+}
+
+PinnedView PinnedActions::View(const Where& where,
+                               const std::vector<TabItem>& tabs) {
+  const std::vector<PinRecord> records =
+      store_ ? store_->Pins(where.profile_id, where.space_id)
+             : std::vector<PinRecord>();
+  const std::set<int32_t> binding = Binding(where.instance, tabs);
+  // A mark from before a change of scope (a session's or a reopened
+  // window's tab) is resolved once to its record's copy before it is taken
+  // for an orphan (the core's ResolveActivePin, Mac
+  // LocalStore+PinnedTabScope.swift:306-356).
+  std::vector<TabItem> seen = tabs;
+  std::vector<std::pair<int32_t, std::string>> rebinds;
+  if (store_ && store_->Usable()) {
+    std::set<std::string> known;
+    for (const PinRecord& record : records) {
+      known.insert(record.guid);
+    }
+    for (TabItem& tab : seen) {
+      if (tab.tag.empty() || known.count(tab.tag) || binding.count(tab.id) ||
+          unresolved_.count(tab.tag) || IsPeekMarker(tab.tag) ||
+          (claim_ && claim_(tab.tag))) {
+        continue;
+      }
+      const std::string now =
+          store_->ResolvePin(tab.tag, where.profile_id, where.space_id);
+      if (known.count(now)) {
+        rebinds.emplace_back(tab.id, now);
+        tab.tag = now;
+      }
+    }
+  }
+  PinnedView view = BuildPinnedView(records, seen, binding, claim_);
+  view.rebinds = std::move(rebinds);
+  ResolveIcons(where, &view);
+  // A store that is not open has no records, and no mark is judged by that.
+  if (!store_ || !store_->Usable()) {
+    view.orphans.clear();
+  }
+  return view;
+}
+
+void PinnedActions::Bound(int64_t instance, int32_t tab) {
+  bound_[instance].insert(tab);
+  Keep(instance, tab);
+}
+
+void PinnedActions::Keep(int64_t instance, int32_t tab) {
+  // Chromium keeps a pinned record's tab loaded (Mac Tab.swift:599-602).
+  if (keep_pinned_loaded_ && backend_->SetTabKeepLoaded(instance, tab, true)) {
+    kept_[instance].insert(tab);
+  }
+}
+
+void PinnedActions::SetKeepPinnedTabsLoaded(bool on) {
+  if (on == keep_pinned_loaded_) {
+    return;
+  }
+  keep_pinned_loaded_ = on;
+  if (!on) {
+    for (const auto& [instance, tabs] : kept_) {
+      for (int32_t tab : tabs) {
+        backend_->SetTabKeepLoaded(instance, tab, false);
+      }
+    }
+    kept_.clear();
+    return;
+  }
+  // The Browsers' tabs as they are now: a record may have gone, or a tab
+  // closed, since their last pass. Only marks are given here; orphans are
+  // left to the Browser's next pass.
+  for (const auto& [instance, where] : seen_in_) {
+    TabsSnapshot snapshot;
+    if (!backend_->Snapshot(instance, &snapshot)) {
+      continue;
+    }
+    for (const PinCell& cell : View(where, snapshot.items).cells) {
+      if (cell.tab != 0) {
+        Bound(instance, cell.tab);
+      }
+    }
+  }
+}
+
+bool PinnedActions::Click(const Where& where,
+                          const std::vector<TabItem>& tabs,
+                          const std::string& guid) {
+  if (!store_) {
+    return false;
+  }
+  const std::vector<PinRecord> records =
+      store_->Pins(where.profile_id, where.space_id);
+  const PinRecord* record = Find(records, guid);
+  if (!record) {
+    return false;
+  }
+  const std::string url = record->url;
+  store_->SetLastSeen(guid);
+  if (const PinRecord* partner = PartnerOf(records, *record)) {
+    // The cell's order: the record the store lists first is the first pane.
+    const bool first = record < partner;
+    OpenPinnedSplit(where, tabs, first ? *record : *partner,
+                    first ? *partner : *record, guid);
+    return true;
+  }
+  if (const TabItem* open = TabOf(tabs, guid)) {
+    backend_->ActivateTab(where.instance, open->id);
+    return true;
+  }
+  OpenBound(where, tabs, guid, url, /*keep_loaded=*/true);
+  return true;
+}
+
+const PinRecord* PinnedActions::PartnerOf(const std::vector<PinRecord>& records,
+                                          const PinRecord& record) const {
+  const PinRecord* partner =
+      record.partner.empty() ? nullptr : Find(records, record.partner);
+  return partner && partner->partner == record.guid ? partner : nullptr;
+}
+
+void PinnedActions::OpenPinnedSplit(const Where& where,
+                                    const std::vector<TabItem>& tabs,
+                                    const PinRecord& first,
+                                    const PinRecord& second,
+                                    const std::string& focus) {
+  // The framework's strip as it is now: the window's list may not have heard
+  // yet of what an earlier press opened (Mac's in-flight guard, :1548-1557).
+  TabsSnapshot now;
+  const std::vector<TabItem>& live =
+      backend_->Snapshot(where.instance, &now) ? now.items : tabs;
+  const PinRecord* records[2] = {&first, &second};
+  int32_t panes[2] = {0, 0};
+  size_t at[2] = {0, 0};  // Strip positions; a tab opened now comes last.
+  std::string split[2];
+  for (int i = 0; i < 2; ++i) {
+    for (size_t j = 0; j < live.size(); ++j) {
+      if (!live[j].tag.empty() && live[j].tag == records[i]->guid) {
+        panes[i] = live[j].id;
+        at[i] = j;
+        split[i] = live[j].split_id;
+        break;
+      }
+    }
+  }
+  const int focused_slot = first.guid == focus ? 0 : 1;
+  // Both in their split already (Mac :1532-1536): only the focus moves.
+  if (panes[0] != 0 && panes[1] != 0 && !split[0].empty() &&
+      split[0] == split[1]) {
+    backend_->ActivateTab(where.instance, panes[focused_slot]);
+    return;
+  }
+  // Mac opens a tab for each closed record, bound to it (:1515-1520); the
+  // open panes are left alone.
+  Opening& opening = opening_[where.instance];
+  opening.watching = true;
+  opening.known.clear();
+  for (const TabItem& tab : live) {
+    opening.known.insert(tab.id);
+  }
+  size_t next = live.size();
+  for (int i = 0; i < 2; ++i) {
+    if (panes[i] != 0) {
+      continue;
+    }
+    const int32_t tab = backend_->OpenTab(where.instance, records[i]->url);
+    if (tab == 0 ||
+        !backend_->SetTabTag(where.instance, tab, records[i]->guid)) {
+      // A pane that did not open: no split is forced (Mac :1540-1543).
+      opening_.erase(where.instance);
+      return;
+    }
+    Bound(where.instance, tab);
+    panes[i] = tab;
+    at[i] = next++;
+  }
+  opening_.erase(where.instance);
+  // An open pane in another split: Mac would add the other pane to that
+  // split (:1585-1592), which makes more than a pair: no split is
+  // forced, the pane pressed is shown.
+  if (!split[0].empty() || !split[1].empty()) {
+    backend_->ActivateTab(where.instance, panes[focused_slot]);
+    return;
+  }
+  // As OpenPagesAsSplit: made side by side with the focus on the primary
+  // pane, then stacked if stored so (:1596, the stored layout).
+  const std::string made = backend_->CreateSplit(
+      where.instance, panes[focused_slot], panes[1 - focused_slot], false);
+  if (made.empty()) {
+    backend_->ActivateTab(where.instance, panes[focused_slot]);
+    return;
+  }
+  if (first.layout == "horizontal") {
+    backend_->SetSplitLayout(where.instance, made, true);
+  }
+  // The framework orders the panes by strip position; the records' order
+  // is the slots' (:1587).
+  if (at[0] > at[1]) {
+    backend_->ReverseSplit(where.instance, made);
+  }
+}
+
+void PinnedActions::OpenBound(const Where& where,
+                              const std::vector<TabItem>& tabs,
+                              const std::string& guid,
+                              const std::string& url,
+                              bool keep_loaded) {
+  Opening& opening = opening_[where.instance];
+  opening.watching = true;
+  opening.known.clear();
+  for (const TabItem& tab : tabs) {
+    opening.known.insert(tab.id);
+  }
+  const int32_t tab = backend_->OpenTab(where.instance, url);
+  if (tab > 0 && backend_->SetTabTag(where.instance, tab, guid) &&
+      keep_loaded) {
+    Bound(where.instance, tab);
+  }
+  opening_.erase(where.instance);
+}
+
+void PinnedActions::Pin(const Where& where,
+                        const std::vector<TabItem>& tabs,
+                        int32_t tab) {
+  if (!store_) {
+    return;
+  }
+  const TabItem* item = nullptr;
+  for (const TabItem& candidate : tabs) {
+    if (candidate.id == tab) {
+      item = &candidate;
+    }
+  }
+  // A pane of a split is not pinned by itself: the split would stand half in
+  // the pinned strip (Mac pins a split as one, Tab+Sidebar.swift:79-88).
+  if (!item || !item->tag.empty() || !item->split_id.empty()) {
+    return;
+  }
+  const std::string guid = store_->CreatePin(where.profile_id, where.space_id,
+                                             item->url, item->title);
+  if (guid.empty()) {
+    return;
+  }
+  opening_[where.instance].pinning = {tab};
+  // Mac detachNormalTabFromGroupForPinning (BrowserState.swift:8405-8419):
+  // Phi's pinning bypasses Chromium's, whose pinning would take the tab out
+  // of its group, so the tab leaves its group before it is marked. A tab
+  // that cannot leave is not pinned.
+  if (!item->group_id.empty() &&
+      !backend_->RemoveTabFromGroup(where.instance, tab)) {
+    store_->RemovePin(guid, where.profile_id, where.space_id);
+    opening_.erase(where.instance);
+    return;
+  }
+  if (backend_->SetTabTag(where.instance, tab, guid)) {
+    Bound(where.instance, tab);
+  } else {
+    store_->RemovePin(guid, where.profile_id, where.space_id);
+  }
+  opening_.erase(where.instance);
+}
+
+void PinnedActions::Unpin(const Where& where,
+                          const std::vector<TabItem>& tabs,
+                          const std::string& guid) {
+  if (!store_) {
+    return;
+  }
+  const std::vector<PinRecord> records =
+      store_->Pins(where.profile_id, where.space_id);
+  const PinRecord* record = Find(records, guid);
+  if (!record) {
+    return;
+  }
+  const std::string url = record->url;
+  const std::string title = record->title;
+  const int32_t anchor = NewTabAnchor(where.instance);
+  if (!store_->RemovePin(guid, where.profile_id, where.space_id)) {
+    return;
+  }
+  icons_.erase(guid);
+  if (const TabItem* open = TabOf(tabs, guid)) {
+    backend_->SetTabTag(where.instance, open->id, "");
+    PlaceAtNewTabPosition(where.instance, open->id, anchor);
+    // With the setting off no tab carries a mark.
+    if (keep_pinned_loaded_) {
+      backend_->SetTabKeepLoaded(where.instance, open->id, false);
+    }
+    bound_[where.instance].erase(open->id);
+    kept_[where.instance].erase(open->id);
+    return;
+  }
+  ReopenUnpinned(where, tabs, url, title, anchor);
+}
+
+void PinnedActions::Release(int64_t instance, int32_t open) {
+  backend_->SetTabTag(instance, open, "");
+  // With the setting off no tab carries a mark.
+  if (keep_pinned_loaded_) {
+    backend_->SetTabKeepLoaded(instance, open, false);
+  }
+  bound_[instance].erase(open);
+  kept_[instance].erase(open);
+}
+
+void PinnedActions::ReopenUnpinned(const Where& where,
+                                   const std::vector<TabItem>& tabs,
+                                   const std::string& url,
+                                   const std::string& title,
+                                   int32_t anchor) {
+  // Mac opens the saved URL as a background tab at the new-tab position
+  // (BrowserState.swift:6731-6741, createTabAtNewTabPosition, :5567; on
+  // Linux the end of the strip unless `anchor` names a tab). The shared ABI
+  // has no such call but RestoreTabs, which puts a page back as an unloaded
+  // background tab and moves no focus: it is used after the last tab. Should
+  // it make none, the page is opened in front and the tab the user was on is
+  // selected again.
+  int32_t last = 0;
+  int32_t previous = 0;
+  for (const TabItem& tab : tabs) {
+    last = tab.id;
+    if (tab.active) {
+      previous = tab.id;
+    }
+  }
+  const int32_t background =
+      backend_->OpenBackgroundTab(where.instance, url, title, last);
+  if (background != 0) {
+    PlaceNewTab(where.instance, background, anchor);
+    return;
+  }
+  PlaceNewTab(where.instance, backend_->OpenTab(where.instance, url), anchor);
+  if (previous != 0) {
+    backend_->ActivateTab(where.instance, previous);
+  }
+}
+
+void PinnedActions::PinSplit(const Where& where,
+                             const std::vector<TabItem>& tabs,
+                             const TabSplit& split) {
+  // Two panes only (a wider split's records are not settled).
+  if (!store_ || split.tabs.size() != 2) {
+    return;
+  }
+  std::vector<const TabItem*> panes;
+  for (int32_t id : split.tabs) {
+    const TabItem* pane = FindTab(tabs, id);
+    if (!pane || !pane->tag.empty()) {
+      return;  // Mac refuses a pane pinned already (:1229-1233).
+    }
+    panes.push_back(pane);
+  }
+  Opening& opening = opening_[where.instance];
+  opening.pinning = {split.tabs.begin(), split.tabs.end()};
+  std::vector<std::string> guids;
+  const auto undo = [&] {
+    for (const std::string& guid : guids) {
+      store_->RemovePin(guid, where.profile_id, where.space_id);
+    }
+    opening_.erase(where.instance);
+  };
+  // Mac detaches the panes from their tab group first (:1243-1251).
+  for (const TabItem* pane : panes) {
+    if (!pane->group_id.empty() &&
+        !backend_->RemoveTabFromGroup(where.instance, pane->id)) {
+      undo();
+      return;
+    }
+  }
+  // One record a pane, appended in slot order (Mac :1253-1264 chains each
+  // after the last pinned tab, toggleSplitPinStatus :1310).
+  for (const TabItem* pane : panes) {
+    const std::string guid = store_->CreatePin(where.profile_id, where.space_id,
+                                               pane->url, pane->title);
+    if (guid.empty()) {
+      undo();
+      return;
+    }
+    guids.push_back(guid);
+  }
+  if (!store_->SetSplitPair(guids[0], guids[1],
+                            split.horizontal ? "horizontal" : "vertical")) {
+    undo();
+    return;
+  }
+  std::vector<int32_t> marked;
+  for (size_t i = 0; i < panes.size(); ++i) {
+    if (!backend_->SetTabTag(where.instance, panes[i]->id, guids[i])) {
+      for (int32_t tab : marked) {
+        Release(where.instance, tab);
+      }
+      undo();
+      return;
+    }
+    marked.push_back(panes[i]->id);
+    Bound(where.instance, panes[i]->id);
+  }
+  opening_.erase(where.instance);
+}
+
+void PinnedActions::UnpinSplit(const Where& where,
+                               const std::vector<TabItem>& tabs,
+                               const std::string& guid) {
+  if (!store_) {
+    return;
+  }
+  const std::vector<PinRecord> records =
+      store_->Pins(where.profile_id, where.space_id);
+  const PinRecord* first = Find(records, guid);
+  const PinRecord* second = first ? Find(records, first->partner) : nullptr;
+  if (!second) {
+    Unpin(where, tabs, guid);
+    return;
+  }
+  if (first->partner != second->guid || second->partner != first->guid) {
+    return;
+  }
+  // The cell's order: the record the store lists first is the first pane.
+  if (second < first) {
+    std::swap(first, second);
+  }
+  const int32_t anchor = NewTabAnchor(where.instance);
+  const PinRecord pair[2] = {*first, *second};
+  const TabItem* open[2] = {TabOf(tabs, pair[0].guid),
+                            TabOf(tabs, pair[1].guid)};
+  // A pane is closed (Mac movePinnedTabOut,
+  // BrowserState.swift:8770-8781, and unpinClosedPinnedSplit,
+  // BrowserState+Split.swift:387-399): every record needs its address; the
+  // records go, the addresses open as one normal split with the stored
+  // layout, and the open pane closes so its page is not left twice. Mac
+  // closes it first; here it closes once the new split is there (all in
+  // this task, the page is told only the end), so a refused record or a
+  // split that does not open loses no page, and a window's last tab is
+  // never closed before another opens.
+  if (!open[0] || !open[1]) {
+    if (pair[0].url.empty() || pair[1].url.empty()) {
+      return;
+    }
+    for (const PinRecord& record : pair) {
+      if (!store_->RemovePin(record.guid, where.profile_id, where.space_id)) {
+        return;
+      }
+      icons_.erase(record.guid);
+    }
+    const TabItem* live = open[0] ? open[0] : open[1];
+    if (live) {
+      Release(where.instance, live->id);
+    }
+    const std::string made =
+        OpenPagesAsSplit(*backend_, where.instance, {pair[0].url, pair[1].url},
+                         pair[0].layout == "horizontal");
+    // Mac opens it at the new-tab position (openURLsAsSplit(insertionIndex:)
+    // in unpinClosedPinnedSplit): one move takes the whole split.
+    if (anchor != 0 && !made.empty()) {
+      TabsSnapshot now;
+      if (backend_->Snapshot(where.instance, &now)) {
+        for (const TabItem& item : now.items) {
+          if (item.split_id == made) {
+            PlaceAtNewTabPosition(where.instance, item.id, anchor);
+            break;
+          }
+        }
+      }
+    }
+    if (live && !made.empty()) {
+      backend_->CloseTab(where.instance, live->id);
+    }
+    return;
+  }
+  for (const PinRecord& record : pair) {
+    if (!store_->RemovePin(record.guid, where.profile_id, where.space_id)) {
+      return;  // Nothing changes on the tabs while a record stays.
+    }
+    icons_.erase(record.guid);
+  }
+  for (const TabItem* pane : open) {
+    Release(where.instance, pane->id);
+  }
+  // One move takes a whole split along; panes in no shared split move each,
+  // in order (Mac unpinSplitPanesIntoNormalList, :8817-, lists each pane).
+  PlaceAtNewTabPosition(where.instance, open[0]->id, anchor);
+  if (open[0]->split_id.empty() || open[0]->split_id != open[1]->split_id) {
+    PlaceAtNewTabPosition(where.instance, open[1]->id, anchor);
+  }
+}
+
+bool PinnedActions::CloseSplitSavedInSidebar(const Where& where,
+                                             const std::vector<TabItem>& tabs,
+                                             int32_t tab) {
+  const TabItem* pane = FindTab(tabs, tab);
+  if (!store_ || !pane || pane->split_id.empty() || pane->tag.empty()) {
+    return false;
+  }
+  const std::vector<PinRecord> records =
+      store_->Pins(where.profile_id, where.space_id);
+  const PinRecord* record = Find(records, pane->tag);
+  if (!record || record->partner.empty()) {
+    return false;
+  }
+  // Copied before the closes, which may re-enter.
+  std::vector<int32_t> panes;
+  for (const TabItem& other : tabs) {
+    if (other.split_id == pane->split_id) {
+      panes.push_back(other.id);
+    }
+  }
+  for (int32_t id : panes) {
+    backend_->CloseTab(where.instance, id);
+  }
+  return true;
+}
+
+void PinnedActions::ReturnToSaved(const Where& where,
+                                  const std::vector<TabItem>& tabs,
+                                  const std::string& guid) {
+  const TabItem* open = TabOf(tabs, guid);
+  if (!store_ || !open) {
+    return;
+  }
+  const std::vector<PinRecord> records =
+      store_->Pins(where.profile_id, where.space_id);
+  const PinRecord* record = Find(records, guid);
+  // Mac does nothing while the page is the saved one by its own comparison
+  // (BrowserState.swift:1465-1471, URLProcessor.swift:35-42).
+  if (record && !IsSavedPage(open->url, record->url)) {
+    backend_->NavigateTabInPlace(where.instance, open->id, record->url);
+  }
+}
+
+bool PinnedActions::CanReplaceSavedUrl(const PinCell& cell) {
+  return cell.tab != 0 && !cell.tab_url.empty() &&
+         !SameStoredUrl(cell.tab_url, cell.record.url);
+}
+
+void PinnedActions::ReplaceSavedUrl(const Where& where,
+                                    const std::vector<TabItem>& tabs,
+                                    const std::string& guid) {
+  const TabItem* open = TabOf(tabs, guid);
+  if (!store_ || !open) {
+    return;
+  }
+  const std::vector<PinRecord> records =
+      store_->Pins(where.profile_id, where.space_id);
+  const PinRecord* record = Find(records, guid);
+  if (!record) {
+    return;
+  }
+  PinCell cell;
+  cell.record = *record;
+  cell.tab = open->id;
+  cell.tab_url = open->url;
+  if (CanReplaceSavedUrl(cell) && store_->UpdatePinUrl(guid, open->url)) {
+    ForgetSeen(where.instance, open->id);
+  }
+}
+
+bool PinnedActions::Edit(const Where& where,
+                         const std::vector<TabItem>& tabs,
+                         const std::string& guid,
+                         const std::string& title,
+                         const std::string& url) {
+  const std::string resolved = Resolve(where, guid);
+  if (resolved.empty()) {
+    return false;  // Unpinned while the editor was open (Mac :759-764).
+  }
+  const std::optional<std::string> normalized = NormalizeEditedUrl(url);
+  if (!normalized) {
+    if (problem_) {
+      problem_("the edited pinned tab's address is not a URL; nothing saved");
+    }
+    return false;
+  }
+  const std::string saved = ForFrameworkUrl(*normalized);
+  if (!store_->UpdatePin(resolved, saved, title)) {
+    if (problem_) {
+      problem_("the store refused the edited pinned tab");
+    }
+    return false;
+  }
+  // Loaded whether or not the address changed (Mac :785-787).
+  if (const TabItem* open = TabOf(tabs, resolved)) {
+    backend_->NavigateTabInPlace(where.instance, open->id, saved);
+  }
+  return true;
+}
+
+const FaviconBitmap* PinnedActions::IconOf(const std::string& guid) const {
+  const auto it = icons_.find(guid);
+  return it == icons_.end() || it->second.rev == 0 ? nullptr
+                                                   : &it->second.bitmap;
+}
+
+uint32_t PinnedActions::IconRevision(const std::string& guid) const {
+  const auto it = icons_.find(guid);
+  return it == icons_.end() ? 0 : it->second.rev;
+}
+
+namespace {
+
+// A revision for the page's cache: changes with the pixels, never 0.
+uint32_t Revision(const FaviconBitmap& bitmap) {
+  uint32_t hash = 2166136261u;
+  for (uint8_t byte : bitmap.bgra) {
+    hash = (hash ^ byte) * 16777619u;
+  }
+  hash = (hash ^ static_cast<uint32_t>(bitmap.width)) * 16777619u;
+  hash = (hash ^ static_cast<uint32_t>(bitmap.height)) * 16777619u;
+  return hash == 0 ? 1 : hash;
+}
+
+// A chosen icon: what the picker can store (a Phi icon or a catalog emoji),
+// by the same function as the picker's result gate.
+bool IsCustomIcon(const std::string& icon) {
+  return IsSpaceIconValue(icon);
+}
+
+}  // namespace
+
+// A URL's favicon is asked of the history once, and again at each event that
+// may carry its arrival (kFaviconReady, or a kBulk it was folded into): never
+// per send, and with no budget that events which bring nothing could spend.
+// An ask costs a lookup: for a URL the framework has no icon for it answers
+// from its own cache without asking the service again, and a ready only
+// comes with a hit (phi_framework_impl.cc FaviconForUrlBgra, StoreUrlFavicon).
+void PinnedActions::OnFaviconReady() {
+  for (auto& [guid, icon] : icons_) {
+    if (icon.rev == 0) {
+      icon.asked = false;
+    }
+  }
+}
+
+void PinnedActions::ForgetInstance(int64_t instance) {
+  bound_.erase(instance);
+  kept_.erase(instance);
+  seen_in_.erase(instance);
+  opening_.erase(instance);
+  for (auto it = seen_.begin(); it != seen_.end();) {
+    it = it->first.first == instance ? seen_.erase(it) : std::next(it);
+  }
+}
+
+int32_t PinnedActions::NewTabAnchor(int64_t instance) const {
+  return new_tab_anchor_ ? new_tab_anchor_(instance) : 0;
+}
+
+void PinnedActions::PlaceAtNewTabPosition(int64_t instance,
+                                          int32_t tab,
+                                          int32_t anchor) {
+  // Mac placeAtNewTabPosition (BrowserState.swift:5559-5563).
+  if (anchor == 0) {
+    MoveToEnd(instance, tab);
+    return;
+  }
+  if (!backend_->MoveTabBefore(instance, tab, anchor) && problem_) {
+    problem_("the unpinned tab could not be moved to the new-tab position");
+  }
+}
+
+void PinnedActions::PlaceNewTab(int64_t instance, int32_t tab, int32_t anchor) {
+  // A tab just opened sits at the end already; the initial placement keeps
+  // its opener relationships (PlaceNewTabBefore).
+  if (anchor != 0 && tab != 0) {
+    if (!backend_->PlaceNewTabBefore(instance, tab, anchor) && problem_) {
+      problem_("the reopened tab could not be placed at the new-tab position");
+    }
+  }
+}
+
+void PinnedActions::MoveToEnd(int64_t instance, int32_t tab) {
+  // Mac puts an unpinned tab last in the normal list
+  // (BrowserState.swift:6531-6533). The call moves a whole split together and
+  // leaves the tab out of any group (phi_framework_impl.cc MoveTabRelative).
+  if (!backend_->MoveTabToEnd(instance, tab) && problem_) {
+    problem_("the unpinned tab could not be moved to the end of the strip");
+  }
+}
+
+void PinnedActions::ResolveIcons(const Where& where, PinnedView* view) {
+  std::vector<IconSubject> subjects;
+  subjects.reserve(view->cells.size());
+  for (const PinCell& cell : view->cells) {
+    IconSubject subject;
+    subject.guid = cell.record.guid;
+    subject.url = cell.record.url;
+    // A chosen icon, then the open page's favicon come first.
+    subject.shown_elsewhere =
+        IsCustomIcon(cell.record.icon) || (cell.tab != 0 && cell.favicon != 0);
+    subjects.push_back(std::move(subject));
+  }
+  ResolveIconsFor(where, "", &subjects);
+  for (size_t i = 0; i < subjects.size(); ++i) {
+    if (!subjects[i].shown_elsewhere) {
+      view->cells[i].stored = subjects[i].stored;
+    }
+  }
+}
+
+void PinnedActions::ResolveIconsFor(const Where& where,
+                                    const std::string& kind,
+                                    std::vector<IconSubject>* subjects) {
+  const std::string owner =
+      where.profile_id + "|" + where.space_id + "|" + kind;
+  // What was kept for a row that is gone (deleted here or elsewhere) goes.
+  for (auto it = icons_.begin(); it != icons_.end();) {
+    bool live = it->second.owner != owner;
+    for (const IconSubject& subject : *subjects) {
+      live = live || subject.guid == it->first;
+    }
+    it = live ? std::next(it) : icons_.erase(it);
+  }
+  for (IconSubject& subject : *subjects) {
+    const std::string& guid = subject.guid;
+    const std::string& url = subject.url;
+    if (subject.shown_elsewhere) {
+      continue;
+    }
+    auto cached = icons_.find(guid);
+    if (cached == icons_.end() || cached->second.url != url) {
+      // Then the record's own, read once (a miss is kept as a miss) ...
+      Icon icon;
+      icon.url = url;
+      icon.owner = owner;
+      if (store_ && store_->Favicon(guid, &icon.bitmap)) {
+        icon.rev = Revision(icon.bitmap);
+      }
+      cached = icons_.insert_or_assign(guid, std::move(icon)).first;
+    }
+    Icon& icon = cached->second;
+    // ... then the history's by URL, asked once; the answer comes with
+    // kFaviconReady (OnFaviconReady lets it be asked again).
+    if (icon.rev == 0 && !icon.asked && where.instance != 0) {
+      icon.asked = true;
+      if (backend_->FaviconForUrl(where.instance, url, &icon.bitmap) &&
+          icon.bitmap.Valid()) {
+        icon.rev = Revision(icon.bitmap);
+      }
+    }
+    subject.stored = icon.rev;
+  }
+}
+
+void PinnedActions::ForgetSeen(int64_t instance, int32_t tab) {
+  seen_.erase({instance, tab});
+}
+
+void PinnedActions::SaveFavicons(const Where& where,
+                                 const PinnedView& view,
+                                 const std::vector<LiveIcon>& more) {
+  if (!store_) {
+    return;
+  }
+  std::vector<LiveIcon> live;
+  live.reserve(view.cells.size() + more.size());
+  for (const PinCell& cell : view.cells) {
+    LiveIcon icon;
+    icon.guid = cell.record.guid;
+    icon.saved_url = cell.record.url;
+    icon.tab = cell.tab;
+    icon.favicon = cell.favicon;
+    icon.tab_url = cell.tab_url;
+    live.push_back(std::move(icon));
+  }
+  live.insert(live.end(), more.begin(), more.end());
+  std::set<int32_t> present;
+  for (const LiveIcon& row : live) {
+    if (row.tab == 0) {
+      continue;
+    }
+    present.insert(row.tab);
+    if (row.favicon == 0) {
+      continue;
+    }
+    // Mac writes when a favicon arrives while the page is the saved one
+    // (Tab.swift:629-642, BookmarkModel.swift:242-246): a changed revision is
+    // an arrival; one seen while the page is elsewhere is not kept, and is
+    // not kept either when the page comes back before its own favicon has
+    // arrived.
+    const std::pair<int64_t, int32_t> key(where.instance, row.tab);
+    const auto seen = seen_.find(key);
+    if (seen != seen_.end() && seen->second == row.favicon) {
+      continue;
+    }
+    if (!IsSavedPage(row.tab_url, row.saved_url)) {
+      seen_[key] = row.favicon;
+      continue;
+    }
+    FaviconBitmap bitmap;
+    if (!backend_->FaviconBgra(where.instance, row.tab, &bitmap) ||
+        !bitmap.Valid()) {
+      continue;
+    }
+    // Only a change of pixels writes (another Browser may hold the record
+    // with the same icon under its own tab revision).
+    FaviconBitmap stored;
+    const uint32_t revision = Revision(bitmap);
+    const bool same =
+        store_->Favicon(row.guid, &stored) && Revision(stored) == revision;
+    if (!same && !store_->SetFavicon(row.guid, bitmap)) {
+      continue;  // Not marked as seen: the next send tries again.
+    }
+    seen_[key] = row.favicon;
+    Icon icon;
+    icon.url = row.saved_url;
+    icon.owner = where.profile_id + "|" + where.space_id + "|" + row.kind;
+    icon.rev = revision;
+    icon.bitmap = std::move(bitmap);
+    icons_.insert_or_assign(row.guid, std::move(icon));
+  }
+  for (auto it = seen_.begin(); it != seen_.end();) {
+    it = it->first.first == where.instance && !present.count(it->first.second)
+             ? seen_.erase(it)
+             : std::next(it);
+  }
+}
+
+std::string PinnedActions::Resolve(const Where& where,
+                                   const std::string& guid) const {
+  return store_ ? store_->ResolvePin(guid, where.profile_id, where.space_id)
+                : std::string();
+}
+
+void PinnedActions::ChangeIcon(const std::string& guid,
+                               const std::string& icon) {
+  if (store_) {
+    store_->UpdatePinIcon(guid, icon);
+  }
+}
+
+void PinnedActions::ClearOrphans(const Where& where, const PinnedView& view) {
+  for (const auto& [tab, guid] : view.rebinds) {
+    backend_->SetTabTag(where.instance, tab, guid);
+  }
+  std::set<int32_t>& bound = bound_[where.instance];
+  std::set<int32_t>& kept = kept_[where.instance];
+  for (int32_t tab : view.orphans) {
+    backend_->SetTabTag(where.instance, tab, "");
+    // A tab this client had bound whose record went (deleted in another
+    // Browser) is unpinned as Mac's detachLiveTabsFromRemovedPins does
+    // (BrowserState.swift:8604-8617): last in the normal list, no longer kept
+    // loaded. A mark that was never ours (left by a record deleted while the
+    // browser was closed) is only cleared.
+    if (bound.erase(tab)) {
+      MoveToEnd(where.instance, tab);
+      if (kept.erase(tab)) {
+        backend_->SetTabKeepLoaded(where.instance, tab, false);
+      }
+    }
+  }
+}
+
+void PinnedActions::KeepLoaded(const Where& where, const PinnedView& view) {
+  seen_in_[where.instance] = where;
+  std::set<int32_t>& kept = kept_[where.instance];
+  std::set<int32_t> now;
+  for (const PinCell& cell : view.cells) {
+    if (cell.tab == 0) {
+      continue;
+    }
+    now.insert(cell.tab);
+    if (!kept.count(cell.tab)) {
+      Keep(where.instance, cell.tab);
+    }
+  }
+  bound_[where.instance] = now;
+  for (auto it = kept.begin(); it != kept.end();) {
+    if (now.count(*it)) {
+      ++it;
+      continue;
+    }
+    // No longer a cell (the tab may be gone, which the call answers false).
+    backend_->SetTabKeepLoaded(where.instance, *it, false);
+    it = kept.erase(it);
+  }
+}
+
+}  // namespace phi_client

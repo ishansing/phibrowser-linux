@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "pinned": {
+      "items": [
+        {
+          "guid": "P-1",
+          "title": "Mail",
+          "url": "https://example.com/mail",
+          "icon": "",
+          "tab": 101,
+          "active": false,
+          "unloaded": false,
+          "favicon": 0,
+          "stored": 0,
+          "agent": true
+        },
+        {
+          "guid": "P-2",
+          "title": "Left",
+          "url": "https://example.com/left",
+          "icon": "",
+          "tab": 102,
+          "active": false,
+          "unloaded": false,
+          "favicon": 0,
+          "stored": 0,
+          "panes": [
+            {
+              "guid": "P-3",
+              "title": "Right",
+              "url": "https://example.com/right",
+              "icon": "",
+              "tab": 103,
+              "active": false,
+              "unloaded": false,
+              "favicon": 0,
+              "stored": 0,
+              "agent": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "button",
+  "id": 28,
+  "button": "save",
+  "panes": [
+    {
+      "name": "Mail",
+      "url": "127.0.0.1:8000/c.html"
+    }
+  ],
+  "folder": "F1",
+  "new_folder": "Later"
+}

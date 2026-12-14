@@ -1,0 +1,7 @@
+{
+  "id": 5,
+  "result": { "alreadyGone": ["A2"], "deleted": ["A1"], "failed": [] },
+  "status": 0,
+  "type": "archive_deleted",
+  "v": 1
+}

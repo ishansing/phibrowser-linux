@@ -1,0 +1,122 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "bookmarks": {
+      "shown": true,
+      "title": "Work",
+      "expanded": true,
+      "items": [
+        {
+          "guid": "F-1",
+          "title": "Reading",
+          "url": "",
+          "folder": true,
+          "level": 1,
+          "expanded": true,
+          "tab": 0,
+          "active": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 0,
+          "stored": 0
+        },
+        {
+          "guid": "B-1",
+          "title": "Saved title",
+          "url": "https://example.com/saved",
+          "folder": false,
+          "level": 2,
+          "expanded": false,
+          "tab": 101,
+          "active": true,
+          "unloaded": false,
+          "audible": true,
+          "muted": false,
+          "favicon": 3,
+          "stored": 0
+        },
+        {
+          "guid": "B-2",
+          "title": "Closed",
+          "url": "https://example.org/",
+          "folder": false,
+          "level": 2,
+          "expanded": false,
+          "tab": 0,
+          "active": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 0,
+          "stored": 2718
+        },
+        {
+          "guid": "B-3",
+          "title": "Left",
+          "url": "https://example.com/left",
+          "folder": false,
+          "level": 1,
+          "expanded": false,
+          "tab": 0,
+          "active": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 0,
+          "stored": 0,
+          "panes": [
+            {
+              "url": "https://www.example.net/right",
+              "title": "",
+              "stored": 5
+            },
+            {
+              "url": "https://example.org/third",
+              "title": "Third",
+              "stored": 0
+            }
+          ]
+        },
+        {
+          "guid": "B-4",
+          "title": "Open split",
+          "url": "https://example.com/one",
+          "folder": false,
+          "level": 1,
+          "expanded": false,
+          "tab": 201,
+          "active": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 6,
+          "stored": 0,
+          "panes": [
+            {
+              "url": "https://example.com/two",
+              "title": "Two",
+              "stored": 0,
+              "tab": 202,
+              "favicon": 4,
+              "unloaded": false,
+              "audible": true,
+              "muted": false
+            },
+            {
+              "url": "https://example.com/three",
+              "title": "",
+              "stored": 8,
+              "tab": 203,
+              "favicon": 0,
+              "unloaded": true,
+              "audible": false,
+              "muted": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

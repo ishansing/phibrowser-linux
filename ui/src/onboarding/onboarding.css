@@ -1,0 +1,871 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The onboarding pages: no animation (the nickname
+ * page's saving spinner is Mac's progress indicator), no layout step.
+ * Mac's window is 640x800 and its page is always laid out at that size and
+ * drawn as a whole, scaled down to a smaller window (see
+ * OnboardingScalingView): the stage below is that 640x800 box, scaled and
+ * centred by OnboardingApp. Nothing scrolls.
+ *
+ * The look is Mac's (phibrowser-mac
+ * Sources/UserInterface/Onboarding): a dark canvas with white text whatever
+ * the system's setting (GuestPrivacyConfirmationViewController.swift:218),
+ * the wallpaper with the dot pattern at 8% behind every page but the login
+ * page (ImportFromOtherBrowserViewController.swift:1475-1487), which has its
+ * own picture (Windows login-bg.jpg, the resting frame of Mac's video), the
+ * title in the brand face, 46 high, 96 from the top (:1492-1502, :1586-1589).
+ * Mac's videos are not played: static pictures only (a
+ * Linux choice).
+ */
+
+/* Mac Resources/Fonts/ivy-presto-display-semi-bold.otf (the same file);
+   its licence for Linux confirmed by the user. Declared as the normal
+   face so that a fallback for glyphs it lacks is the system's upright
+   semibold, as Mac's NSFont.brandDisplay does. */
+@font-face {
+  font-family: 'IvyPresto Display';
+  font-weight: 600;
+  src: url('./assets/IvyPrestoDisplay-SemiBoldItalic.otf') format('opentype');
+}
+
+:root {
+  --muted: rgb(255 255 255 / 60%);
+  --line: rgb(255 255 255 / 16%);
+  --accent: #3a6ff8;
+  --link: #b89aff;
+  --danger: #ff3b30;
+
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #121212;
+  font:
+    14px / 1.4 system-ui,
+    sans-serif;
+  color: #fff;
+}
+
+/* The ground covers the whole window at every scale (Mac aspect-fills the
+   two 4:5 pictures, :1567-1584). */
+.stage-viewport {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: url('./assets/wallpaper.png') center / cover no-repeat;
+}
+
+/* Windows' dot-bg.png is dark dots on white; inverted and screened at 8% it
+   is white at 8% of the dots' darkness, as Windows draws it
+   (phi_onboarding_window.cc PaintDarkGround) and Mac's dotBg at 0.08. */
+.stage-viewport::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('./assets/dot-bg.png') center / cover no-repeat;
+  filter: invert(1);
+  mix-blend-mode: screen;
+  opacity: 0.08;
+  pointer-events: none;
+}
+
+.stage-viewport.login-ground {
+  background: url('./assets/login-bg.jpg') center / cover no-repeat;
+}
+
+.stage-viewport.login-ground::before {
+  display: none;
+}
+
+.stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+/*
+ * The window frame the page draws. Mac's window
+ * has a transparent, hidden title bar over the page
+ * (OnboardingWindowController.swift:133-140): the strip where it is (AppKit's
+ * standard 28) moves the window; nothing of a page lies there (the highest
+ * title is 91 down). The close button is the Phi window's own (shell.css
+ * .window-button: a 32 cell, a 28 circle under the pointer, the 11 cross),
+ * white on this dark page, its circle white 10% as the page's other hovers.
+ */
+.drag-strip {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 28px;
+  app-region: drag;
+}
+
+.window-close {
+  position: fixed;
+  top: 2px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  app-region: no-drag;
+}
+
+.window-close[data-side='trailing'] {
+  right: 4px;
+}
+
+.window-close[data-side='leading'] {
+  left: 4px;
+}
+
+.window-close::before {
+  content: '';
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.window-close:hover::before {
+  background: rgb(255 255 255 / 10%);
+}
+
+.window-close svg {
+  position: relative;
+}
+
+/* The title's top is 96 from the window's and it keeps 30 from the sides
+   (Mac :1586-1589; GuestPrivacyConfirmationViewController.swift:268-276);
+   each page puts what follows it in Mac's places below. */
+.page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  height: 100%;
+  padding: 96px 30px 0;
+}
+
+.page > :not(h1) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  margin-inline: auto;
+}
+
+/* Mac's title is a label as wide as its text, centred (:1586-1589). */
+.page h1 {
+  align-self: center;
+  margin: 0;
+  font-family: 'IvyPresto Display', system-ui, sans-serif;
+  font-size: 46px;
+  font-weight: 600;
+  line-height: normal;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* Mac's GradientBorderButton (Common/GradientBorderButton.swift): white
+   5% fill (12% under the pointer), a 1 px ring in the angular gradient
+   :31-37, radius 20, title 16 medium white (:71); 120x40 by default
+   (ImportFromOtherBrowserViewController.swift:1591-1596). */
+button.primary {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 120px;
+  height: 40px;
+  padding: 0 24px;
+  border-radius: 20px;
+  background: rgb(255 255 255 / 5%);
+  font-size: 16px;
+  font-weight: 500;
+  color: #fff;
+}
+
+button.primary:hover:enabled {
+  background: rgb(255 255 255 / 12%);
+}
+
+/* The ring: SwiftUI's AngularGradient starts at three o'clock, clockwise. */
+button.primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(from 90deg, #ffcae5, #0af, #9452f9, #ff8ec7, #ffcae5);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+/* Mac's borderless text button: the login page's guest entry, 13 white 65%,
+   100% under the pointer (LoginViewController.swift:111-130, :334-342). */
+button.secondary {
+  background: none;
+  font-size: 13px;
+  color: rgb(255 255 255 / 65%);
+}
+
+button.secondary:hover:enabled {
+  color: #fff;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+a.link {
+  padding: 0;
+  background: none;
+  color: var(--link);
+  text-decoration: underline;
+}
+
+.hint {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.text {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.notice {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.error {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+  color: var(--danger);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
+ * The signing-in page: the title, then the room the client's embedded sign-in
+ * is shown over (reported by the page, OnboardingApp useLoginArea). It fills
+ * what is left of the window, so it follows the title's size. 24 of the window's
+ * own ground stay below it, as wide as the bands at the sides.
+ */
+.page.signing {
+  position: relative;
+  padding: 96px 24px 24px;
+}
+
+.page.signing > :not(h1) {
+  max-width: none;
+}
+
+.login-area {
+  flex: 1;
+  min-height: 200px;
+}
+
+/* A failed sign-in (Mac LoginViewController.swift:188-214, :298-311): the
+   way back is an outlined capsule 385 x 40, centred, 91 from the bottom,
+   white 5% (10% under the pointer), a 1 px ring white 30% (50% under the
+   pointer), 18 regular; the hint 16 above it, 15 white 50%, centred, at
+   least 40 from the sides. */
+.page.signing .hint {
+  position: absolute;
+  right: 40px;
+  bottom: 147px;
+  left: 40px;
+  width: auto;
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  color: rgb(255 255 255 / 50%);
+}
+
+.page.signing button.retry {
+  position: absolute;
+  bottom: 91px;
+  left: 127.5px;
+  box-sizing: border-box;
+  width: 385px;
+  height: 40px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 20px;
+  background: rgb(255 255 255 / 5%);
+  font-size: 18px;
+  font-weight: 400;
+  color: #fff;
+}
+
+.page.signing button.retry:hover:enabled {
+  border-color: rgb(255 255 255 / 50%);
+  background: rgb(255 255 255 / 10%);
+}
+
+/*
+ * The nickname page (Mac Welcome/SetNameViewController.swift): the field
+ * 130 under the title (:115-120), the error 12 under the field (:122-126),
+ * Next the base's capsule, 120 x 40, centred, 96 from the bottom
+ * (ImportFromOtherBrowserViewController.swift:1591-1596). A block, not the
+ * column: the Linux notice of an unsaved sign-in sits under the title
+ * without moving the field (20 under the title).
+ */
+.page.nickname {
+  position: relative;
+  display: block;
+}
+
+.page.nickname .notice {
+  position: absolute;
+  right: 30px;
+  left: 30px;
+  width: auto;
+  max-width: none;
+  margin: 20px 0 0;
+  text-align: center;
+}
+
+.page.nickname form {
+  width: 398px;
+  max-width: none;
+  margin: 130px auto 0;
+}
+
+/* :45-68: black 10%, radius 10, the text 17 in from the sides, 24 white,
+   left aligned, no border; focusRingType .none, so the caret alone shows
+   where the keyboard is. */
+.page.nickname .text {
+  display: block;
+  height: 54px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 10%);
+  font-size: 24px;
+  text-align: left;
+  color: #fff;
+  caret-color: #fff;
+}
+
+.page.nickname .text:focus-visible {
+  outline: none;
+}
+
+/* :71-83: a label as wide as its text, centred, 15, its text in the
+   horizontal gradient #9452F9 to #E8C0FF (GradientColorLabel.swift:10-37). */
+.page.nickname .error {
+  width: fit-content;
+  margin: 12px auto 0;
+  font-size: 15px;
+  background: linear-gradient(90deg, #9452f9, #e8c0ff);
+  background-clip: text;
+  color: transparent;
+}
+
+.page.nickname button.primary {
+  position: absolute;
+  bottom: 96px;
+  left: 260px;
+  width: 120px;
+  height: 40px;
+  padding: 0;
+}
+
+/* :85-92, :128-132: AppKit's small spinning indicator (16), a view of its
+   own over Next (so not dimmed with it), 15 from its left, on its middle
+   line. */
+.page.nickname .spinner {
+  position: absolute;
+  bottom: 108px;
+  left: 275px;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgb(255 255 255 / 25%);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: onboarding-spin 0.8s linear infinite;
+}
+
+@keyframes onboarding-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/*
+ * The login page (Mac LoginViewController.swift:59-81, :284-289): the
+ * controls sit in a container 91 from the top and the bottom. The wordmark
+ * is at its top; the guest entry, 22 high, at its bottom; "Sign in", 120x40,
+ * 12 above the guest entry, in the same place when that is not offered (a
+ * hidden view keeps its constraints; Windows Layout() the same).
+ */
+.page.login {
+  position: relative;
+  padding: 0;
+}
+
+.page.login h1 {
+  position: absolute;
+  top: 91px;
+  left: 50%;
+  height: 20px;
+  transform: translateX(-50%);
+}
+
+/* Mac's brand image is 38.5x20 pt; Windows' brand.png is it at 4x. */
+.page.login h1 img {
+  display: block;
+  height: 20px;
+}
+
+/* Linux only (no Mac counterpart): under the wordmark, white 60%. 16 below
+   it is Linux's choice;
+   72 from the sides is what Mac's other login message keeps
+   (guestMigrationRecoveryLabel, :82-84). */
+.page.login .notice {
+  position: absolute;
+  top: 127px;
+  right: 72px;
+  left: 72px;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.page.login button.primary {
+  position: absolute;
+  top: 635px;
+  left: 260px;
+  width: 120px;
+  height: 40px;
+  padding: 0;
+}
+
+.page.login button.secondary {
+  position: absolute;
+  bottom: 91px;
+  left: 50%;
+  height: 22px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/*
+ * The card of the guest page and the last page (Mac
+ * NextStepViewController.swift:9-14, :118-134): what the page says,
+ * a divider, the two consent rows. Mac's cards are 417 and 459 high, sized
+ * for content Linux leaves out; this one is as tall as its
+ * content (a Linux choice).
+ */
+.page .card {
+  box-sizing: border-box;
+  width: 472px;
+  max-width: none;
+  overflow: hidden;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 10%);
+}
+
+.card-divider {
+  height: 1px;
+  background: rgb(255 255 255 / 10%);
+}
+
+.consent {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Mac's OnboardingCheckboxRow (NextStepViewController.swift:596-696): the
+   check and uncheck images, 18 square, 1 below the text's top, 10 from it.
+   The box stays a real checkbox: it takes the focus and Space, and its
+   state is the input's. */
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  appearance: none;
+  background: url('./assets/uncheck.png') center / 18px 18px no-repeat;
+  cursor: pointer;
+}
+
+.check input:checked {
+  background-image: url('./assets/check.png');
+}
+
+/*
+ * The guest page (Mac GuestPrivacyConfirmationViewController.swift): the
+ * card 18 under the title (:183-190, :330-337); in it the list, 18 from the
+ * card's edges (:153), the divider 18 in from the sides (:345-351), the rows
+ * 18 under it, 4 apart, 18 from the sides and the bottom (:353-365).
+ */
+.page.guest {
+  position: relative;
+  gap: 0;
+}
+
+/* Mac gives this title at least 64 (:272-276; the face wants 68). */
+.page.guest h1 {
+  min-height: 64px;
+}
+
+.page.guest .card {
+  margin-top: 18px;
+}
+
+.page.guest .card-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+}
+
+/* :160-161. */
+.page.guest .card-guide h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgb(255 255 255 / 90%);
+}
+
+/* :111-121. */
+.page.guest .feature {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.page.guest .feature strong {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.page.guest .feature span {
+  font-size: 13px;
+  color: rgb(255 255 255 / 85%);
+}
+
+.page.guest .card-divider {
+  margin: 0 18px;
+}
+
+.page.guest .consent {
+  gap: 4px;
+  padding: 18px;
+}
+
+/* :50-54, :236-241; the rows at least 26 high (:360-365). */
+.page.guest .check {
+  min-height: 26px;
+  font-size: 13px;
+  color: rgb(255 255 255 / 60%);
+}
+
+/* "Let's begin": the base's capsule, centred, 96 from the bottom, as wide as
+   its text and 16 on each side but at least 200 (:290-298;
+   NextStepViewController.swift:47-61 caps it at 472). */
+.page.guest button.primary {
+  position: absolute;
+  bottom: 96px;
+  left: 50%;
+  width: auto;
+  min-width: 200px;
+  max-width: 472px;
+  padding: 0 16px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* "Sign in instead": a text button 16 under it, 15 white 70%, at least
+   222 wide, 28 high (:278-289); Mac's has no hover colour. */
+.page.guest button.secondary {
+  position: absolute;
+  top: 720px;
+  left: 50%;
+  width: auto;
+  min-width: 222px;
+  height: 28px;
+  font-size: 15px;
+  white-space: nowrap;
+  color: rgb(255 255 255 / 70%);
+  transform: translateX(-50%);
+}
+
+.page.guest button.secondary:hover:enabled {
+  color: rgb(255 255 255 / 70%);
+}
+
+/*
+ * The last page (Mac NextStepViewController.swift): Mac's card, 459 high,
+ * ends 24 above the buttons (:104-110, :308-313), so it begins at
+ * 800 - 96 - 40 - 24 - 459 = 181, 17 under the 68-high title; this one,
+ * as tall as its content, begins there too and the free room is under it.
+ * In it the step 24 from the sides
+ * and 20 from the top and the divider (:14-15), the divider 24 in from the
+ * sides, the rows 28 under it, 12 apart, 24 from the sides and 20 from the
+ * bottom (:323-336).
+ */
+.page.next-steps {
+  position: relative;
+  gap: 0;
+}
+
+/* The Linux notice of an unsaved sign-in stays 20 under the title; the card
+   then follows it. */
+.page.next-steps .notice {
+  margin-top: 20px;
+  margin-bottom: 0;
+  text-align: center;
+}
+
+.page.next-steps .card {
+  margin-top: 17px;
+}
+
+/* The step's words (:515-517); Mac's number marker is not drawn for the one
+   step Linux keeps. */
+.page.next-steps .card-guide {
+  padding: 20px 24px;
+  font-size: 16px;
+  color: rgb(255 255 255 / 90%);
+}
+
+.page.next-steps .card-divider {
+  margin: 0 24px;
+}
+
+.page.next-steps .consent {
+  gap: 12px;
+  padding: 28px 24px 20px;
+}
+
+/* :230-238, :617-618. */
+.page.next-steps .check {
+  font-size: 15px;
+  color: rgb(255 255 255 / 85%);
+}
+
+/* The footer is the last page's (ImportFromOtherBrowserViewController.swift:
+   1450-1464): 200 x 40, 96 from the bottom, their centres 108 left and right
+   of the middle. */
+.page.layout button.primary {
+  position: absolute;
+  bottom: 96px;
+  left: 328px;
+  width: 200px;
+  height: 40px;
+  padding: 0;
+  font-weight: 400;
+}
+
+.page.layout button.back {
+  position: absolute;
+  bottom: 96px;
+  left: 112px;
+  box-sizing: border-box;
+  width: 200px;
+  height: 40px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 20px;
+  background: rgb(255 255 255 / 5%);
+  font-size: 18px;
+  font-weight: 400;
+  color: #fff;
+}
+
+/* The base's footer (ImportFromOtherBrowserViewController.swift:1409-1464):
+   two buttons 200 x 40, 96 from the bottom, their centres 108 left and right
+   of the middle. "Let's begin" is the gradient capsule with its title 16
+   regular (:1447). */
+.page.next-steps button.primary {
+  position: absolute;
+  bottom: 96px;
+  left: 328px;
+  width: 200px;
+  height: 40px;
+  padding: 0;
+  font-weight: 400;
+}
+
+/* Back (:1416-1430): white 5% (10% under the pointer), a 1 px ring white 30%
+   (50% under the pointer; GradientBorderButton.swift:141-148 strokes a
+   single colour plainly), 18 regular. */
+.page.next-steps button.back {
+  position: absolute;
+  bottom: 96px;
+  left: 112px;
+  box-sizing: border-box;
+  width: 200px;
+  height: 40px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 20px;
+  background: rgb(255 255 255 / 5%);
+  font-size: 18px;
+  font-weight: 400;
+  color: #fff;
+}
+
+.page.next-steps button.back:hover:enabled {
+  border-color: rgb(255 255 255 / 50%);
+  background: rgb(255 255 255 / 10%);
+}
+
+/*
+ * The layout page (Mac LayoutSelectionViewController.swift). The
+ * container is 472 wide, 84 from the left, centred in the 800 high design
+ * space (:12-18, :113-121): white 10% fill, radius 14, padding 8. Two rows
+ * of 456 x 116, 8 apart (:28-35), 256 in all: 272 from the top.
+ */
+.page.layout .layout-options {
+  position: absolute;
+  top: 272px;
+  left: 84px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 472px;
+  max-width: none;
+  margin: 0;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 10%);
+}
+
+/* A row (:245-248, :292-308): the title 18 regular, 18 from the left; the
+   preview 140 x 81 and, 16 to its right, the check 18 x 18, 18 from the
+   right edge. The selected row is white 10%, radius 8. */
+.layout-option {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 456px;
+  height: 116px;
+  padding: 0 18px;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 18px;
+  font-weight: 400;
+  color: #fff;
+  text-align: start;
+  cursor: pointer;
+}
+
+.layout-option[aria-checked='true'] {
+  background: rgb(255 255 255 / 10%);
+}
+
+.layout-name {
+  flex: 1;
+}
+
+/* :262-269: radius 6, a 1 px border white 20%. */
+.layout-preview {
+  flex: none;
+  box-sizing: border-box;
+  width: 140px;
+  height: 81px;
+  margin-inline-end: 16px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 6px;
+}
+
+/* :323-329: the check and uncheck images, as the consent boxes. */
+.layout-mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: url('./assets/uncheck.png') center / 18px 18px no-repeat;
+}
+
+.layout-option[aria-checked='true'] .layout-mark {
+  background-image: url('./assets/check.png');
+}
+
+/* The previews' drawings (ui/src/shared/LayoutPicture.tsx) on the dark
+   ground: a dark window, a lighter sidebar, tab bars and the address bar. */
+.layout-preview .picture-frame {
+  fill: rgb(0 0 0 / 35%);
+  stroke: none;
+}
+
+.layout-preview .picture-sidebar {
+  fill: rgb(255 255 255 / 12%);
+}
+
+.layout-preview .picture-bar {
+  fill: rgb(255 255 255 / 35%);
+}
+
+.layout-preview .picture-omnibox {
+  fill: rgb(255 255 255 / 20%);
+  stroke: #9452f9;
+}
+
+.page.layout button.back:hover:enabled {
+  border-color: rgb(255 255 255 / 50%);
+  background: rgb(255 255 255 / 10%);
+}

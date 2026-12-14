@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 8,
+  "kind": "menu",
+  "x": 10,
+  "y": 20,
+  "items": [
+    { "id": "head", "label": "Recently Closed", "enabled": false },
+    {
+      "id": "closed:56",
+      "label": "Alpha",
+      "page_url": "https://a.example/p?q=1",
+      "tooltip": "Alpha\nhttps://a.example/p?q=1"
+    }
+  ]
+}

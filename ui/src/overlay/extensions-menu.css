@@ -1,0 +1,266 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The extensions popup, Mac ExtensionList.swift: 242 wide
+ * (:55-56), titles 15 medium (:93-95), four columns of 50, cells 32, 6 apart,
+ * four rows at most, then it scrolls with no scroll bar (:50-56, :75-83,
+ * :104-110), the empty text 100 high (:98-102), the Manage Extensions row 22
+ * (:441-470). The client sizes the overlay from the same numbers
+ * (OverlayManager::kExtensions*): change both together.
+ */
+
+.extensions-menu {
+  position: fixed;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 242px;
+  padding: 12px 0;
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+  outline: none;
+  overflow: hidden;
+}
+
+/* Under the backdrop of the menu over it (overlay.css puts the
+   backdrop at 2): a press on the popup ends that menu, as AppKit's menu takes
+   the press that ends it, and reaches no row. */
+.extensions-menu[data-covered='true'] {
+  z-index: 1;
+}
+
+.extensions-title {
+  flex: none;
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.extensions-empty {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  height: 100px;
+  min-height: 0;
+  color: var(--menu-muted);
+}
+
+.extensions-grid {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-columns: repeat(4, 50px);
+  grid-auto-rows: 32px;
+  gap: 6px;
+  min-height: 0;
+  max-height: 146px;
+  padding: 0 12px;
+
+  /* The last row's pin toggle reaches 4 below its cell. */
+  margin-bottom: -4px;
+  padding-bottom: 4px;
+  box-sizing: content-box;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.extension-cell {
+  position: relative;
+  width: 50px;
+  height: 32px;
+}
+
+/* Mac :353-381: rounded 8, 4% and 8% under the pointer, grows to 1.04. */
+.extension-cell-face {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--menu-muted);
+  background: var(--cell-fill);
+  transition: transform 0.2s ease-in-out;
+}
+
+.extension-cell:hover .extension-cell-face {
+  background: var(--menu-active);
+  transform: scale(1.04);
+}
+
+.extension-cell-icon {
+  position: relative;
+  display: flex;
+  width: 18px;
+  height: 18px;
+}
+
+.extension-cell-image {
+  width: 18px;
+  height: 18px;
+}
+
+/*
+ * A grayed action (ExtensionList.swift:363-378): the icon as the address
+ * row's (shell.css; ExtensionManager.swift:576-600), the puzzle piece at half
+ * strength.
+ */
+.extension-cell-face[data-grayscale='true'] img.extension-cell-image {
+  filter: grayscale(1) invert(1) brightness(0.8) invert(1);
+}
+
+.extension-cell-face[data-grayscale='true'] svg.extension-cell-image {
+  opacity: 0.5;
+}
+
+/* As the address row's badge (shell.css), 4 beyond the icon's lower right. */
+.extension-cell-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  box-sizing: border-box;
+  min-width: 11px;
+  height: 11px;
+  padding: 0 2px;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 11px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/*
+ * Mac :383-406: a black circle of 16 with a white pin, 4 beyond the cell's
+ * lower right: not shown, 0.6 under the pointer (or, for the keyboard, with
+ * the focus in the cell), full when pinned.
+ */
+.extension-pin {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.2s ease-in-out;
+}
+
+.extension-cell:hover .extension-pin,
+.extension-cell:has(:focus-visible) .extension-pin {
+  opacity: 0.6;
+}
+
+.extension-pin[data-pinned='true'],
+.extension-cell:hover .extension-pin[data-pinned='true'],
+.extension-cell:has(:focus-visible) .extension-pin[data-pinned='true'] {
+  opacity: 1;
+}
+
+.extensions-settings {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.extensions-manage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 22px;
+  margin: 0 8px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--menu-muted);
+  background: transparent;
+  font: inherit;
+}
+
+.extensions-manage:hover {
+  background: rgb(128 128 128 / 10%);
+}
+
+/*
+ * The Website section (Mac ExtensionList.swift:136-165,
+ * :537-651): the title, then the status row and the Settings row, 22 high,
+ * 4 apart, with the same 8 at the sides as Manage Extensions. The client
+ * sizes the overlay from the same numbers (OverlayManager::
+ * kExtensionsSiteHeight: 8 + 20 + 4 + 22 + 4 + 22): change both together.
+ * The certificate row between them (:146-158, :480-535) adds
+ * 4 + 22 (kExtensionsCertificateHeight).
+ */
+
+.extensions-site {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.extensions-site-status,
+.extensions-site-certificate,
+.extensions-site-settings {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 22px;
+  margin: 0 8px;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.extensions-site-status {
+  color: var(--menu-muted);
+}
+
+.extensions-site-status[data-secure='false'] {
+  color: var(--danger);
+}
+
+.extensions-site-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+}
+
+.extensions-site-certificate,
+.extensions-site-settings {
+  border: 0;
+  border-radius: 6px;
+  color: var(--menu-muted);
+  background: transparent;
+  text-align: left;
+}
+
+.extensions-site-certificate:hover,
+.extensions-site-settings:hover {
+  background: rgb(128 128 128 / 10%);
+}
+
+/* Mac ExtensionList.swift:483-491: the seal and the text red when invalid. */
+.extensions-site-certificate[data-valid='false'] {
+  color: var(--danger);
+}
+
+.extensions-site-label {
+  flex: 1;
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "downloads_profiles",
+  "profiles": [
+    {
+      "id": "Default",
+      "name": "Person 1"
+    },
+    {
+      "id": "Profile 2",
+      "name": "Work"
+    }
+  ]
+}

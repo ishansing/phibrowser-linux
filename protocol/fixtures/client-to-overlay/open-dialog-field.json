@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 9,
+  "kind": "dialog",
+  "title": "Rename Space",
+  "body": "",
+  "buttons": [
+    { "id": "cancel", "label": "Cancel" },
+    { "id": "ok", "label": "OK", "default": true }
+  ],
+  "theme": "coral",
+  "field": { "value": "Work", "select_all": true }
+}

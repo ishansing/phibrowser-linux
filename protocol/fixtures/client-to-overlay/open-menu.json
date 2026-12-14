@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 7,
+  "kind": "menu",
+  "x": 120,
+  "y": 80,
+  "items": [
+    { "id": "close", "label": "Close", "icon": "close", "shortcut": "Ctrl+W" },
+    { "id": "pin", "label": "Pin", "checked": true },
+    {
+      "id": "copy_link",
+      "label": "Copy Link",
+      "copy": "https://example.com/a?b=1"
+    },
+    { "id": "others", "label": "Close Other Tabs", "enabled": false },
+    { "separator": true },
+    {
+      "id": "move",
+      "label": "Move to Space",
+      "items": [
+        { "id": "move:work", "label": "Work \"A\"" },
+        { "id": "move:home", "label": "Home" }
+      ]
+    }
+  ]
+}

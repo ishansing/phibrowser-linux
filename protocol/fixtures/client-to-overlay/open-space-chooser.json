@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 24,
+  "kind": "space_chooser",
+  "theme": "mint",
+  "items": [
+    {
+      "id": "s1",
+      "name": "Work",
+      "icon": "emoji:1F4BC",
+      "theme": "mint",
+      "current": true
+    },
+    { "id": "s2", "name": "Play", "icon": "", "theme": "", "current": false },
+    {
+      "id": "space.incognito",
+      "name": "Incognito",
+      "icon": "emoji:1F977",
+      "theme": "",
+      "current": false
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The downloads toasts. Mac LivingDownloadsListView.swift:
+ * 320 wide, stacked 8 apart (:252,336-337), padding 12 around a 40 icon and a
+ * 32 action area, gaps 12 (:336-355,360-361), corners 10 (:544-546), shadow
+ * radius 20 offset 10 at 15% and a 1 px edge at 10% (:351-352). The client
+ * places the stack (OverlayManager::ToastRect) and grows the overlay by the
+ * shadow's margin.
+ */
+
+/* Under a modal item's backdrop and scrim, as the notices. */
+.toast-stack {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 320px;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 64px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--menu-bg);
+  color: var(--menu-fg);
+  box-shadow:
+    0 10px 20px rgb(0 0 0 / 15%),
+    0 0 1px rgb(0 0 0 / 10%);
+}
+
+.toast-icon {
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+}
+
+.toast-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.toast-name {
+  display: flex;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+.toast-name-head {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toast-name-tail {
+  flex: none;
+}
+
+.toast-second {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  overflow: hidden;
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.5;
+}
+
+.toast-safety {
+  opacity: 0.8;
+}
+
+.toast-safety.warned {
+  color: rgb(255 149 0);
+}
+
+.toast-safety.blocked {
+  color: var(--danger);
+}
+
+.toast-ring {
+  position: relative;
+  display: flex;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: var(--accent);
+}
+
+.toast-ring.paused {
+  color: rgb(255 149 0);
+}
+
+.toast-ring circle {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.5;
+}
+
+.toast-ring-track {
+  opacity: 0.15;
+}
+
+.toast-ring-fill {
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  stroke-linecap: round;
+}
+
+/*
+ * The buttons (Mac DownloadActionButton, 24 square, 4 apart, :456-545) and the
+ * x of the round control. The 32 wide action area of the ring is its own size.
+ */
+.toast-buttons {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.toast-button,
+.toast-ring-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  cursor: default;
+}
+
+.toast-button {
+  width: 24px;
+  height: 24px;
+  opacity: 0.7;
+}
+
+.toast-button:disabled {
+  opacity: 0.25;
+}
+
+.toast-button:hover:not(:disabled) {
+  background: rgb(127 127 127 / 20%);
+  opacity: 1;
+}
+
+.toast-ring-progress {
+  display: flex;
+}
+
+.toast-ring-button {
+  position: absolute;
+  inset: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--accent);
+  opacity: 0.7;
+}
+
+.toast-ring-button:hover {
+  opacity: 0.9;
+}
+
+.toast-ring.paused .toast-ring-button {
+  color: rgb(255 149 0);
+}

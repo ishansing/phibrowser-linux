@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "type": "history_reply",
+  "id": 11,
+  "status": 0,
+  "result": { "alreadyGone": ["13"], "deleted": ["9"], "failed": ["12"] }
+}

@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "sidebar": { "width": 300 },
+    "from_a_later_client": { "anything": [1, 2, 3] }
+  }
+}

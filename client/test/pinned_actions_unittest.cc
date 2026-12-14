@@ -1,0 +1,1603 @@
+// Copyright 2026 Phinomenon Inc.
+// Licensed under the Apache License, Version 2.0; see the LICENSE file.
+
+#include "client/pinned_actions.h"
+#include <algorithm>
+#include <cstdint>
+#include <set>
+#include "client/pinned_tabs.h"
+#include "client/tab_backend.h"
+#include "client/tab_state.h"
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "client/test/fake_pin_store.h"
+#include "client/test/fake_tab_backend.h"
+#include "gtest/gtest.h"
+
+namespace phi_client {
+namespace {
+
+PinnedActions::Where At() {
+  PinnedActions::Where w;
+  w.instance = 7;
+  w.profile_id = "P";
+  w.space_id = "S";
+  return w;
+}
+
+TabItem Tab(int id,
+            const char* url,
+            const char* tag = "",
+            bool active = false) {
+  TabItem t;
+  t.id = id;
+  t.url = url;
+  t.title = std::string("title ") + url;
+  t.tag = tag;
+  t.active = active;
+  return t;
+}
+
+PinRecord Rec(const char* guid, const char* url) {
+  PinRecord r;
+  r.guid = guid;
+  r.url = url;
+  return r;
+}
+
+struct Fixture {
+  FakeTabBackend backend;
+  FakePinStore store;
+  PinnedActions actions{&backend, &store};
+};
+
+TEST(PinnedActionsTest, ClickOnAClosedCellOpensBindsAndKeepsTheSavedUrl) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.Click(At(), {Tab(1, "https://x/", "", true)}, "A");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"open 7 https://a/", "tag 7 9000 A",
+                                      "keep 7 9000"}));
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"seen A"}));
+}
+
+TEST(PinnedActionsTest, ReplacingTheSavedUrlKeepsTheIconThePageAlreadyHas) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 9);
+  TabItem tab = Tab(1, "https://b/", "A");
+  tab.favicon = 5;
+  f.backend.favicons[1] = SolidFavicon(16, 16, 3);
+  const auto keep = [&] {
+    f.actions.SaveFavicons(At(), f.actions.View(At(), {tab}));
+  };
+  keep();
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(16, 16, 9).bgra);
+  f.actions.ReplaceSavedUrl(At(), {tab}, "A");
+  keep();
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(16, 16, 3).bgra);
+}
+
+TEST(PinnedActionsTest, AStoreThatIsNotUsableMakesNoOrphan) {
+  Fixture f;
+  f.store.usable = false;  // No records: not "every record was deleted".
+  const PinnedView view = f.actions.View(At(), {Tab(1, "https://a/", "A")});
+  EXPECT_TRUE(view.orphans.empty());
+  // The control: the same tab with a usable store and no record is one.
+  f.store.usable = true;
+  EXPECT_EQ(f.actions.View(At(), {Tab(1, "https://a/", "A")}).orphans.size(),
+            1u);
+}
+
+TEST(PinnedActionsTest, TheTabOfAHalfDoneBindIsHidden) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  const std::vector<TabItem> before = {Tab(1, "https://x/")};
+  std::set<int32_t> hidden;
+  f.backend.on_call = [&](const std::string& call) {
+    if (call.rfind("open", 0) == 0) {
+      // The tab has arrived (as a callback inside OpenTab would show it), the
+      // mark is not set yet.
+      hidden =
+          f.actions.Binding(7, {Tab(1, "https://x/"), Tab(9000, "https://a/")});
+    }
+  };
+  f.actions.Click(At(), before, "A");
+  EXPECT_EQ(hidden, (std::set<int32_t>{9000}));
+  // Done: nothing is hidden any more.
+  EXPECT_TRUE(
+      f.actions.Binding(7, {Tab(1, "https://x/"), Tab(9000, "https://a/", "A")})
+          .empty());
+}
+
+TEST(PinnedActionsTest, ClickOnAnOpenCellOnlySwitches) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.Click(
+      At(), {Tab(1, "https://x/", "", true), Tab(5, "https://a/", "A")}, "A");
+  EXPECT_EQ(f.backend.calls, (std::vector<std::string>{"activate 7 5"}));
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"seen A"}));
+}
+
+TEST(PinnedActionsTest, ClickThatCannotOpenBindsNothing) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.backend.actions_succeed = false;
+  f.actions.Click(At(), {}, "A");
+  EXPECT_EQ(f.backend.CountCalls("tag"), 0);
+}
+
+TEST(PinnedActionsTest, ClickOnAnUnknownRecordDoesNothing) {
+  Fixture f;
+  f.actions.Click(At(), {Tab(1, "https://x/")}, "NOPE");
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+TEST(PinnedActionsTest, PinMakesARecordFromTheTabAndMarksIt) {
+  Fixture f;
+  f.actions.Pin(At(), {Tab(5, "https://a/", "", true)}, 5);
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"create P S https://a/"}));
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 5 G1", "keep 7 5"}));
+  EXPECT_EQ(f.store.records[0].title, "title https://a/");
+}
+
+TEST(PinnedActionsTest, ThePinnedTabIsHiddenWhilePinning) {
+  Fixture f;
+  std::set<int32_t> hidden;
+  f.backend.on_call = [&](const std::string&) {
+    hidden = f.actions.Binding(7, {Tab(5, "https://a/")});
+  };
+  f.actions.Pin(At(), {Tab(5, "https://a/")}, 5);
+  EXPECT_EQ(hidden, (std::set<int32_t>{5}));
+  EXPECT_TRUE(f.actions.Binding(7, {Tab(5, "https://a/", "G1")}).empty());
+}
+
+// A pane is not pinned by itself, which would leave the split
+// half in the pinned strip (Mac pins a split as a unit, Tab+Sidebar.swift:
+// 79-88; Pin Split is its own command).
+TEST(PinnedActionsTest, PinOfATabInASplitDoesNothing) {
+  Fixture f;
+  TabItem tab = Tab(5, "https://a/");
+  tab.split_id = "s1";
+  tab.group_id = "g1";
+  f.actions.Pin(At(), {tab}, 5);
+  EXPECT_TRUE(f.store.calls.empty());
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+TEST(PinnedActionsTest, ThatUrlTwiceMakesTwoRecords) {
+  Fixture f;
+  f.actions.Pin(At(), {Tab(5, "https://a/"), Tab(6, "https://a/")}, 5);
+  f.actions.Pin(At(), {Tab(5, "https://a/", "G1"), Tab(6, "https://a/")}, 6);
+  EXPECT_EQ(f.store.records.size(), 2u);
+}
+
+TEST(PinnedActionsTest, PinWhenTheStoreRefusesLeavesTheTabAlone) {
+  Fixture f;
+  f.store.succeed = false;
+  f.actions.Pin(At(), {Tab(5, "https://a/")}, 5);
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+TEST(PinnedActionsTest, PinWhenTheMarkFailsRemovesTheRecordAgain) {
+  Fixture f;
+  f.backend.actions_succeed = false;
+  f.actions.Pin(At(), {Tab(5, "https://a/")}, 5);
+  EXPECT_TRUE(f.store.records.empty());
+}
+
+// Mac detachNormalTabFromGroupForPinning (BrowserState.swift:8405-8419):
+// Phi's pinning bypasses Chromium's, so the tab leaves its group first.
+TEST(PinnedActionsTest, PinOfAGroupedTabTakesItOutOfTheGroupBeforeMarking) {
+  Fixture f;
+  TabItem tab = Tab(5, "https://a/");
+  tab.group_id = "g1";
+  f.actions.Pin(At(), {tab}, 5);
+  EXPECT_EQ(
+      f.backend.calls,
+      (std::vector<std::string>{"group_remove 7 5", "tag 7 5 G1", "keep 7 5"}));
+}
+
+TEST(PinnedActionsTest, PinWhenLeavingTheGroupFailsDoesNotMarkTheTab) {
+  Fixture f;
+  f.backend.actions_succeed = false;
+  TabItem tab = Tab(5, "https://a/");
+  tab.group_id = "g1";
+  f.actions.Pin(At(), {tab}, 5);
+  EXPECT_EQ(f.backend.calls, (std::vector<std::string>{"group_remove 7 5"}));
+  EXPECT_TRUE(f.store.records.empty());
+}
+
+TEST(PinnedActionsTest, PinOfABoundTabDoesNothing) {
+  Fixture f;
+  f.actions.Pin(At(), {Tab(5, "https://a/", "A")}, 5);
+  EXPECT_TRUE(f.store.calls.empty());
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+// Pin Split (Mac pinSplit, BrowserState+Split.swift:
+// 1223-1285; persistPinnedSplit, :1309-1319; toggleSplitPinStatus appends,
+// :1287-1312).
+TabItem Pane(int id, const char* url, const char* split, const char* tag = "") {
+  TabItem t = Tab(id, url, tag);
+  t.split_id = split;
+  return t;
+}
+
+TabSplit Split(const char* id,
+               std::vector<int32_t> tabs,
+               bool stacked = false) {
+  TabSplit split;
+  split.id = id;
+  split.horizontal = stacked;
+  split.tabs = std::move(tabs);
+  return split;
+}
+
+TEST(PinnedActionsTest, PinSplitMakesTwoRecordsThatNameEachOther) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.PinSplit(At(),
+                     {Pane(5, "https://l/", "s1"), Pane(6, "https://r/", "s1")},
+                     Split("s1", {5, 6}));
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"create P S https://l/",
+                                                     "create P S https://r/",
+                                                     "pair G1 G2 vertical"}));
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 5 G1", "keep 7 5", "tag 7 6 G2",
+                                      "keep 7 6"}));
+  // Appended after the cells there were, the first pane first.
+  ASSERT_EQ(f.store.records.size(), 3u);
+  EXPECT_EQ(f.store.records[1].partner, "G2");
+  EXPECT_EQ(f.store.records[2].partner, "G1");
+}
+
+TEST(PinnedActionsTest, PinSplitTakesThePanesInSlotOrderWithTheLayout) {
+  Fixture f;
+  f.actions.PinSplit(At(),
+                     {Pane(5, "https://l/", "s1"), Pane(6, "https://r/", "s1")},
+                     Split("s1", {6, 5}, /*stacked=*/true));
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"create P S https://r/",
+                                                     "create P S https://l/",
+                                                     "pair G1 G2 horizontal"}));
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 6 G1", "keep 7 6", "tag 7 5 G2",
+                                      "keep 7 5"}));
+}
+
+// Mac pinSplit takes the panes out of their tab group first
+// (BrowserState+Split.swift:1243-1251).
+TEST(PinnedActionsTest, PinSplitTakesGroupedPanesOutOfTheGroupFirst) {
+  Fixture f;
+  TabItem left = Pane(5, "https://l/", "s1");
+  TabItem right = Pane(6, "https://r/", "s1");
+  left.group_id = "g1";
+  right.group_id = "g1";
+  f.actions.PinSplit(At(), {left, right}, Split("s1", {5, 6}));
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"group_remove 7 5", "group_remove 7 6",
+                                      "tag 7 5 G1", "keep 7 5", "tag 7 6 G2",
+                                      "keep 7 6"}));
+}
+
+// Two panes only; and a pane bound already, or one not in the list,
+// is not pinned (Mac :1229-1233).
+TEST(PinnedActionsTest, PinSplitOfOtherThanTwoFreePanesDoesNothing) {
+  Fixture f;
+  const std::vector<TabItem> three = {Pane(5, "https://l/", "s1"),
+                                      Pane(6, "https://m/", "s1"),
+                                      Pane(7, "https://r/", "s1")};
+  f.actions.PinSplit(At(), three, Split("s1", {5, 6, 7}));
+  f.actions.PinSplit(
+      At(), {Pane(5, "https://l/", "s1"), Pane(6, "https://r/", "s1", "B")},
+      Split("s1", {5, 6}));
+  f.actions.PinSplit(At(), {Pane(5, "https://l/", "s1")}, Split("s1", {5, 6}));
+  EXPECT_TRUE(f.store.calls.empty());
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+TEST(PinnedActionsTest, ThePanesAreHiddenWhileTheSplitIsPinned) {
+  Fixture f;
+  const std::vector<TabItem> tabs = {Pane(5, "https://l/", "s1"),
+                                     Pane(6, "https://r/", "s1")};
+  std::set<int32_t> hidden;
+  f.backend.on_call = [&](const std::string&) {
+    hidden = f.actions.Binding(7, tabs);
+  };
+  f.actions.PinSplit(At(), tabs, Split("s1", {5, 6}));
+  EXPECT_EQ(hidden, (std::set<int32_t>{5, 6}));
+  EXPECT_TRUE(f.actions.Binding(7, tabs).empty());
+}
+
+TEST(PinnedActionsTest, PinSplitWhosePairIsRefusedTakesTheRecordsBack) {
+  Fixture f;
+  f.store.pair_succeeds = false;
+  f.actions.PinSplit(At(),
+                     {Pane(5, "https://l/", "s1"), Pane(6, "https://r/", "s1")},
+                     Split("s1", {5, 6}));
+  EXPECT_TRUE(f.store.records.empty());
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+TEST(PinnedActionsTest, PinSplitWhoseMarkFailsTakesEverythingBack) {
+  Fixture f;
+  f.backend.actions_succeed = false;
+  f.actions.PinSplit(At(),
+                     {Pane(5, "https://l/", "s1"), Pane(6, "https://r/", "s1")},
+                     Split("s1", {5, 6}));
+  EXPECT_TRUE(f.store.records.empty());
+  EXPECT_EQ(f.backend.calls, (std::vector<std::string>{"tag 7 5 G1"}));
+}
+
+PinRecord Paired(const char* guid,
+                 const char* url,
+                 const char* partner,
+                 const char* layout = "vertical") {
+  PinRecord r = Rec(guid, url);
+  r.partner = partner;
+  r.layout = layout;
+  return r;
+}
+
+// Mac unpinSplitPanesIntoNormalList (BrowserState.swift:8817-): the records
+// go, the panes lose their binding, the split moves to the new-tab position
+// (the end of the list, :5545-5547) whole.
+TEST(PinnedActionsTest, UnpinSplitOfALiveSplitFreesItWhole) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/"), Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.actions.UnpinSplit(At(),
+                       {Tab(1, "https://x/"), Pane(5, "https://l/", "s1", "L"),
+                        Pane(6, "https://r/", "s1", "R")},
+                       "R");
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"remove L", "remove R"}));
+  ASSERT_EQ(f.store.records.size(), 1u);
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 5 ", "unkeep 7 5", "tag 7 6 ",
+                                      "unkeep 7 6", "toend 7 5"}));
+}
+
+// Unpin Split on a closed pinned split (Mac
+// unpinClosedPinnedSplit, BrowserState+Split.swift:387-399): the records go
+// and the addresses open as one normal split with the stored layout
+// (openURLsAsSplit), where Duplicate Split puts one (the end of the list).
+TEST(PinnedActionsTest, UnpinSplitOfAClosedPairOpensItAsOneNormalSplit) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/"),
+                     Paired("L", "https://l/", "R", "horizontal"),
+                     Paired("R", "https://r/", "L", "horizontal")};
+  f.actions.UnpinSplit(At(), {Tab(1, "https://x/", "", true)}, "R");
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"remove L", "remove R"}));
+  EXPECT_EQ(f.store.records.size(), 1u);
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"open 7 https://l/", "open 7 https://r/",
+                                      "split 7 9001 9000",
+                                      "layout 7 s1 horizontal"}));
+}
+
+// Half open (Mac movePinnedTabOut, BrowserState.swift:8770-8781): the open
+// pane's tab is closed so no page is left twice, and the pair opens as for a
+// closed one. Mac closes first; here the close comes after the new split is
+// there (one task, the page sees only the end), so a refused record or a
+// split that cannot open loses no page and a window's last tab never goes
+// first.
+TEST(PinnedActionsTest, UnpinSplitOfAHalfOpenPairClosesTheOpenPane) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.actions.UnpinSplit(
+      At(), {Tab(1, "https://x/", "", true), Tab(5, "https://l/", "L")}, "L");
+  EXPECT_TRUE(f.store.records.empty());
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 5 ", "unkeep 7 5",
+                                      "open 7 https://l/", "open 7 https://r/",
+                                      "split 7 9001 9000", "close 7 5"}));
+}
+
+TEST(PinnedActionsTest, AHalfOpenUnpinWhoseSplitCannotOpenKeepsTheOpenPage) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.backend.on_call = [&](const std::string& call) {
+    if (call.rfind("split ", 0) == 0) {
+      f.backend.actions_succeed = false;
+    }
+  };
+  f.actions.UnpinSplit(At(), {Tab(5, "https://l/", "L")}, "L");
+  EXPECT_EQ(f.backend.CountCalls("close"), 0);
+}
+
+TEST(PinnedActionsTest, AHalfOpenUnpinWhoseRecordIsRefusedClosesNothing) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.store.succeed = false;
+  f.actions.UnpinSplit(At(), {Tab(5, "https://l/", "L")}, "L");
+  EXPECT_EQ(f.store.records.size(), 2u);
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+// Mac needs every record's address (:389-392).
+TEST(PinnedActionsTest, UnpinSplitOfAClosedPairWithoutAnAddressDoesNothing) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"), Paired("R", "", "L")};
+  f.actions.UnpinSplit(At(), {Tab(5, "https://l/", "L")}, "L");
+  EXPECT_EQ(f.store.records.size(), 2u);
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+// Both open but in no split (Mac unpinSplitPanesIntoNormalList,
+// BrowserState.swift:8762-8767, puts each pane in the list): each goes to
+// the end.
+TEST(PinnedActionsTest, UnpinSplitOfAnUnsplitOpenPairMovesEachPane) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.actions.UnpinSplit(
+      At(), {Tab(5, "https://l/", "L"), Tab(6, "https://r/", "R")}, "L");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 5 ", "unkeep 7 5", "tag 7 6 ",
+                                      "unkeep 7 6", "toend 7 5", "toend 7 6"}));
+}
+
+TEST(PinnedActionsTest, UnpinSplitWhenTheStoreRefusesChangesNothing) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.store.succeed = false;
+  f.actions.UnpinSplit(
+      At(),
+      {Pane(5, "https://l/", "s1", "L"), Pane(6, "https://r/", "s1", "R")},
+      "L");
+  EXPECT_EQ(f.store.records.size(), 2u);
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+TEST(PinnedActionsTest, UnpinSplitOfASingleRecordIsUnpin) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.UnpinSplit(At(), {Tab(5, "https://a/", "A")}, "A");
+  EXPECT_TRUE(f.store.records.empty());
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 5 ", "toend 7 5", "unkeep 7 5"}));
+}
+
+// Mac closeSplitSavedInSidebar (BrowserState+Split.swift:891-896): Ctrl+W in
+// a pane of a pinned split closes every pane; the records stay.
+TEST(PinnedActionsTest, CtrlWInAPaneOfAPinnedSplitClosesEveryPane) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  TabItem right = Pane(6, "https://r/", "s1", "R");
+  right.active = true;
+  EXPECT_TRUE(f.actions.CloseSplitSavedInSidebar(
+      At(), {Tab(1, "https://x/"), Pane(5, "https://l/", "s1", "L"), right},
+      6));
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"close 7 5", "close 7 6"}));
+  EXPECT_EQ(f.store.records.size(), 2u);
+}
+
+TEST(PinnedActionsTest, CtrlWElsewhereIsLeftToChromium) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  // An ordinary split, a lone pinned tab, a lone tab, a tab not listed.
+  const std::vector<TabItem> tabs = {
+      Pane(5, "https://l/", "s1"), Pane(6, "https://r/", "s1"),
+      Tab(7, "https://a/", "A"), Tab(8, "https://x/")};
+  EXPECT_FALSE(f.actions.CloseSplitSavedInSidebar(At(), tabs, 5));
+  EXPECT_FALSE(f.actions.CloseSplitSavedInSidebar(At(), tabs, 7));
+  EXPECT_FALSE(f.actions.CloseSplitSavedInSidebar(At(), tabs, 8));
+  EXPECT_FALSE(f.actions.CloseSplitSavedInSidebar(At(), tabs, 9));
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+// A press on a pinned split's cell (Mac
+// handleSplitCellClicked, PinnedTabViewController.swift:1095-1106, and
+// openPinnedSplit, BrowserState+Split.swift:1488-1522): each closed record
+// gets a tab bound to it, and the two become one split in the records'
+// order with the stored layout (tryRecreatePendingPinnedSplit, :1580-1596);
+// the pane the press named (the active one, else the first: PinnedSplitItem
+// .swift:352-354) has the focus.
+TEST(PinnedActionsTest, PressOnAClosedPinnedSplitOpensBothAsOneSplit) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  EXPECT_TRUE(f.actions.Click(At(), {Tab(1, "https://x/", "", true)}, "L"));
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"snapshot 7", "open 7 https://l/",
+                                      "tag 7 9000 L", "keep 7 9000",
+                                      "open 7 https://r/", "tag 7 9001 R",
+                                      "keep 7 9001", "split 7 9000 9001"}));
+  EXPECT_EQ(f.store.records.size(), 2u);
+}
+
+TEST(PinnedActionsTest, PressOnAClosedStackedPinnedSplitKeepsItsLayout) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R", "horizontal"),
+                     Paired("R", "https://r/", "L", "horizontal")};
+  f.actions.Click(At(), {}, "L");
+  EXPECT_EQ(f.backend.CountCalls("split 7 9000 9001"), 1);
+  EXPECT_EQ(f.backend.calls.back(), "layout 7 s1 horizontal");
+}
+
+TEST(PinnedActionsTest, PressOnAClosedPinnedSplitFocusesThePanePressed) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.actions.Click(At(), {}, "R");
+  // The records' order still: the left pane opens first.
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"snapshot 7", "open 7 https://l/",
+                                      "tag 7 9000 L", "keep 7 9000",
+                                      "open 7 https://r/", "tag 7 9001 R",
+                                      "keep 7 9001", "split 7 9001 9000"}));
+}
+
+// Half open (Mac :1504-1521): only the closed record gets a tab, then the two
+// are made one split.
+TEST(PinnedActionsTest, PressOnAHalfOpenPinnedSplitOpensOnlyTheClosedPane) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.actions.Click(At(), {Tab(5, "https://l/", "L"), Tab(1, "https://x/")}, "L");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"snapshot 7", "open 7 https://r/",
+                                      "tag 7 9000 R", "keep 7 9000",
+                                      "split 7 5 9000"}));
+}
+
+// The framework orders a split's panes by their strip position: a first
+// pane that opens after the second is swapped into its slot.
+TEST(PinnedActionsTest, PressOnAPairWhoseFirstPaneIsClosedKeepsTheOrder) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.actions.Click(At(), {Tab(6, "https://r/", "R", true)}, "R");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"snapshot 7", "open 7 https://l/",
+                                      "tag 7 9000 L", "keep 7 9000",
+                                      "split 7 6 9000", "reverse 7 s1"}));
+}
+
+// Both open but in no split (Mac :1500-1505, :1595): the split is made again.
+TEST(PinnedActionsTest, PressOnABothOpenUnsplitPairMakesTheSplit) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R", "horizontal"),
+                     Paired("R", "https://r/", "L", "horizontal")};
+  f.actions.Click(At(), {Tab(5, "https://l/", "L"), Tab(6, "https://r/", "R")},
+                  "R");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"snapshot 7", "split 7 6 5",
+                                      "layout 7 s1 horizontal"}));
+}
+
+// In their split already (Mac :1532-1536): the press only activates.
+TEST(PinnedActionsTest, PressOnALivePinnedSplitOnlyActivates) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.actions.Click(
+      At(),
+      {Pane(5, "https://l/", "s1", "L"), Pane(6, "https://r/", "s1", "R")},
+      "R");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"snapshot 7", "activate 7 6"}));
+}
+
+// A second press before the window's list has heard of the first one's tabs
+// (Mac's in-flight guard, :1548-1557): the framework's strip already holds
+// the bound split, so nothing new opens.
+TEST(PinnedActionsTest, ASecondPressBeforeTheListCatchesUpOpensNothing) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.backend.windows[7].items = {Pane(9000, "https://l/", "s1", "L"),
+                                Pane(9001, "https://r/", "s1", "R")};
+  f.actions.Click(At(), {Tab(1, "https://x/", "", true)}, "L");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"snapshot 7", "activate 7 9000"}));
+}
+
+// A pane whose tab does not open (Mac gives up, :1540-1543): no split is
+// forced; the tab that did open stays bound to its record (the cell reads
+// half open) and nothing is hidden.
+TEST(PinnedActionsTest, APaneThatDoesNotOpenForcesNoSplit) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  int opens = 0;
+  f.backend.on_call = [&](const std::string& call) {
+    if (call.rfind("open ", 0) == 0 && ++opens == 2) {
+      f.backend.actions_succeed = false;
+    }
+  };
+  f.actions.Click(At(), {}, "L");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"snapshot 7", "open 7 https://l/",
+                                      "tag 7 9000 L", "keep 7 9000",
+                                      "open 7 https://r/"}));
+  EXPECT_TRUE(f.actions.Binding(7, {Tab(9000, "https://l/", "L")}).empty());
+}
+
+// The open pane is in a split with another tab (Chromium's "Open Link in
+// Split View" on its page): Mac adds the other pane to that split
+// (:1585-1592), more than a pair. The closed pane opens bound and the
+// pane pressed is shown; no split is forced.
+TEST(PinnedActionsTest, APressWhoseOpenPaneIsInAnotherSplitForcesNoSplit) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.actions.Click(
+      At(), {Pane(5, "https://l/", "s9", "L"), Pane(8, "https://y/", "s9")},
+      "L");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"snapshot 7", "open 7 https://r/",
+                                      "tag 7 9000 R", "keep 7 9000",
+                                      "activate 7 5"}));
+}
+
+// A split the framework refuses: the pane pressed is still the one shown.
+TEST(PinnedActionsTest, APressWhoseSplitIsRefusedShowsThePanePressed) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.backend.on_call = [&](const std::string& call) {
+    if (call.rfind("split ", 0) == 0) {
+      f.backend.actions_succeed = false;
+    }
+  };
+  f.actions.Click(At(), {}, "L");
+  EXPECT_EQ(f.backend.calls.back(), "activate 7 9000");
+}
+
+// The partner record went before the press (the core clears the link with
+// it, and a record that names one not naming it back is no pair): a single
+// pinned tab's press.
+TEST(PinnedActionsTest, APressOnARecordWhosePartnerIsGoneIsASinglePress) {
+  Fixture f;
+  f.store.records = {Paired("L", "https://l/", "R")};
+  f.actions.Click(At(), {}, "L");
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "X")};
+  f.actions.Click(At(), {}, "L");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"open 7 https://l/", "tag 7 9000 L",
+                                      "keep 7 9000", "open 7 https://l/",
+                                      "tag 7 9001 L", "keep 7 9001"}));
+}
+
+TEST(PinnedActionsTest, UnpinOfAnOpenCellDeletesTheRecordAndFreesTheTab) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.Unpin(At(), {Tab(5, "https://a/", "A")}, "A");
+  EXPECT_TRUE(f.store.records.empty());
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 5 ", "toend 7 5", "unkeep 7 5"}));
+}
+
+TEST(PinnedActionsTest, UnpinOfAClosedCellOpensItsUrlInTheBackground) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.Unpin(At(), {Tab(1, "https://x/", "", true)}, "A");
+  EXPECT_TRUE(f.store.records.empty());
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"background 7 https://a/ 1"}));
+}
+
+TEST(PinnedActionsTest, UnpinOfAClosedCellAppendsAfterTheLastTab) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.Unpin(At(), {Tab(1, "https://x/", "", true), Tab(2, "https://y/")},
+                  "A");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"background 7 https://a/ 2"}));
+}
+
+TEST(PinnedActionsTest, UnpinOfAClosedCellFallsBackToOpenAndReselect) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.backend.background_succeeds = false;
+  f.actions.Unpin(At(), {Tab(1, "https://x/", "", true)}, "A");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"background 7 https://a/ 1",
+                                      "open 7 https://a/", "activate 7 1"}));
+}
+
+TEST(PinnedActionsTest, UnpinWhenTheStoreRefusesChangesNothing) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.succeed = false;
+  f.actions.Unpin(At(), {Tab(5, "https://a/", "A")}, "A");
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+TEST(PinnedActionsTest, ReturnToSavedNavigatesTheBoundTabInPlace) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.ReturnToSaved(At(), {Tab(5, "https://other/", "A")}, "A");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"inplace 7 5 https://a/"}));
+}
+
+TEST(PinnedActionsTest, ReturnToSavedDoesNothingWhileThePageIsTheSavedOne) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  // Mac areEquivalentForOriginNavigation: www. and a root slash do not count.
+  f.actions.ReturnToSaved(At(), {Tab(5, "https://www.a", "A")}, "A");
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+TEST(PinnedActionsTest, ReturnToSavedGoesBackFromAFragmentOrAPath) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.ReturnToSaved(At(), {Tab(5, "https://a/#top", "A")}, "A");
+  f.actions.ReturnToSaved(At(), {Tab(5, "https://a/x/", "A")}, "A");
+  EXPECT_EQ(f.backend.CountCalls("inplace 7 5 https://a/"), 2);
+}
+
+// The data core keeps a pin's URL in its stored form (DC
+// crates/phi-core/src/url_input.rs parse); the tab shows Chromium's text.
+// The same page is not "left its saved URL" (Mac's comparison sees the
+// address the app normalized, BrowserState.swift:1465-1471).
+constexpr char kDataPage[] = "data:text/html,<h1>phi</h1>";
+constexpr char kDataPageStored[] = "data:text/html,%3Ch1%3Ephi%3C/h1%3E";
+
+TEST(PinnedActionsTest, ReturnToSavedDoesNothingForThePageInItsStoredForm) {
+  Fixture f;
+  f.store.records = {Rec("A", kDataPageStored)};
+  f.actions.ReturnToSaved(At(), {Tab(5, kDataPage, "A")}, "A");
+  EXPECT_TRUE(f.backend.calls.empty());
+  f.actions.ReturnToSaved(At(), {Tab(5, "data:text/html,<b>x</b>", "A")}, "A");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{std::string("inplace 7 5 ") +
+                                      kDataPageStored}));
+}
+
+TEST(PinnedActionsTest, ReplaceIsNotOfferedForThePageInItsStoredForm) {
+  PinCell cell;
+  cell.record = Rec("A", kDataPageStored);
+  cell.tab = 5;
+  cell.tab_url = kDataPage;
+  EXPECT_FALSE(PinnedActions::CanReplaceSavedUrl(cell));
+  cell.tab_url = "data:text/html,<b>x</b>";
+  EXPECT_TRUE(PinnedActions::CanReplaceSavedUrl(cell));
+}
+
+// Guard: the old store keeps the raw text; its record still is the
+// saved page.
+TEST(PinnedActionsTest, ThePageTheStoreKeepsRawIsTheSavedOne) {
+  Fixture f;
+  f.store.records = {Rec("A", kDataPage)};
+  f.actions.ReturnToSaved(At(), {Tab(5, kDataPage, "A")}, "A");
+  EXPECT_TRUE(f.backend.calls.empty());
+  PinCell cell;
+  cell.record = Rec("A", kDataPage);
+  cell.tab = 5;
+  cell.tab_url = kDataPage;
+  EXPECT_FALSE(PinnedActions::CanReplaceSavedUrl(cell));
+}
+
+TEST(PinnedActionsTest, ReturnToSavedOfAClosedCellDoesNothing) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.ReturnToSaved(At(), {}, "A");
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+// The editor's Save (Mac applyPinnedTabEdit,
+// Tab+Sidebar.swift:755-789).
+TEST(PinnedActionsTest, EditWritesTitleAndUrlAndLoadsTheOpenTabInPlace) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  // Open on another page: it goes back to the saved address (:785-787).
+  EXPECT_TRUE(f.actions.Edit(At(), {Tab(5, "https://a/next", "A")}, "A", "Mail",
+                             "example.com/c"));
+  EXPECT_EQ(f.store.calls,
+            (std::vector<std::string>{"pin A https://example.com/c Mail"}));
+  EXPECT_EQ(f.store.records[0].url, "https://example.com/c");
+  EXPECT_EQ(f.store.records[0].title, "Mail");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"inplace 7 5 https://example.com/c"}));
+}
+
+// Mac loads the saved address whether or not it changed (:785-787).
+TEST(PinnedActionsTest, EditLoadsTheOpenTabAlsoWhenOnlyTheTitleChanged) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  EXPECT_TRUE(f.actions.Edit(At(), {Tab(5, "https://a/", "A")}, "A", "Mail",
+                             "https://a/"));
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"inplace 7 5 https://a/"}));
+}
+
+TEST(PinnedActionsTest, EditOfAClosedCellOpensNothing) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  // A tab of another record is not this one's.
+  EXPECT_TRUE(f.actions.Edit(At(), {Tab(5, "https://b/", "B")}, "A", "Mail",
+                             "https://c/"));
+  EXPECT_EQ(f.store.records[0].url, "https://c/");
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+// What the editor shows as phi:// (CopyLinkText, Mac EV:393-399) is stored
+// and loaded in the framework's chrome:// form.
+TEST(PinnedActionsTest, EditStoresAPhiPageInTheFrameworksForm) {
+  Fixture f;
+  f.store.records = {Rec("A", "chrome://version/")};
+  EXPECT_TRUE(f.actions.Edit(At(), {Tab(5, "chrome://version/", "A")}, "A",
+                             "Version", "phi://version/"));
+  EXPECT_EQ(f.store.records[0].url, "chrome://version/");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"inplace 7 5 chrome://version/"}));
+}
+
+// What cannot be a URL writes nothing (Mac :766-768), and says so once.
+TEST(PinnedActionsTest, EditWithAnAddressThatIsNoUrlWritesNothing) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  std::vector<std::string> problems;
+  f.actions.SetProblemSink(
+      [&](const std::string& problem) { problems.push_back(problem); });
+  EXPECT_FALSE(f.actions.Edit(At(), {Tab(5, "https://a/", "A")}, "A", "Mail",
+                              "two words"));
+  EXPECT_FALSE(
+      f.actions.Edit(At(), {Tab(5, "https://a/", "A")}, "A", "Mail", " "));
+  EXPECT_TRUE(f.store.calls.empty());
+  EXPECT_TRUE(f.backend.calls.empty());
+  EXPECT_EQ(problems.size(), 2u);
+}
+
+TEST(PinnedActionsTest, AnEditTheStoreRefusesLoadsNothing) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.succeed = false;
+  std::vector<std::string> problems;
+  f.actions.SetProblemSink(
+      [&](const std::string& problem) { problems.push_back(problem); });
+  EXPECT_FALSE(f.actions.Edit(At(), {Tab(5, "https://a/x", "A")}, "A", "Mail",
+                              "https://c/"));
+  EXPECT_EQ(f.store.records[0].url, "https://a/");
+  EXPECT_TRUE(f.backend.calls.empty());
+  EXPECT_EQ(problems.size(), 1u);
+}
+
+// The scope changed while the editor was open: Save acts on the record's
+// copy (Mac :759-761 resolves the guid at Save); none: nothing is written.
+TEST(PinnedActionsTest, EditResolvesTheRecordAtSave) {
+  Fixture f;
+  f.store.records = {Rec("B", "https://a/")};
+  f.store.resolves = {{"A", "B"}};
+  EXPECT_TRUE(f.actions.Edit(At(), {Tab(5, "https://a/x", "B")}, "A", "Mail",
+                             "https://c/"));
+  EXPECT_EQ(f.store.records[0].url, "https://c/");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"inplace 7 5 https://c/"}));
+  EXPECT_FALSE(f.actions.Edit(At(), {}, "Z", "Mail", "https://d/"));
+  EXPECT_EQ(f.store.calls.size(), 1u);
+}
+
+TEST(PinnedActionsTest, ReplaceSavedUrlWritesTheTabsCurrentUrl) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.ReplaceSavedUrl(At(), {Tab(5, "https://a/page", "A")}, "A");
+  EXPECT_EQ(f.store.records[0].url, "https://a/page");
+}
+
+TEST(PinnedActionsTest, ReplaceSavedUrlNeedsAnOpenCellThatLeftTheSavedUrl) {
+  PinCell cell;
+  cell.record = Rec("A", "https://a/");
+  EXPECT_FALSE(PinnedActions::CanReplaceSavedUrl(cell));  // Not open.
+  cell.tab = 5;
+  cell.tab_url = "https://a/";
+  EXPECT_FALSE(PinnedActions::CanReplaceSavedUrl(cell));  // Same URL.
+  cell.tab_url = "https://a/next";
+  EXPECT_TRUE(PinnedActions::CanReplaceSavedUrl(cell));
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.ReplaceSavedUrl(At(), {Tab(5, "https://a/", "A")}, "A");
+  EXPECT_TRUE(f.store.calls.empty());  // Nothing written for the same URL.
+}
+
+TEST(PinnedActionsTest, ChangeIconWritesTheValue) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.ChangeIcon("A", "phi:star");
+  EXPECT_EQ(f.store.records[0].icon, "phi:star");
+  f.actions.ChangeIcon("A", "default");
+  EXPECT_EQ(f.store.records[0].icon, "");
+}
+
+TEST(PinnedActionsTest, OrphanMarksAreCleared) {
+  Fixture f;
+  const PinnedView view = f.actions.View(
+      At(), {Tab(1, "https://x/", "GONE"), Tab(2, "https://y/")});
+  f.actions.ClearOrphans(At(), view);
+  EXPECT_EQ(f.backend.calls, (std::vector<std::string>{"tag 7 1 "}));
+}
+
+TEST(PinnedActionsTest, KeepLoadedIsSetOncePerBoundTab) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  const std::vector<TabItem> tabs = {Tab(5, "https://a/", "A")};
+  PinnedView view = f.actions.View(At(), tabs);
+  f.actions.KeepLoaded(At(), view);
+  f.actions.KeepLoaded(At(), view);
+  EXPECT_EQ(f.backend.CountCalls("keep"), 1);
+}
+
+// --- The cell's own icon (stored, then fetched by URL) ----------------------
+
+TEST(PinnedIconTest, ARecordWithAStoredFaviconShowsItWithoutAFetch) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  const PinnedView view = f.actions.View(At(), {});
+  EXPECT_NE(view.cells[0].stored, 0u);
+  EXPECT_EQ(f.backend.CountCalls("favurl"), 0);
+  const FaviconBitmap* served = f.actions.IconOf("A");
+  ASSERT_NE(served, nullptr);
+  EXPECT_EQ(served->bgra, SolidFavicon(16, 16, 10).bgra);
+}
+
+TEST(PinnedIconTest, WithoutAStoredOneTheFaviconIsFetchedByUrl) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.backend.url_favicons["https://a/"] = SolidFavicon(32, 32, 50);
+  const PinnedView view = f.actions.View(At(), {});
+  EXPECT_NE(view.cells[0].stored, 0u);
+  EXPECT_EQ(f.backend.CountCalls("favurl 7 https://a/"), 1);
+  f.actions.View(At(), {});  // Remembered: no second fetch.
+  EXPECT_EQ(f.backend.CountCalls("favurl"), 1);
+}
+
+TEST(PinnedIconTest, AnOpenCellWithALiveFaviconNeedsNoStoredOne) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  TabItem open = Tab(5, "https://a/", "A");
+  open.favicon = 4;
+  const PinnedView view = f.actions.View(At(), {open});
+  EXPECT_EQ(view.cells[0].stored, 0u);
+  EXPECT_EQ(f.backend.CountCalls("favurl"), 0);
+}
+
+TEST(PinnedIconTest, ACustomIconNeedsNoFavicon) {
+  Fixture f;
+  PinRecord r = Rec("A", "https://a/");
+  r.icon = "phi:phi-icon-mail";
+  f.store.records = {r};
+  EXPECT_EQ(f.actions.View(At(), {}).cells[0].stored, 0u);
+  EXPECT_EQ(f.backend.CountCalls("favurl"), 0);
+}
+
+// A catalog emoji is a chosen icon like a Phi icon (no favicon asked); a
+// value that only starts with the prefix is not one, the site's icon is
+// still looked up.
+TEST(PinnedIconTest, ACatalogEmojiNeedsNoFavicon) {
+  Fixture f;
+  PinRecord r = Rec("A", "https://a/");
+  r.icon = "emoji:1F680";
+  f.store.records = {r};
+  EXPECT_EQ(f.actions.View(At(), {}).cells[0].stored, 0u);
+  EXPECT_EQ(f.backend.CountCalls("favurl"), 0);
+}
+
+TEST(PinnedIconTest, AValueThatOnlyStartsLikeAnIconIsNotACustomIcon) {
+  for (const char* icon : {"emoji:2764", "emoji:", "emoji:1f680", "phi:star",
+                           "phi:phi-icon-", "x:y"}) {
+    Fixture f;
+    PinRecord r = Rec("A", "https://a/");
+    r.icon = icon;
+    f.store.records = {r};
+    f.actions.View(At(), {});
+    EXPECT_GE(f.backend.CountCalls("favurl"), 1) << icon;
+  }
+}
+
+TEST(PinnedIconTest, TheOpenPagesFaviconIsKeptInTheRecordOnce) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  TabItem open = Tab(5, "https://a/", "A");
+  open.favicon = 4;
+  f.backend.favicons[5] = SolidFavicon(16, 16, 70);
+  const PinnedView view = f.actions.View(At(), {open});
+  f.actions.SaveFavicons(At(), view);
+  f.actions.SaveFavicons(At(), view);
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(16, 16, 70).bgra);
+  EXPECT_EQ(std::count(f.store.calls.begin(), f.store.calls.end(), "favicon A"),
+            1);
+  // A newer revision is kept again.
+  open.favicon = 5;
+  f.backend.favicons[5] = SolidFavicon(16, 16, 71);
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {open}));
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(16, 16, 71).bgra);
+}
+
+TEST(PinnedIconTest, APageThatLeftTheSavedUrlDoesNotReplaceTheIcon) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  TabItem away = Tab(5, "https://other.example/", "A");
+  away.favicon = 4;
+  f.backend.favicons[5] = SolidFavicon(16, 16, 70);
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {away}));
+  EXPECT_TRUE(f.store.favicons.empty());
+}
+
+// The saved page in its stored form keeps its icon up to date (Mac
+// Tab.swift:629-642 writes while the page is the saved one).
+TEST(PinnedIconTest, ThePageInItsStoredFormKeepsItsIcon) {
+  Fixture f;
+  f.store.records = {Rec("A", kDataPageStored)};
+  TabItem open = Tab(5, kDataPage, "A");
+  open.favicon = 4;
+  f.backend.favicons[5] = SolidFavicon(16, 16, 70);
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {open}));
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(16, 16, 70).bgra);
+}
+
+PinnedActions::Where AtInstance(int64_t instance) {
+  PinnedActions::Where w = At();
+  w.instance = instance;
+  return w;
+}
+
+int Writes(const FakePinStore& store, const std::string& guid) {
+  return static_cast<int>(
+      std::count(store.calls.begin(), store.calls.end(), "favicon " + guid));
+}
+
+TEST(PinnedIconTest, EachRecordServesItsOwnPixelsUnderItsOwnRevision) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/"), Rec("B", "https://b/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.store.favicons["B"] = SolidFavicon(16, 16, 90);
+  const PinnedView view = f.actions.View(At(), {});
+  EXPECT_NE(view.cells[0].stored, view.cells[1].stored);
+  EXPECT_EQ(f.actions.IconOf("A")->bgra, SolidFavicon(16, 16, 10).bgra);
+  EXPECT_EQ(f.actions.IconOf("B")->bgra, SolidFavicon(16, 16, 90).bgra);
+  EXPECT_EQ(f.actions.IconRevision("A"), view.cells[0].stored);
+  EXPECT_EQ(f.actions.IconRevision("B"), view.cells[1].stored);
+  // The same pixels keep their revision from one send to the next.
+  EXPECT_EQ(f.actions.View(At(), {}).cells[0].stored, view.cells[0].stored);
+}
+
+TEST(PinnedIconTest, ANewIconPixelForPixelIsANewRevision) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  TabItem open = Tab(5, "https://a/", "A");
+  open.favicon = 4;
+  f.backend.favicons[5] = SolidFavicon(16, 16, 10);
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {open}));
+  const uint32_t first = f.actions.View(At(), {}).cells[0].stored;
+  open.favicon = 5;
+  f.backend.favicons[5] = SolidFavicon(16, 16, 11);
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {open}));
+  const PinnedView view = f.actions.View(At(), {});
+  EXPECT_NE(first, 0u);
+  EXPECT_NE(view.cells[0].stored, first);
+  EXPECT_EQ(f.actions.IconOf("A")->bgra, SolidFavicon(16, 16, 11).bgra);
+}
+
+// Finding 1: an ask is made once; ordinary sends do not repeat it.
+TEST(PinnedIconTest, OrdinarySendsBeforeTheReadyEventDoNotSpendTheAsk) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  for (int i = 0; i < 8; ++i) {
+    EXPECT_EQ(f.actions.View(At(), {}).cells[0].stored, 0u);
+  }
+  EXPECT_EQ(f.backend.CountCalls("favurl"), 1);
+  // The fetch lands: the next ask finds it.
+  f.backend.url_favicons["https://a/"] = SolidFavicon(16, 16, 50);
+  f.actions.OnFaviconReady();
+  EXPECT_NE(f.actions.View(At(), {}).cells[0].stored, 0u);
+  EXPECT_EQ(f.backend.CountCalls("favurl"), 2);
+}
+
+// An ask is made once per event, never per send, and there is no lifetime
+// budget to be spent by events that bring nothing: the framework answers a
+// URL it has no icon for from its own cache, without asking the service
+// again (phi_framework_impl.cc FaviconForUrlBgra), and a ready only comes with
+// a hit.
+TEST(PinnedIconTest, EachEventAsksOnceAndSendsInBetweenAskNothing) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  for (int i = 0; i < 10; ++i) {
+    f.actions.View(At(), {});
+    f.actions.View(At(), {});
+    f.actions.OnFaviconReady();
+  }
+  EXPECT_EQ(f.backend.CountCalls("favurl"), 10);
+}
+
+TEST(PinnedIconTest, ManyBulkChangesBeforeTheRealReadyDoNotLoseTheIcon) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.View(At(), {});
+  // Titles and loading states change: bulk events, no icon yet.
+  for (int i = 0; i < 12; ++i) {
+    f.actions.OnFaviconReady();
+    f.actions.View(At(), {});
+  }
+  EXPECT_EQ(f.actions.View(At(), {}).cells[0].stored, 0u);
+  // The history fetch lands, and the real ready comes.
+  f.backend.url_favicons["https://a/"] = SolidFavicon(16, 16, 50);
+  f.actions.OnFaviconReady();
+  EXPECT_NE(f.actions.View(At(), {}).cells[0].stored, 0u);
+}
+
+// Finding 2 and 11: two Browsers with the record open write once each change.
+TEST(PinnedIconTest, TwoBrowsersWithTheRecordOpenDoNotWriteOnEverySend) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  TabItem in7 = Tab(5, "https://a/", "A");
+  in7.favicon = 4;
+  TabItem in8 = Tab(5, "https://a/", "A");  // Another Browser, same tab id.
+  in8.favicon = 9;
+  f.backend.favicons[5] = SolidFavicon(16, 16, 70);
+  for (int i = 0; i < 4; ++i) {
+    f.actions.SaveFavicons(AtInstance(7), f.actions.View(AtInstance(7), {in7}));
+    f.actions.SaveFavicons(AtInstance(8), f.actions.View(AtInstance(8), {in8}));
+  }
+  EXPECT_EQ(Writes(f.store, "A"), 1);  // Same pixels in both: written once.
+}
+
+TEST(PinnedIconTest, TwoBrowsersWithDifferentPixelsWriteEachOnce) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  TabItem in7 = Tab(5, "https://a/", "A");
+  in7.favicon = 4;
+  TabItem in8 = Tab(5, "https://a/", "A");
+  in8.favicon = 9;
+  for (int i = 0; i < 4; ++i) {
+    f.backend.favicons[5] = SolidFavicon(16, 16, 70);
+    f.actions.SaveFavicons(AtInstance(7), f.actions.View(AtInstance(7), {in7}));
+    f.backend.favicons[5] = SolidFavicon(16, 16, 80);
+    f.actions.SaveFavicons(AtInstance(8), f.actions.View(AtInstance(8), {in8}));
+  }
+  EXPECT_EQ(Writes(f.store, "A"), 2);
+}
+
+// Finding 3: a store that refuses is asked again.
+TEST(PinnedIconTest, AFailedWriteIsRetriedOnTheNextSend) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  TabItem open = Tab(5, "https://a/", "A");
+  open.favicon = 4;
+  f.backend.favicons[5] = SolidFavicon(16, 16, 70);
+  f.store.succeed = false;
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {open}));
+  f.store.succeed = true;
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {open}));
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {open}));
+  EXPECT_EQ(Writes(f.store, "A"), 2);  // The refused one and the retry.
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(16, 16, 70).bgra);
+}
+
+// Finding 4: Mac writes when a favicon arrives for the saved URL
+// (Tab.swift:629-642), not when the URL comes back.
+TEST(PinnedIconTest, ComingBackToTheSavedUrlDoesNotKeepTheOtherPagesIcon) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.backend.favicons[5] = SolidFavicon(16, 16, 70);
+  TabItem tab = Tab(5, "https://a/", "A");
+  tab.favicon = 4;
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {tab}));
+  ASSERT_EQ(Writes(f.store, "A"), 1);
+  // Away: the other page's favicon arrives (new revision), not the saved URL.
+  tab.url = "https://other.example/";
+  tab.favicon = 5;
+  f.backend.favicons[5] = SolidFavicon(16, 16, 99);
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {tab}));
+  // Back on the saved URL before its favicon has arrived: still the other
+  // page's pixels and revision.
+  tab.url = "https://a/";
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {tab}));
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(16, 16, 70).bgra);
+  // The saved page's own favicon arrives.
+  tab.favicon = 6;
+  f.backend.favicons[5] = SolidFavicon(16, 16, 71);
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {tab}));
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(16, 16, 71).bgra);
+}
+
+// Finding 5: the record deleted while open in another Browser.
+TEST(PinnedActionsTest, UnpinElsewhereFreesTheTabsOfOtherBrowsersWhole) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  const std::vector<TabItem> in7 = {Tab(5, "https://a/", "A")};
+  const std::vector<TabItem> in8 = {Tab(6, "https://a/", "A")};
+  f.actions.KeepLoaded(AtInstance(7), f.actions.View(AtInstance(7), in7));
+  f.actions.KeepLoaded(AtInstance(8), f.actions.View(AtInstance(8), in8));
+  f.actions.Unpin(AtInstance(7), in7, "A");
+  f.backend.calls.clear();
+  const PinnedView view = f.actions.View(AtInstance(8), in8);
+  f.actions.ClearOrphans(AtInstance(8), view);
+  f.actions.KeepLoaded(AtInstance(8), view);
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 8 6 ", "toend 8 6", "unkeep 8 6"}));
+}
+
+TEST(PinnedActionsTest, AStaleMarkAtStartupIsClearedWithoutMovingTheTab) {
+  Fixture f;  // Nothing was bound in this run: Mac does not reorder these.
+  const PinnedView view = f.actions.View(At(), {Tab(1, "https://x/", "GONE")});
+  f.actions.ClearOrphans(At(), view);
+  EXPECT_EQ(f.backend.calls, (std::vector<std::string>{"tag 7 1 "}));
+}
+
+// Finding 6: nothing is kept for a deleted record.
+TEST(PinnedIconTest, AnUnpinnedRecordsIconIsNotServedAnyMore) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.actions.View(At(), {});
+  ASSERT_NE(f.actions.IconOf("A"), nullptr);
+  f.actions.Unpin(At(), {}, "A");
+  EXPECT_EQ(f.actions.IconOf("A"), nullptr);
+  EXPECT_EQ(f.actions.IconRevision("A"), 0u);
+}
+
+TEST(PinnedIconTest, ARecordDeletedElsewhereLeavesNothingBehind) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.actions.View(At(), {});
+  f.store.records.clear();  // Deleted by another Phi window or device.
+  f.actions.View(At(), {});
+  EXPECT_EQ(f.actions.IconOf("A"), nullptr);
+}
+
+TEST(PinnedIconTest, ARecordWithoutAnIconIsReadFromTheStoreOnce) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  for (int i = 0; i < 6; ++i) {
+    f.actions.View(At(), {});
+  }
+  EXPECT_EQ(f.store.favicon_reads, 1);
+}
+
+// Finding 11: an ask pending when the record goes does not bring it back.
+TEST(PinnedIconTest, AnAskPendingWhenTheRecordIsDeletedLeavesNothingKept) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.View(At(), {});  // The ask is out: a miss is kept for the record.
+  ASSERT_EQ(f.actions.KeptIcons(), 1u);
+  f.store.records.clear();
+  f.backend.url_favicons["https://a/"] = SolidFavicon(16, 16, 50);
+  f.actions.OnFaviconReady();  // The icon lands after the record is gone.
+  EXPECT_TRUE(f.actions.View(At(), {}).cells.empty());
+  EXPECT_EQ(f.actions.KeptIcons(), 0u);
+  EXPECT_EQ(f.actions.IconOf("A"), nullptr);
+  EXPECT_EQ(f.backend.CountCalls("favurl"), 1);  // Nobody asked again.
+}
+
+TEST(PinnedIconTest, ABrowserThatClosedTakesWhatWasKeptForItAway) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  TabItem open = Tab(5, "https://a/", "A");
+  open.favicon = 4;
+  f.backend.favicons[5] = SolidFavicon(16, 16, 70);
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {open}));
+  ASSERT_EQ(Writes(f.store, "A"), 1);
+  f.actions.ForgetInstance(7);
+  // A new Browser gets the same id 7 and its tab the same id 5 and the same
+  // revision 4 (the counters start again), but this tab's favicon is another
+  // one: it must be looked at afresh, not taken for the old tab.
+  f.backend.favicons[5] = SolidFavicon(16, 16, 71);
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {open}));
+  EXPECT_EQ(Writes(f.store, "A"), 2);
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(16, 16, 71).bgra);
+}
+
+// Finding 8: a failed move is told.
+TEST(PinnedActionsTest, AMoveThatFailsIsReportedAndTheTagStillCleared) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  std::vector<std::string> problems;
+  f.actions.SetProblemSink(
+      [&problems](const std::string& text) { problems.push_back(text); });
+  f.backend.moves_to_end_succeed = false;
+  f.actions.Unpin(At(), {Tab(5, "https://a/", "A")}, "A");
+  EXPECT_EQ(problems.size(), 1u);
+  EXPECT_EQ(f.backend.CountCalls("tag 7 5 "), 1);
+  EXPECT_EQ(f.backend.CountCalls("unkeep 7 5"), 1);
+}
+
+// --- "Keep pinned tabs loaded" -----------------------------------------------
+// Mac pushes isPinned && the setting on every pinned assignment, on a new
+// page and on a change of the setting (Tab.swift:95-97, :376-388, :599-602).
+
+std::vector<std::string> KeepCalls(const FakeTabBackend& backend) {
+  std::vector<std::string> kept;
+  for (const std::string& call : backend.calls) {
+    if (call.rfind("keep ", 0) == 0 || call.rfind("unkeep ", 0) == 0) {
+      kept.push_back(call);
+    }
+  }
+  return kept;
+}
+
+// One pass over a Browser's pinned area, as AfterSend does it.
+void Refresh(Fixture& f, int64_t instance) {
+  const PinnedActions::Where where = AtInstance(instance);
+  const PinnedView view =
+      f.actions.View(where, f.backend.windows[instance].items);
+  f.actions.ClearOrphans(where, view);
+  f.actions.KeepLoaded(where, view);
+}
+
+// Record A open as tab 5 in Browser 7 and as tab 6 in Browser 8.
+void OpenInTwoBrowsers(Fixture& f) {
+  f.store.records = {Rec("A", "https://a/")};
+  f.backend.windows[7].items = {Tab(5, "https://a/", "A")};
+  f.backend.windows[8].items = {Tab(6, "https://a/", "A")};
+}
+
+TEST(PinnedKeepLoadedSettingTest, OffNoPathMarksATab) {
+  Fixture f;
+  f.actions.SetKeepPinnedTabsLoaded(false);
+  f.store.records = {Rec("A", "https://a/"), Rec("B", "https://b/")};
+  f.actions.Click(At(), {}, "A");
+  f.actions.Pin(At(), {Tab(1, "https://x/")}, 1);
+  f.backend.windows[7].items = {Tab(5, "https://b/", "B")};
+  Refresh(f, 7);
+  EXPECT_EQ(KeepCalls(f.backend), std::vector<std::string>());
+}
+
+TEST(PinnedKeepLoadedSettingTest, TurningOffUnmarksEveryBrowsersTabsOnce) {
+  Fixture f;
+  OpenInTwoBrowsers(f);
+  Refresh(f, 7);
+  Refresh(f, 8);
+  f.backend.calls.clear();
+  f.actions.SetKeepPinnedTabsLoaded(false);
+  f.actions.SetKeepPinnedTabsLoaded(false);
+  Refresh(f, 7);
+  Refresh(f, 8);
+  EXPECT_EQ(KeepCalls(f.backend),
+            (std::vector<std::string>{"unkeep 7 5", "unkeep 8 6"}));
+}
+
+TEST(PinnedKeepLoadedSettingTest, TurningOnMarksEveryOpenedPinnedTabOnce) {
+  Fixture f;
+  f.actions.SetKeepPinnedTabsLoaded(false);
+  OpenInTwoBrowsers(f);
+  f.backend.windows[8].items.push_back(Tab(9, "https://y/"));
+  Refresh(f, 7);
+  Refresh(f, 8);
+  f.actions.SetKeepPinnedTabsLoaded(true);
+  EXPECT_EQ(KeepCalls(f.backend),
+            (std::vector<std::string>{"keep 7 5", "keep 8 6"}));
+  Refresh(f, 7);
+  Refresh(f, 8);
+  f.actions.SetKeepPinnedTabsLoaded(true);
+  EXPECT_EQ(KeepCalls(f.backend),
+            (std::vector<std::string>{"keep 7 5", "keep 8 6"}));
+}
+
+TEST(PinnedKeepLoadedSettingTest, TurningOnLeavesOutWhatIsNoPinnedTabAnyMore) {
+  Fixture f;
+  f.actions.SetKeepPinnedTabsLoaded(false);
+  OpenInTwoBrowsers(f);
+  Refresh(f, 7);
+  Refresh(f, 8);
+  // Browser 7 closed; the record deleted before the setting comes back on.
+  f.actions.ForgetInstance(7);
+  f.store.records.clear();
+  f.actions.SetKeepPinnedTabsLoaded(true);
+  EXPECT_EQ(KeepCalls(f.backend), std::vector<std::string>());
+}
+
+TEST(PinnedKeepLoadedSettingTest, AMarkGivenBackIsUnmarkedByUnpin) {
+  Fixture f;
+  f.actions.SetKeepPinnedTabsLoaded(false);
+  OpenInTwoBrowsers(f);
+  Refresh(f, 7);
+  f.actions.SetKeepPinnedTabsLoaded(true);
+  f.backend.calls.clear();
+  f.actions.Unpin(At(), f.backend.windows[7].items, "A");
+  EXPECT_EQ(KeepCalls(f.backend), (std::vector<std::string>{"unkeep 7 5"}));
+}
+
+TEST(PinnedKeepLoadedSettingTest, OffUnpinSendsNoCall) {
+  Fixture f;
+  OpenInTwoBrowsers(f);
+  Refresh(f, 7);
+  f.actions.SetKeepPinnedTabsLoaded(false);
+  f.backend.calls.clear();
+  f.actions.Unpin(At(), f.backend.windows[7].items, "A");
+  EXPECT_EQ(KeepCalls(f.backend), std::vector<std::string>());
+}
+
+// Mac detaches the tab of a removed record whatever the setting says
+// (BrowserState.swift:8604-8617). No call is sent for a tab that carries no
+// mark (Mac would push false again, to the same effect).
+TEST(PinnedKeepLoadedSettingTest, OffAnOrphanStillGoesToTheEndWithNoCall) {
+  for (const bool off_from_the_start : {false, true}) {
+    SCOPED_TRACE(off_from_the_start);
+    Fixture f;
+    f.actions.SetKeepPinnedTabsLoaded(!off_from_the_start);
+    OpenInTwoBrowsers(f);
+    Refresh(f, 8);
+    f.actions.SetKeepPinnedTabsLoaded(false);
+    f.store.records.clear();
+    f.backend.calls.clear();
+    Refresh(f, 8);
+    EXPECT_EQ(f.backend.calls,
+              (std::vector<std::string>{"tag 8 6 ", "toend 8 6"}));
+  }
+}
+
+// The same for a tab bound by a press while the setting was off, before any
+// refresh saw it.
+TEST(PinnedKeepLoadedSettingTest, OffATabJustBoundIsStillAnOrphanOfOurs) {
+  Fixture f;
+  f.actions.SetKeepPinnedTabsLoaded(false);
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.Click(At(), {}, "A");
+  f.store.records.clear();
+  f.backend.windows[7].items = {Tab(9000, "https://a/", "A")};
+  f.backend.calls.clear();
+  Refresh(f, 7);
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 9000 ", "toend 7 9000"}));
+}
+
+}  // namespace
+
+// An unpinned tab or split goes where new tabs open (Mac
+// newTabPositionIndex, BrowserState.swift:5536-5547): before the first tab
+// of the normal list when "new tabs at top" is on, the end when it is off.
+// The test's anchor is tab 3, the first normal tab.
+namespace {
+
+void AtTheTop(Fixture& f) {
+  f.actions.SetNewTabAnchor([](int64_t) { return 3; });
+}
+
+}  // namespace
+
+// Mac toggleTabPinStatus, BrowserState.swift:6724 (placeAtNewTabPosition).
+TEST(PinnedActionsTest, AtTheTopUnpinOfAnOpenCellPutsTheTabFirst) {
+  Fixture f;
+  AtTheTop(f);
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.Unpin(At(), {Tab(5, "https://a/", "A"), Tab(3, "https://c/")}, "A");
+  EXPECT_EQ(f.backend.calls, (std::vector<std::string>{
+                                 "tag 7 5 ", "before 7 5 3", "unkeep 7 5"}));
+}
+
+TEST(PinnedActionsTest, WithNoNormalTabTheAnchorIsZeroAndUnpinGoesToTheEnd) {
+  Fixture f;
+  f.actions.SetNewTabAnchor([](int64_t) { return 0; });
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.Unpin(At(), {Tab(5, "https://a/", "A")}, "A");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 5 ", "toend 7 5", "unkeep 7 5"}));
+}
+
+// Mac toggleTabPinStatus' closed branch, BrowserState.swift:6725-6741
+// (createTabAtNewTabPosition, no focus, :5567).
+TEST(PinnedActionsTest, AtTheTopUnpinOfAClosedCellPlacesTheNewTabFirst) {
+  Fixture f;
+  AtTheTop(f);
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.Unpin(At(), {Tab(1, "https://x/", "", true), Tab(3, "https://c/")},
+                  "A");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"background 7 https://a/ 3",
+                                      "place 7 9000 3"}));
+}
+
+TEST(PinnedActionsTest, AtTheTopUnpinOfAClosedCellThatFallsBackPlacesItToo) {
+  Fixture f;
+  AtTheTop(f);
+  f.backend.background_succeeds = false;
+  f.store.records = {Rec("A", "https://a/")};
+  f.actions.Unpin(At(), {Tab(1, "https://x/", "", true), Tab(3, "https://c/")},
+                  "A");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"background 7 https://a/ 3",
+                                      "open 7 https://a/", "place 7 9000 3",
+                                      "activate 7 1"}));
+}
+
+// Mac unpinSplitPanesIntoNormalList, BrowserState.swift:8817-: the split
+// stays one block (one move takes it whole), panes in slot order.
+TEST(PinnedActionsTest, AtTheTopUnpinSplitOfALiveSplitPutsItFirstWhole) {
+  Fixture f;
+  AtTheTop(f);
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.actions.UnpinSplit(At(),
+                       {Pane(5, "https://l/", "s1", "L"),
+                        Pane(6, "https://r/", "s1", "R"), Tab(3, "https://c/")},
+                       "R");
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 5 ", "unkeep 7 5", "tag 7 6 ",
+                                      "unkeep 7 6", "before 7 5 3"}));
+}
+
+TEST(PinnedActionsTest, AtTheTopUnpinSplitOfAnUnsplitPairKeepsTheOrder) {
+  Fixture f;
+  AtTheTop(f);
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.actions.UnpinSplit(At(),
+                       {Tab(5, "https://l/", "L"), Tab(6, "https://r/", "R"),
+                        Tab(3, "https://c/")},
+                       "L");
+  EXPECT_EQ(
+      f.backend.calls,
+      (std::vector<std::string>{"tag 7 5 ", "unkeep 7 5", "tag 7 6 ",
+                                "unkeep 7 6", "before 7 5 3", "before 7 6 3"}));
+}
+
+// Mac unpinClosedPinnedSplit(insertionIndex: newTabPositionIndex),
+// BrowserState.swift:6731-6741, BrowserState+Split.swift:387-399.
+TEST(PinnedActionsTest, AtTheTopUnpinSplitOfAClosedPairPutsTheNewSplitFirst) {
+  Fixture f;
+  AtTheTop(f);
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.backend.windows[7].items = {Tab(3, "https://c/")};
+  f.backend.on_call = [&](const std::string& call) {
+    if (call.rfind("split ", 0) == 0) {
+      // The framework's strip once the split stands at the end.
+      TabItem left = Tab(9000, "https://l/");
+      left.split_id = "s1";
+      TabItem right = Tab(9001, "https://r/");
+      right.split_id = "s1";
+      f.backend.windows[7].items.push_back(left);
+      f.backend.windows[7].items.push_back(right);
+    }
+  };
+  f.actions.UnpinSplit(At(), {Tab(3, "https://c/")}, "L");
+  EXPECT_EQ(f.backend.CountCalls("before 7 9000 3"), 1);
+  EXPECT_EQ(f.backend.CountCalls("before 7 9001"), 0);
+}
+
+TEST(PinnedActionsTest, AtTheTopUnpinSplitOfAHalfOpenPairPutsTheNewSplitFirst) {
+  Fixture f;
+  AtTheTop(f);
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.backend.windows[7].items = {Tab(3, "https://c/"),
+                                Tab(5, "https://l/", "L")};
+  f.backend.on_call = [&](const std::string& call) {
+    if (call.rfind("split ", 0) == 0) {
+      TabItem left = Tab(9000, "https://l/");
+      left.split_id = "s1";
+      TabItem right = Tab(9001, "https://r/");
+      right.split_id = "s1";
+      f.backend.windows[7].items.push_back(left);
+      f.backend.windows[7].items.push_back(right);
+    }
+  };
+  f.actions.UnpinSplit(At(), {Tab(3, "https://c/"), Tab(5, "https://l/", "L")},
+                       "L");
+  EXPECT_EQ(f.backend.CountCalls("before 7 9000 3"), 1);
+  EXPECT_EQ(f.backend.CountCalls("close 7 5"), 1);
+}
+
+// The setting off: the anchor is 0 and nothing differs from the end of the
+// list (the
+// older tests above pin each path's calls).
+TEST(PinnedActionsTest, WithTheSettingOffNothingIsMovedBefore) {
+  Fixture f;
+  f.actions.SetNewTabAnchor([](int64_t) { return 0; });
+  f.store.records = {Paired("L", "https://l/", "R"),
+                     Paired("R", "https://r/", "L")};
+  f.actions.UnpinSplit(
+      At(),
+      {Pane(5, "https://l/", "s1", "L"), Pane(6, "https://r/", "s1", "R")},
+      "L");
+  EXPECT_EQ(f.backend.CountCalls("before"), 0);
+  EXPECT_EQ(f.backend.CountCalls("toend 7 5"), 1);
+}
+
+}  // namespace phi_client

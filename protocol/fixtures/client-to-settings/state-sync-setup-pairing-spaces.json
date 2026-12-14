@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "signedIn",
+  "new_tab": "ntp",
+  "settings_profile": "",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "sync": {
+    "state": "not_started",
+    "set_up": "enabled",
+    "keyring": "usable",
+    "devices": "loading",
+    "device_list": [],
+    "setup": {
+      "page": "pairing",
+      "step": "spaces",
+      "pairing": {
+        "skipped": 0,
+        "profiles": [
+          {
+            "id": "Default",
+            "name": "Personal",
+            "fixed": true,
+            "selection": {
+              "account_profile": "acct-default"
+            },
+            "options": ["acct-default"]
+          }
+        ],
+        "account_profiles": [
+          {
+            "id": "acct-default",
+            "name": "Personal"
+          }
+        ],
+        "account_rows": [],
+        "spaces": [
+          {
+            "id": "space-a",
+            "name": "Alpha",
+            "choice": {
+              "account_space": "acct-space-a"
+            },
+            "options": ["acct-space-a"]
+          },
+          {
+            "id": "space-g",
+            "name": "Gamma",
+            "options": ["acct-space-a"]
+          },
+          {
+            "id": "space-n",
+            "name": "Notes",
+            "choice": {
+              "add_as_new": true
+            },
+            "options": []
+          }
+        ],
+        "account_spaces": [
+          {
+            "id": "acct-space-a",
+            "name": "Alpha"
+          }
+        ],
+        "overwrites": [],
+        "unassigned_account_spaces": 0,
+        "complete": false
+      }
+    }
+  }
+}

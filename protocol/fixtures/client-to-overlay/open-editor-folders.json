@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 27,
+  "kind": "editor",
+  "icon_url": "http://127.0.0.1:8000/a.html",
+  "title": "Edit Bookmark",
+  "subtitle": "Edit the name and address for this bookmark.",
+  "panes": [
+    {
+      "name": "Work",
+      "url": "http://127.0.0.1:8000/a.html",
+      "name_label": "Name",
+      "url_label": "URL",
+      "name_placeholder": "Bookmark Name",
+      "url_placeholder": "https://example.com",
+      "name_required": true,
+      "url_required": true
+    }
+  ],
+  "cancel": "Cancel",
+  "save": "Save",
+  "folder_label": "Folder",
+  "folders": [
+    { "id": "", "text": "Bookmarks Bar", "depth": 0 },
+    { "id": "F1", "text": "Reading", "depth": 1 },
+    { "id": "F2", "text": "Deep", "depth": 2 }
+  ],
+  "folder": "F1"
+}

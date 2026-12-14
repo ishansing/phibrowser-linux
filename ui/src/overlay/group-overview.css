@@ -1,0 +1,441 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The group overview (Mac GroupOverviewView.swift:260-405 and :716-740): opaque
+ * over the content area on the window's background (windowBackgroundColor), the cards on the
+ * control background with a 10 rounded edge, a separator line and a small shadow; on hover the
+ * edge takes the group's colour. The nine colours are Mac's TabGroupColor asset set (light, dark),
+ * as the sidebar's dots.
+ */
+.group-overview {
+  --overview-bg: light-dark(#ececec, #282828);
+  --overview-card-bg: light-dark(#fff, #1e1e1e);
+  --overview-line: light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 16%));
+
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--overview-bg);
+  color: var(--menu-fg);
+}
+
+.group-overview[data-color='grey'],
+.overview-color[data-color='grey'] {
+  --group-colour: light-dark(#5f6368, #dadce0);
+}
+
+.group-overview[data-color='blue'],
+.overview-color[data-color='blue'] {
+  --group-colour: light-dark(#1a73e8, #8ab4f8);
+}
+
+.group-overview[data-color='red'],
+.overview-color[data-color='red'] {
+  --group-colour: light-dark(#d93025, #f28b82);
+}
+
+.group-overview[data-color='yellow'],
+.overview-color[data-color='yellow'] {
+  --group-colour: light-dark(#f9ab00, #fdd663);
+}
+
+.group-overview[data-color='green'],
+.overview-color[data-color='green'] {
+  --group-colour: light-dark(#188038, #81c995);
+}
+
+.group-overview[data-color='pink'],
+.overview-color[data-color='pink'] {
+  --group-colour: light-dark(#d01884, #ff8bcb);
+}
+
+.group-overview[data-color='purple'],
+.overview-color[data-color='purple'] {
+  --group-colour: light-dark(#a142f4, #c58af9);
+}
+
+.group-overview[data-color='cyan'],
+.overview-color[data-color='cyan'] {
+  --group-colour: light-dark(#007b83, #78d9ec);
+}
+
+.group-overview[data-color='orange'],
+.overview-color[data-color='orange'] {
+  --group-colour: light-dark(#fa903e, #fcad70);
+}
+
+/* :323-357: 52 high, 24 at the sides, 10 between the parts. */
+.overview-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: 52px;
+  padding: 0 24px;
+  gap: 10px;
+}
+
+.overview-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--group-colour);
+}
+
+.overview-title {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* :326-356: the dot, the title and the chevron are one button. */
+.overview-edit {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  gap: 10px;
+}
+
+.overview-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-chevron {
+  flex: none;
+  color: var(--menu-muted);
+}
+
+/* :603-684: the popover under the header button. */
+.overview-editor {
+  position: absolute;
+  z-index: 1;
+  top: 46px;
+  left: 24px;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  border: 1px solid var(--overview-line);
+  border-radius: 10px;
+  background: var(--overview-card-bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
+  gap: 15px;
+}
+
+.overview-name {
+  box-sizing: border-box;
+  width: 228px;
+  height: 34px;
+  padding: 0 8px;
+  border: 2px solid var(--group-colour);
+  border-radius: 7px;
+  outline: 0;
+  color: inherit;
+  background: var(--overview-card-bg);
+  font: inherit;
+  font-size: 14px;
+}
+
+.overview-colors {
+  display: flex;
+  gap: 8px;
+}
+
+.overview-color {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 90%);
+  border-radius: 50%;
+  background: var(--group-colour);
+}
+
+.overview-color[aria-pressed='true'] {
+  outline: 2px solid var(--group-colour);
+  outline-offset: 1px;
+}
+
+.overview-color:hover {
+  transform: scale(1.06);
+}
+
+.overview-close,
+.overview-card-close,
+.overview-part-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+}
+
+.overview-close {
+  width: 28px;
+  height: 28px;
+}
+
+.overview-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* :312-322: fixed columns, 18 apart, centred; 24 around. */
+.overview-grid {
+  display: grid;
+  justify-content: center;
+  padding: 24px;
+  gap: 18px;
+}
+
+.overview-card {
+  position: relative;
+  border: 1px solid var(--overview-line);
+  border-radius: 10px;
+  background: var(--overview-card-bg);
+  box-shadow: 0 3px 6px rgb(0 0 0 / 8%);
+}
+
+.overview-card:hover {
+  border-color: var(--group-colour);
+  box-shadow: 0 5px 10px rgb(0 0 0 / 14%);
+}
+
+.overview-card-main {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+
+/* :194-212, :541-545: 16:10, the group's colour at 12 percent, the icon over the title. */
+.overview-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  padding: 16px;
+  background: color-mix(in srgb, var(--group-colour) 12%, transparent);
+  gap: 8px;
+}
+
+/* :541-548: the picture fills the area, scaled to fill and cut (scaledToFill). */
+.overview-preview[data-picture='true'] {
+  padding: 0;
+  overflow: hidden;
+}
+
+.overview-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.overview-preview-title {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--menu-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* :366-390: 44 high, 10 at the sides, 8 between; the close button 24 with an 11 icon. */
+.overview-footer {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 42px 0 10px;
+  gap: 8px;
+}
+
+.overview-icon,
+.overview-globe {
+  flex: none;
+  border-radius: 3px;
+}
+
+.overview-globe {
+  color: var(--menu-muted);
+}
+
+.overview-card-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-card-close {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 24px;
+  height: 24px;
+}
+
+/*
+ * :419-520: a split as one card. The panes share the 16:10 area in equal widths with a 1 px
+ * separator (the separator colour at 0.65), then the 44 strip with a part per pane.
+ */
+.overview-split {
+  overflow: hidden;
+}
+
+.overview-split-previews,
+.overview-split-footer {
+  display: flex;
+  align-items: center;
+}
+
+.overview-split-previews {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+}
+
+.overview-split-footer {
+  height: 44px;
+}
+
+.overview-split-separator {
+  flex: none;
+  width: 1px;
+  background: color-mix(in srgb, var(--overview-line) 65%, transparent);
+}
+
+.overview-split-previews .overview-split-separator {
+  height: 100%;
+}
+
+/* :468-472: 12 shorter than the strip. */
+.overview-split-footer .overview-split-separator {
+  height: 32px;
+}
+
+.overview-pane {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+
+.overview-pane .overview-preview {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.overview-part {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+/* :493-515: 8 at the sides, 6 between, 4 before the 20 close button. */
+.overview-part-main {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0 32px 0 8px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  gap: 6px;
+}
+
+.overview-part-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-part-close {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+}
+
+.overview-part-close svg {
+  width: 10px;
+  height: 10px;
+}
+
+/* The card cuts what is outside it: the keyboard's ring goes inside the part. */
+.overview-part-main:focus-visible {
+  outline-offset: -2px;
+}
+
+.overview-close:hover,
+.overview-card-close:hover,
+.overview-part-close:hover {
+  background: var(--menu-active);
+}
+
+/* :564-600: a plus of 30 on the group's colour at 8 percent, "New Tab" centred in the strip. */
+.overview-new-preview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: color-mix(in srgb, var(--group-colour) 8%, transparent);
+}
+
+.overview-new-preview svg {
+  width: 30px;
+  height: 30px;
+}
+
+.overview-new-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  font-size: 13px;
+  font-weight: 500;
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 11,
+  "kind": "dialog",
+  "title": "This will also close this Incognito Space, are you sure?",
+  "body": "",
+  "buttons": [
+    { "id": "cancel", "label": "Cancel" },
+    { "id": "close", "label": "Close", "default": true }
+  ],
+  "theme": "",
+  "checkbox": { "label": "Do not ask again" }
+}

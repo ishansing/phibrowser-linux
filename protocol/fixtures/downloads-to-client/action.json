@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "type": "downloads_action",
+  "profileId": "Default",
+  "guid": "g1",
+  "action": "validate-insecure"
+}

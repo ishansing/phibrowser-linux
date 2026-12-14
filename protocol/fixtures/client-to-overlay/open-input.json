@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 12,
+  "kind": "input",
+  "text": "phi://settings",
+  "placeholder": "Search or Enter URL",
+  "x": 270,
+  "y": 80,
+  "width": 460,
+  "keyword_space": true
+}

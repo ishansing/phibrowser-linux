@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "versions": { "framework_abi": 11, "shell_abi": 21 },
+    "window": { "mode": "incognito" },
+    "sidebar": { "width": 260 },
+    "placeholder": { "active": false }
+  }
+}

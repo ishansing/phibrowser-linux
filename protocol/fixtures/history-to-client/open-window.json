@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "type": "history_open_window",
+  "id": 33,
+  "urls": ["http://127.0.0.1:8000/a.html", "file:///tmp/b.html"]
+}

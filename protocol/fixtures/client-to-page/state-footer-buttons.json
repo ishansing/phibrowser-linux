@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "footer_buttons": {
+      "profile": false,
+      "downloads": true,
+      "feedback": false,
+      "account": "signed_in",
+      "avatar": 3
+    }
+  }
+}

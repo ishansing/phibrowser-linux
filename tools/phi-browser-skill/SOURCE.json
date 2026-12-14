@@ -1,0 +1,65 @@
+{
+  "branch": "origin/dev",
+  "commit": "84bf7da12b6880b40ae4a366eff4d62d8c579225",
+  "files": {
+    "SKILL.md": {
+      "linux": "da08f7afa6b679fefbd6320debabdc28ccecdf6e1241a5ab112e8a32e4b15fb5",
+      "source": "139fbcb11b292aa1fbd529a776b2e1c5ad9f8195bfd04124d97de438e5dc088f"
+    },
+    "references/challenges.md": {
+      "source": "0bc608800874e5090187940a948f162e86790e234d9acc909aa669c63ee2a9a1"
+    },
+    "references/credentials.md": {
+      "source": "3a218f1cb5fa9d8fbf9a8e1ee40030e8047c07b9b4e068894e072a25163060b8"
+    },
+    "references/install.md": {
+      "linux": "e790f9d711b195e8ceacb60801c0cc2350323db97489880271b9c86dc7bef17f",
+      "source": "e14ee3fa417066f20ef225fe6fdf5a50e7da71b2f4232d49aaecbfaf1b445793"
+    },
+    "references/lifecycle.md": {
+      "linux": "3b477fb6acd59af615de69dc779183d96fd7056aeb2066a7a043cb6f5970da36",
+      "source": "37bd255ed04e3baeb9f56a1f5db19d8895ffaed3de26f215e50d6ca53499a1b8"
+    },
+    "references/management.md": {
+      "linux": "9eeccd2f6b6c1f7521cc8195b71bcd4a5fa67c8e704da5aad45b05c7282a9036",
+      "source": "14c477687a818912c7a7e67e54d22c34b2c3ee14e7ec49f87d1ce4eb2d62a7b7"
+    },
+    "references/observation.md": {
+      "linux": "3c216edd54ee32376826d5e484daaa94e279f7354aa0b02eae284b69c634377d",
+      "source": "05b1a606e1fe428b49cf18cfe66bb150113dd16fb2a1ba5850e29035e32ec7ad"
+    },
+    "references/verbs.md": {
+      "linux": "d93151c1b8f04ce33afa6da17bfa886e52388b0050b548bb0137f3b580c57f20",
+      "source": "a10fd23cf244f7558394daf216aec838344a33bec77ae2c5bef206a4a36ed7b3"
+    },
+    "scripts/lib/agent-process.mjs": {
+      "source": "5437d18c8ab2d0314a8b0b17ad87d8ee6a65449dc80967d4c46099dc9ef80df1"
+    },
+    "scripts/lib/cdp.mjs": {
+      "linux": "a997d15de5b19bcfda167c5b1ba27721ffb982d3cf589770a82a9849ed3814bb",
+      "source": "a59146b0c8e1ad8d4081f1aa31e6fe0819d97b31b48f36d3ea75dc0018a51842"
+    },
+    "scripts/lib/helpers.mjs": {
+      "linux": "bad7d1ed9afdbf17afb49cb67db1e7be9978034f1e19a163e84f33d821d4e9ff",
+      "source": "5ce474c4be895a3267af61f202f6427d72f9bc8b10d0bd549675732519305dd5"
+    },
+    "scripts/runner.mjs": {
+      "source": "8a872576583a48138eb94f62217c93f7681719b8da1bd87f110c5ca2d08d2607"
+    },
+    "scripts/selftest-animations.mjs": {
+      "source": "e6c656bef8ff272c9fa36f71966e4482934d8d82ff9482f9359234c36aa04394"
+    },
+    "scripts/selftest-credentials.mjs": {
+      "source": "9d68ed92ecb9cebf6db26af070ef53a9dd63214bf544382c8080c13ff18c5a42"
+    },
+    "scripts/selftest-management.mjs": {
+      "source": "b7344ca9a8321a8d8d025566188aa40cb01672a4358a1e9f3eba30abf4c7f084"
+    },
+    "scripts/selftest.mjs": {
+      "source": "6bd299e6410e08525afeff0c21797bca9ea9e693a99c56cd0c5b8eed7b163e74"
+    }
+  },
+  "generator": "tools/gen-verbs-md.py",
+  "path": "tools/phi-browser-skill",
+  "repository": "phibrowser-win"
+}

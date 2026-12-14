@@ -1,0 +1,1006 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The History page (Mac NativeHistoryView.swift, HistoryListView.swift):
+ * 24 px insets, a 28 px bold title, a 280 px search field, rows of 30 px
+ * with a 16 px icon, 13 px titles and 11 px times, 46 px day headers in
+ * 17 px bold, 26 px hour headers in 11 px semibold. The background is
+ * Mac's extension surface: white, and in the dark a near black (Mac mixes
+ * the theme's overlay colour at 20%, Theme.swift:595-606; approximated).
+ */
+
+:root {
+  --bg: #fff;
+  --fg: #1d1d1f;
+  --secondary: rgb(60 60 67 / 60%);
+  --tertiary: rgb(60 60 67 / 30%);
+  --fill: rgb(0 0 0 / 6%);
+  --selected: rgb(0 0 0 / 10%);
+  --accent: #3a6ff8;
+  --popup: #fff;
+  --border: rgb(0 0 0 / 12%);
+
+  /* The settings page's push-button fill and primary fill (settings.css
+     --button-bg, --accent); the primary fill is the same in both schemes. */
+  --button-bg: #fff;
+  --button-primary: #3a6ff8;
+
+  /* A destructive action's text (settings.css --danger). */
+  --danger: #d70015;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161618;
+    --fg: #f5f5f7;
+    --secondary: rgb(235 235 245 / 60%);
+    --tertiary: rgb(235 235 245 / 30%);
+    --fill: rgb(255 255 255 / 8%);
+    --selected: rgb(255 255 255 / 14%);
+    --accent: #7ea2ff;
+    --popup: #2c2c2e;
+    --border: rgb(255 255 255 / 14%);
+    --button-bg: #3a3a3c;
+    --danger: #ff6961;
+  }
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  font:
+    13px / 1.35 system-ui,
+    sans-serif;
+  color: var(--fg);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px 24px 12px;
+}
+
+.header-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.search {
+  position: relative;
+  width: 280px;
+  min-width: 160px;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+.search-icon::before {
+  content: '\2315';
+  color: var(--secondary);
+}
+
+.token {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 60%;
+  height: 18px;
+  padding: 0 3px 0 6px;
+  border-radius: 5px;
+  background: var(--fill);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.token-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.token-remove {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tertiary);
+}
+
+.suggestion {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: max(100%, 220px);
+  height: 48px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popup);
+  text-align: left;
+}
+
+.suggestion.highlighted {
+  background: var(--accent);
+  color: #fff;
+}
+
+.suggestion-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.suggestion-detail {
+  font-size: 11px;
+  color: var(--secondary);
+}
+
+.suggestion.highlighted .suggestion-detail {
+  color: inherit;
+}
+
+.options {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.options::before {
+  content: '\2261';
+  font-size: 16px;
+  color: var(--secondary);
+}
+
+.options.active::before {
+  color: var(--accent);
+}
+
+.strip {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  overflow-x: auto;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.chip:hover {
+  background: var(--fill);
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--selected);
+}
+
+.chip.small {
+  height: 18px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-chip {
+  position: relative;
+  display: inline-flex;
+}
+
+.calendar-icon::before {
+  content: '\1F4C5';
+  font-size: 12px;
+}
+
+.chip-clear {
+  width: 14px;
+  height: 14px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tertiary);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.refresh {
+  align-self: flex-start;
+  font-size: 13px;
+}
+
+.results {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.centered {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 6px;
+  text-align: center;
+}
+
+.unavailable h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.unavailable p {
+  margin: 0;
+  color: var(--secondary);
+}
+
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--tertiary);
+  border-top-color: var(--secondary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.list {
+  position: relative;
+  height: 100%;
+  overflow-y: auto;
+  outline: none;
+
+  /* A Shift+click picks rows, not their text: Mac's row labels are not
+     selectable. */
+  user-select: none;
+}
+
+.list-body {
+  position: relative;
+}
+
+.row {
+  position: absolute;
+  right: 24px;
+  left: 24px;
+  box-sizing: border-box;
+}
+
+.row.pinned {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 46px;
+  margin-bottom: -46px;
+  background: var(--bg);
+}
+
+.day {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  height: 100%;
+  padding: 0 7px;
+  border-bottom: 1px solid var(--border);
+  box-sizing: border-box;
+  padding-top: 16px;
+}
+
+.day-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.day-subtitle {
+  color: var(--secondary);
+}
+
+.hour {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  padding: 0 7px 4px;
+  box-sizing: border-box;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--secondary);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 0 17px;
+  border-radius: 5px;
+}
+
+.item[aria-selected='true'] {
+  background: var(--selected);
+}
+
+.item.nested {
+  padding-left: 43px;
+}
+
+.globe {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 2px;
+  border: 1.5px solid var(--secondary);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.globe.small {
+  width: 12px;
+  height: 12px;
+}
+
+/* A row's icon place, 16 px (Mac HistoryListView.swift:1073-1076),
+   and a split pane's, fitted into the pane (scaleProportionallyUpOrDown,
+   :1129): the favicon over the globe. The image stays in the layout, only
+   transparent until it loaded, so that loading="lazy" sees it. */
+.row-icon,
+.pane-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.row-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 2px;
+}
+
+.pane-icon {
+  width: 8.5px;
+  height: 8.5px;
+}
+
+.row-icon > .globe,
+.row-icon > img,
+.row-icon > .phi-default-icon,
+.pane-icon > .globe,
+.pane-icon > img,
+.pane-icon > .phi-default-icon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+.row-icon > img:not(.loaded),
+.pane-icon > img:not(.loaded) {
+  opacity: 0;
+}
+
+.row-icon .phi-default-icon img,
+.pane-icon .phi-default-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* A split record's tile: the icon place grown by 1 px each way, corner 3
+   (Mac HistoryListView.swift:1075, :1117-1118); paneFrames places the
+   panes. */
+.split-tile {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: -1px 1px -1px -1px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+.split-tile .pane {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  flex: 0 1 auto;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tertiary);
+}
+
+.detail.alone {
+  flex: 1;
+  max-width: none;
+  font-size: 12px;
+  color: var(--secondary);
+}
+
+.item .time {
+  flex: none;
+  width: 64px;
+  margin-left: auto;
+  text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--secondary);
+}
+
+.disclosure {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+  color: var(--secondary);
+}
+
+.disclosure + .time {
+  margin-left: 6px;
+}
+
+.chevron::before {
+  content: '\203A';
+  display: inline-block;
+}
+
+.chevron.down::before {
+  transform: rotate(90deg);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  font-size: 12px;
+}
+
+.status.footer {
+  justify-content: center;
+}
+
+.status.nested {
+  padding-left: 43px;
+}
+
+.status-message {
+  color: var(--secondary);
+}
+
+/* Mac floatingBars (NativeHistoryView.swift:432-460): over the results' bottom. */
+.floating {
+  position: absolute;
+  right: 0;
+  bottom: 16px;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.message {
+  display: flex;
+  pointer-events: auto;
+  align-items: center;
+  gap: 10px;
+  max-width: 520px;
+  padding: 7px 8px 7px 16px;
+  border-radius: 999px;
+  background: var(--popup);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+
+/* NativeHistoryView.swift:397-405: a divider, 40 px high, 24 px inset. */
+.selection-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 24px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.selection-count {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.selection-bar .destructive {
+  color: var(--danger);
+}
+
+.selection-bar .destructive:disabled {
+  color: var(--tertiary);
+}
+
+.message-close,
+.message-close::before {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+}
+
+.message-close::before {
+  content: '\2715';
+  display: block;
+  color: var(--secondary);
+}
+
+.menu,
+.around,
+.calendar {
+  position: fixed;
+  z-index: 4;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popup);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 5px;
+}
+
+.menu button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+}
+
+.menu button.separated {
+  margin-top: 11px;
+}
+
+.menu button.separated::before {
+  position: absolute;
+  top: -6px;
+  right: 10px;
+  left: 10px;
+  border-top: 1px solid var(--border);
+  content: '';
+}
+
+.menu button:disabled {
+  color: var(--tertiary);
+}
+
+.menu button:not(:disabled):focus,
+.menu button:not(:disabled):hover {
+  background: var(--accent);
+  color: #fff;
+  outline: none;
+}
+
+.check {
+  width: 12px;
+}
+
+.around {
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  height: 420px;
+  outline: none;
+}
+
+.around h2 {
+  margin: 14px 18px 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.around-subtitle,
+.around-error {
+  margin: 2px 18px 8px;
+  font-size: 11px;
+  color: var(--secondary);
+}
+
+.around-list {
+  flex: 1;
+  padding: 4px 10px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  outline: none;
+
+  /* A double click opens a visit: it does not select the row's text. */
+  user-select: none;
+}
+
+.around-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 12px;
+
+  /* The selection's background marks the row; the keyboard is the list's. */
+  outline: none;
+}
+
+.around-row[aria-selected='true'] {
+  background: var(--selected);
+}
+
+.around-row.anchor .title {
+  font-weight: 600;
+}
+
+.around-row .time {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--secondary);
+}
+
+.calendar {
+  top: 120px;
+  left: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 340px;
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+.calendar.wide {
+  width: 600px;
+}
+
+.cal-head,
+.cal-nav,
+.cal-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cal-title {
+  flex: 1;
+  font-weight: 700;
+}
+
+.cal-nav {
+  justify-content: flex-end;
+}
+
+.cal-months {
+  display: flex;
+  gap: 20px;
+}
+
+.cal-month {
+  flex: 1;
+}
+
+.cal-month h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px 0;
+}
+
+.cal-weekday {
+  height: 22px;
+  font-size: 11px;
+  text-align: center;
+  color: var(--secondary);
+}
+
+.cal-day {
+  height: 33px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+}
+
+.cal-day.in-range {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.cal-day.endpoint {
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.cal-day.today {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* The calendar's mode picker (Mac HistoryCalendarPicker.swift:24-26): the
+   settings page has no segmented control, so two push buttons side by side,
+   the checked one filled. */
+.cal-head .segmented {
+  display: flex;
+  gap: 4px;
+}
+
+/* Scoped: the header's Visits / Archived switch is `.segmented` too. */
+.cal-head .segmented button[aria-checked='true'] {
+  background: var(--selected);
+}
+
+/* Mac draws these as SwiftUI's default Button and Picker; Linux takes
+   the settings page's rendering of the same controls (settings.css .button,
+   .button.primary, .popup; the popup without its min-width, Mac's picker is
+   .fixedSize(), NativeHistoryView.swift:1328-1333). */
+.push {
+  padding: 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--button-bg);
+  font: inherit;
+  color: inherit;
+}
+
+.push.prominent {
+  border-color: transparent;
+  background: var(--button-primary);
+  color: #fff;
+}
+
+.push:disabled {
+  opacity: 0.4;
+}
+
+.popup {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--button-bg);
+  font: inherit;
+  color: inherit;
+}
+
+/* Mac HistoryClearSheet (NativeHistoryView.swift:1319-1361): 380 px wide,
+   20 px of padding, 16 px between the parts; over the whole page. */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 20%);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  width: 380px;
+  max-width: calc(100% - 32px);
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  background: var(--popup);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+
+.sheet h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sheet-period,
+.sheet-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sheet-check input {
+  margin: 0;
+  accent-color: var(--button-primary);
+}
+
+.sheet-hint {
+  margin: 4px 0 0 20px;
+  color: var(--secondary);
+}
+
+/* NativeHistoryView.swift:476-478: the callout in the secondary colour. */
+.sheet-text {
+  margin: 0;
+  color: var(--secondary);
+}
+
+.sheet-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.clear-history {
+  white-space: nowrap;
+}
+
+/* Archived Tabs (HistoryListView.swift:140, :488-497). */
+.results > .subpage {
+  position: absolute;
+  inset: 0;
+}
+
+.results > .subpage[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+.archive-list {
+  padding: 0 24px 16px;
+  box-sizing: border-box;
+}
+
+.archive-day {
+  height: 46px;
+}
+
+.item.archive {
+  height: 42px;
+}
+
+.archive-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.archive-title,
+.archive-detail {
+  max-width: none;
+  white-space: pre;
+}
+
+.archive-detail {
+  font-size: 11px;
+}
+
+.archive-footer {
+  height: 48px;
+}
+
+/* The Visits / Archived picker (NativeHistoryView.swift:162-172), a
+   segmented control. */
+.switch {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 12px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--border);
+}
+
+.switch-item {
+  height: 20px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 12px;
+}
+
+.switch-item[aria-checked='true'] {
+  background: var(--bg);
+  box-shadow: 0 0 0 0.5px var(--border);
+}

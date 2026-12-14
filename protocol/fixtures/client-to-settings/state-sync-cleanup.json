@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "signedIn",
+  "new_tab": "ntp",
+  "settings_profile": "",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "sync": {
+    "state": "ready",
+    "set_up": "hidden",
+    "keyring": "usable",
+    "devices": "loading",
+    "device_list": [],
+    "cleanup": {
+      "remove_and_reset": true,
+      "set_up_again": true,
+      "pending": true,
+      "running": true,
+      "message": "last_active_device"
+    }
+  }
+}

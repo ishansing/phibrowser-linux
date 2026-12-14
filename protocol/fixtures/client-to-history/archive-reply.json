@@ -1,0 +1,28 @@
+{
+  "id": 4,
+  "result": {
+    "archives": [
+      {
+        "id": "A1",
+        "layout": "vertical",
+        "members": [
+          { "title": "Left", "url": "http://127.0.0.1/l" },
+          { "title": "Right", "url": "http://127.0.0.1/r" }
+        ],
+        "spaceAvailable": false,
+        "spaceId": "S1",
+        "spaceName": "Work (Deleted)",
+        "time": 1800000060.5
+      }
+    ],
+    "nextCursor": "",
+    "restoreSpaces": [
+      { "id": "S3", "name": "Home" },
+      { "id": "S2", "name": "Travel" }
+    ],
+    "sources": [{ "id": "S1", "name": "Work (Deleted)" }]
+  },
+  "status": 0,
+  "type": "archive_reply",
+  "v": 1
+}

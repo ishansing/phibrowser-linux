@@ -1,0 +1,11 @@
+{
+  "about.versionLabel": "Mac key; AboutView.swift:177. {0} = the version, {1} = the build number, from the client's about_state.",
+  "about.chromiumVersionLabel": "Mac key; AboutView.swift:181. {0} = the engine version the browser reports, or linux.about.chromiumVersionUnknown.",
+  "linux.about.windowTitle": "Linux only: the About window's title (the page's document title, which the framework shows as the window title). Mac's About window has no title (AppController+Menu.swift:3522-3545); whether Linux keeps one is not settled. No Mac key; the menu row linux.appMenu.about has the same English.",
+  "linux.about.chromiumVersionUnknown": "Linux only: Mac returns the literal \"Unknown\", not localized (AboutView.swift:57). Shown in place of the engine version when it cannot be read.",
+  "about.copyrightNotice": "Mac key; AboutView.swift:187. {0} = this year. U+00A9 as Mac has it.",
+  "about.acknowledgements.text": "Mac key; AboutView.swift:78-82. {0}, {1}, {2} are the three links in order: about.acknowledgements.chromiumProjectLink, .chromiumSourceLink, .otherOpenSourceLink.",
+  "about.acknowledgements.chromiumProjectLink": "Mac key; AboutView.swift:93-97. Link text to the Chromium project home, {0} of about.acknowledgements.text.",
+  "about.acknowledgements.chromiumSourceLink": "Mac key; AboutView.swift:103-107. Link text to Chromium's open source credits (chrome://credits), {1} of about.acknowledgements.text.",
+  "about.acknowledgements.otherOpenSourceLink": "Mac key; AboutView.swift:113-117. Link text to the browser's other open source credits, {2} of about.acknowledgements.text."
+}

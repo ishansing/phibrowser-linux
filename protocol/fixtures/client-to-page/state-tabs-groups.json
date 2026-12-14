@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "tabs": {
+      "items": [
+        {
+          "id": 201,
+          "title": "Solo",
+          "url": "https://example.com/solo",
+          "visible_url": "https://example.com/solo",
+          "active": true,
+          "loading": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 0
+        },
+        {
+          "id": 202,
+          "title": "In a group",
+          "url": "https://example.com/a",
+          "visible_url": "https://example.com/a",
+          "active": false,
+          "loading": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 0,
+          "group": "g-one"
+        },
+        {
+          "id": 203,
+          "title": "Also in it",
+          "url": "https://example.com/b",
+          "visible_url": "https://example.com/b",
+          "active": false,
+          "loading": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 0,
+          "group": "g-one"
+        }
+      ],
+      "groups": [
+        {
+          "id": "g-one",
+          "title": "",
+          "color": "cyan",
+          "collapsed": false
+        }
+      ],
+      "overview": "g-one"
+    }
+  }
+}

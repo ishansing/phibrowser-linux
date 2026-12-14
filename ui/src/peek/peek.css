@@ -1,0 +1,13 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/* The backdrop is transparent but for the card's shadow and the control
+   strip (PeekChrome): the page panel is transparent where its page draws
+   nothing (Linux shell interface rule 58), so the opener's page shows beside
+   the card. It still takes every press over the content area. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+}

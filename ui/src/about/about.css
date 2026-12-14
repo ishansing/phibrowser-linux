@@ -1,0 +1,84 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The About window: Mac's 290 x 392 view without the
+ * conch, a centred column (AboutView.swift:80-130: spacing 18, name in
+ * title2 bold, 10 pt version rows, caption copyright, small sentence 250 wide).
+ * It follows the system's light and dark look, as the shell page does.
+ */
+
+:root {
+  --bg: #f5f5f7;
+  --fg: #1d1d1f;
+  --link: #3a6ff8;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --fg: #f5f5f7;
+    --link: #7ea2ff;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  font:
+    13px / 1.4 system-ui,
+    sans-serif;
+  color: var(--fg);
+}
+
+.about {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  padding: 120px 20px 42px;
+  text-align: center;
+}
+
+.name {
+  margin: 0 0 18px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.versions {
+  margin-bottom: 18px;
+  font-size: 10px;
+}
+
+.versions p {
+  margin: 2px 0;
+}
+
+.copyright {
+  margin: 5px 0 8px;
+  font-size: 10px;
+}
+
+.acknowledgements {
+  max-width: 250px;
+  margin: 0;
+  font-size: 11px;
+}
+
+/* A button drawn as the text link of the sentence (Mac: underlined, link colour). */
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--link);
+  text-decoration: underline;
+  cursor: pointer;
+}

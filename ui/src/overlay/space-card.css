@@ -1,0 +1,119 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The Space hover card as Mac's SpaceHoverCard (SpacesStripView.swift:2724-2841,
+ * Mac d908843d): everything in the accent (:2791), the window theme's colour,
+ * in dark its brighter hover variant (:2697-2700; the shell page picks the
+ * one of its window's appearance and the card is drawn in that appearance,
+ * whatever this page's); black or white
+ * 90% (:2796-2797; the material under it, :2798-2799, is not drawn), a 1 px
+ * line of the primary colour at 15% (:2800-2803), radius 8, padding 4 with the line inside it (:2793-2797, so 3 here),
+ * labels 13 semibold (:2740),
+ * Mac's tooltip shadow (CustomTooltipController.swift:210-213). It is placed
+ * at the pointer by hover-card-place.ts, inside the client area, and never
+ * wider than it less 4 at each side (the name then shortens).
+ */
+.space-card {
+  /* :2736-2739 the labels' and keycaps' fill, doubled on the dark card;
+   * --space-card-accent is set on the element (SpaceCard.tsx). */
+  --space-card-fill: light-dark(
+    color-mix(in srgb, var(--space-card-accent) 14%, transparent),
+    color-mix(in srgb, var(--space-card-accent) 28%, transparent)
+  );
+
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: calc(100vw - 8px);
+  padding: 3px;
+  border: 1px solid light-dark(rgb(0 0 0 / 15%), rgb(255 255 255 / 15%));
+  border-radius: 8px;
+  color: var(--space-card-accent);
+  background: light-dark(rgb(255 255 255 / 90%), rgb(0 0 0 / 90%));
+  box-shadow: 0 1px 4px rgb(0 0 0 / 6%);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  gap: 8px;
+}
+
+/* :2751 the labels' group and the keycaps stand 8 apart (no Space icon, :2724-2795). */
+.space-card-labels {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+
+.space-card-keys {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+/* :2753-2759 the Space's label: 20 high, 6 at the sides (:2742-2743), radius 4, the fill; at most 220 wide (:2747), then an ellipsis. */
+.space-card-name {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 220px;
+  height: 20px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--space-card-fill);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The profile (:2761-2781): a 16 glyph, 4, its name; in the accent like the rest, no fill; at most 120 wide with glyph and padding (:2748). */
+.space-card-profile {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  min-width: 0;
+  max-width: 120px;
+  height: 20px;
+  padding: 0 6px;
+  gap: 4px;
+}
+
+.space-card-glyph {
+  flex: none;
+
+  /* SpacesStripView.swift:2764-2768: drawn 1.5 times (the glyph fills 18 x 15 of the asset's 32 points), 1 lower; neither changes the layout box. */
+  transform: translateY(1px) scale(1.5);
+}
+
+.space-card-profile-name {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* :2827-2840 a keycap: bold 11, at least 20 by 20, radius 5, the fill and a 1.5 px stroke of the accent at 70%. */
+.space-card-key {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--space-card-fill);
+
+  /* Not a border: Chromium rounds 1.5 px down to 1 at a device pixel ratio of 1. */
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--space-card-accent) 70%, transparent);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}

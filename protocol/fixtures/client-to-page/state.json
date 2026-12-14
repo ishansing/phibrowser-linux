@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "versions": { "framework_abi": 10, "shell_abi": 3 },
+    "sidebar": { "width": 260 },
+    "placeholder": { "active": false }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 25,
+  "kind": "feedback",
+  "description": "It froze",
+  "url": "http://127.0.0.1:8000/a.html",
+  "attachments": [
+    { "id": "1", "name": "notes.txt", "image": false, "show": true },
+    { "id": "2", "name": "image-1.png", "image": true, "show": false }
+  ]
+}

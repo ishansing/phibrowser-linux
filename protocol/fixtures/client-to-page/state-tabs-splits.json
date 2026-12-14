@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "tabs": {
+      "items": [
+        {
+          "id": 301,
+          "title": "Left",
+          "url": "https://example.com/left",
+          "visible_url": "https://example.com/left",
+          "active": true,
+          "loading": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 0,
+          "split": "s-one"
+        },
+        {
+          "id": 302,
+          "title": "Right",
+          "url": "https://example.com/right",
+          "visible_url": "https://example.com/right",
+          "active": false,
+          "loading": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 0,
+          "split": "s-one"
+        },
+        {
+          "id": 303,
+          "title": "Solo",
+          "url": "https://example.com/solo",
+          "visible_url": "https://example.com/solo",
+          "active": false,
+          "loading": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 0
+        }
+      ],
+      "splits": [
+        {
+          "id": "s-one",
+          "layout": "vertical",
+          "tabs": [301, 302]
+        }
+      ]
+    }
+  }
+}

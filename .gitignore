@@ -1,0 +1,18 @@
+# Build output
+/out/
+node_modules/
+ui/dist/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+compile_commands.json
+
+# Python bytecode of the tools/ modules that import each other
+__pycache__/
+
+# Editor caches (clangd)
+.cache/
+
+/.claude/

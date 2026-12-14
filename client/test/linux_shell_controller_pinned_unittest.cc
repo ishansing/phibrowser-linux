@@ -1,0 +1,812 @@
+// Copyright 2026 Phinomenon Inc.
+// Licensed under the Apache License, Version 2.0; see the LICENSE file.
+
+// The pinned grid through the controller: what the page is told, what a
+// press, a pin, an unpin and the pinned cell's menu do. Driven through the
+// public interface with
+// a fake store and a fake tab backend.
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+#include "client/pinned_actions.h"
+#include "client/pinned_tabs.h"
+
+#include "base/values.h"
+#include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
+#include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
+#include "client/key_commands.h"
+#include "client/linux_shell_controller.h"
+#include "client/overlay_content.h"
+#include "client/overlay_json.h"
+#include "client/shell_json.h"
+#include "client/tab_state.h"
+#include "client/test/fake_command_host.h"
+#include "client/test/fake_overlay_port.h"
+#include "client/test/fake_shell_host.h"
+#include "client/test/fake_space_host.h"
+#include "client/test/fake_tab_backend.h"
+#include "client/test/framework_driver.h"
+#include "client/test/overlay_message.h"
+#include "client/test/state_message.h"
+#include "gtest/gtest.h"
+
+namespace phi_client {
+namespace {
+
+using phi_framework::ShellId;
+
+class PinnedTest : public testing::Test {
+ protected:
+  PinnedTest() : controller_(&host_, &NoResource, 10, 10) {
+    source_.spaces = {StyledSpace("default-space"), StyledSpace("s2"),
+                      StyledSpace("s3", "Work")};
+    controller_.SetSpaces(&source_, &instances_);
+    controller_.SetTabBackend(&tabs_);
+    controller_.SetCommandHost(&commands_);
+    controller_.SetOverlayPort(&port_);
+  }
+  void TearDown() override { host_.RunTasks(); }
+
+  // The first window, showing default-space with Browser 100 and three tabs.
+  ShellId Start() {
+    if (tabs_.windows.count(100) == 0) {
+      tabs_.windows[100] = ThreeTabs();
+    }
+    controller_.OnProfileLoaded();
+    first_ = host_.shows.empty() ? 0 : host_.shows[0];
+    controller_.OnOverlayReady(first_);
+    framework_.ChromiumBrowser(100);
+    host_.RunTasks();
+    return first_;
+  }
+  // Switches `shell` to `space` and answers the Browser request that causes
+  // (token = the number of requests so far), as `window`.
+  void Visit(ShellId shell,
+             const char* space,
+             int64_t window,
+             const char* profile = "Default") {
+    const size_t before = instances_.requested_profiles.size();
+    Page(shell,
+         std::string("{\"v\":1,\"type\":\"space_select\",\"space_id\":\"") +
+             space + "\"}");
+    ASSERT_EQ(instances_.requested_profiles.size(), before + 1);
+    tabs_.windows[window] = ThreeTabs();
+    framework_.RequestedBrowser(window, before + 1, profile);
+    host_.RunTasks();
+  }
+  // A second Phi window (Ctrl+N): it shows the Space of the window used
+  // last, with `window` as that Space's Browser.
+  ShellId SecondWindow(int64_t window) {
+    tabs_.windows[window] = ThreeTabs();
+    const ShellId shell = framework_.ChromiumBrowser(window);
+    EXPECT_NE(shell, 0);
+    controller_.OnShellPageReady(shell);
+    host_.RunTasks();
+    return shell;
+  }
+  void Page(ShellId shell, const std::string& json) {
+    controller_.OnShellPageMessage(shell, json.c_str());
+    host_.RunTasks();
+  }
+  void RightClickTab(ShellId shell, int tab, int x = 30, int y = 40) {
+    Page(shell, "{\"v\":1,\"type\":\"tab_menu\",\"id\":" + std::to_string(tab) +
+                    ",\"x\":" + std::to_string(x) +
+                    ",\"y\":" + std::to_string(y) + "}");
+  }
+  void RightClickArea(ShellId shell, int x = 50, int y = 600) {
+    Page(shell, "{\"v\":1,\"type\":\"area_menu\",\"x\":" + std::to_string(x) +
+                    ",\"y\":" + std::to_string(y) + "}");
+  }
+
+  // The last "open" the overlay was told of for `shell`: its JSON, "" for none.
+  std::string LastOpen(ShellId shell, const char* kind) {
+    for (size_t i = port_.posts.size(); i-- > 0;) {
+      const std::string& json = port_.posts[i].json;
+      if (port_.posts[i].shell == shell &&
+          json.find("\"type\":\"open\"") != std::string::npos &&
+          json.find(std::string("\"kind\":\"") + kind + "\"") !=
+              std::string::npos) {
+        return json;
+      }
+    }
+    return "";
+  }
+  static uint32_t IdOf(const std::string& open) { return OverlayId(open); }
+  void Choose(ShellId shell, const char* item) {
+    const std::string open = LastOpen(shell, "menu");
+    ASSERT_FALSE(open.empty());
+    controller_.OnOverlayMessage(
+        shell, ("{\"v\":1,\"type\":\"choose\",\"id\":" +
+                std::to_string(IdOf(open)) + ",\"item\":\"" + item + "\"}")
+                   .c_str());
+    host_.RunTasks();
+  }
+  void Press(ShellId shell, const char* button, const char* text = nullptr) {
+    const std::string open = LastOpen(shell, "dialog");
+    ASSERT_FALSE(open.empty());
+    std::string json =
+        "{\"v\":1,\"type\":\"button\",\"id\":" + std::to_string(IdOf(open)) +
+        ",\"button\":\"" + button + "\"";
+    if (text) {
+      json += std::string(",\"text\":\"") + text + "\"";
+    }
+    controller_.OnOverlayMessage(shell, (json + "}").c_str());
+    host_.RunTasks();
+  }
+  void Dismiss(ShellId shell, const char* reason, const char* kind) {
+    const std::string open = LastOpen(shell, kind);
+    ASSERT_FALSE(open.empty());
+    controller_.OnOverlayMessage(
+        shell, ("{\"v\":1,\"type\":\"dismiss\",\"id\":" +
+                std::to_string(IdOf(open)) + ",\"reason\":\"" + reason + "\"}")
+                   .c_str());
+    host_.RunTasks();
+  }
+  size_t PostsWith(ShellId shell, const std::string& needle) {
+    size_t count = 0;
+    for (const FakeShellHost::Post& post : host_.posts) {
+      if (post.shell == shell && post.json.find(needle) != std::string::npos) {
+        ++count;
+      }
+    }
+    return count;
+  }
+  std::string LastPage(ShellId shell, const std::string& needle) {
+    for (size_t i = host_.posts.size(); i-- > 0;) {
+      if (host_.posts[i].shell == shell &&
+          host_.posts[i].json.find(needle) != std::string::npos) {
+        return host_.posts[i].json;
+      }
+    }
+    return "";
+  }
+
+  FakeShellHost host_;
+  FakeSpaceSource source_;
+  FakeInstanceHost instances_;
+  FakeTabBackend tabs_;
+  FakeCommandHost commands_;
+  FakeOverlayPort port_;
+  LinuxShellController controller_;
+  FrameworkDriver framework_{&controller_, &host_};
+  ShellId first_ = 0;
+};
+
+// --- The grid ---------------------------------------------------------------
+
+PinRecord Rec(const char* guid, const char* url, const char* title = "Saved") {
+  PinRecord r;
+  r.guid = guid;
+  r.url = url;
+  r.title = title;
+  return r;
+}
+
+void Retag(FakeTabBackend& tabs, int64_t window, int32_t id, const char* tag) {
+  for (TabItem& t : tabs.windows[window].items) {
+    if (t.id == id) {
+      t.tag = tag;
+    }
+  }
+}
+
+TEST_F(PinnedTest, ThePageGetsTheRecordsAsClosedCellsAndNoNormalChange) {
+  source_.pins.records = {Rec("A", "https://a/"), Rec("B", "https://b/")};
+  const ShellId shell = Start();
+  const std::string state = LastPage(shell, "\"pinned\"");
+  ASSERT_FALSE(state.empty());
+  EXPECT_NE(state.find("\"guid\":\"A\""), std::string::npos);
+  EXPECT_NE(state.find("\"guid\":\"B\""), std::string::npos);
+  EXPECT_NE(state.find("\"tab\":0"), std::string::npos);
+}
+
+TEST_F(PinnedTest, NoRecordsMeansAnEmptyList) {
+  const ShellId shell = Start();
+  controller_.OnShellPageReady(shell);
+  EXPECT_NE(LastPage(shell, "\"pinned\"").find("\"pinned\":{\"items\":[]}"),
+            std::string::npos);
+}
+
+TEST_F(PinnedTest, ABoundTabLeavesTheNormalListAndOpensItsCell) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  const std::string state = LastPage(shell, "\"tabs\"");
+  EXPECT_EQ(state.find("\"id\":2,"), std::string::npos);
+  EXPECT_NE(state.find("\"id\":1,"), std::string::npos);
+  EXPECT_NE(LastPage(shell, "\"pinned\"").find("\"tab\":2"), std::string::npos);
+}
+
+// No split of a pinned tab's tab for now (Mac would
+// move it to the list and split it, BrowserState+Split.swift:1662-1666).
+TEST_F(PinnedTest, SplitWithNewTabDoesNothingOnAPinnedTabsTab) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 1, "A");  // The active tab.
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  bool handled = false;
+  controller_.OnShellKey(
+      shell, 100, 0xDC,
+      phi_framework::kShellKeyCtrl | phi_framework::kShellKeyShift, &handled);
+  host_.RunTasks();
+  EXPECT_TRUE(handled);
+  EXPECT_EQ(tabs_.CountCalls("open"), 0);
+  EXPECT_EQ(tabs_.CountCalls("split"), 0);
+}
+
+TEST_F(PinnedTest, APressOnAClosedCellOpensItsUrlAndBindsIt) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  Page(shell, "{\"v\":1,\"type\":\"pin_click\",\"guid\":\"A\"}");
+  EXPECT_EQ(tabs_.calls,
+            (std::vector<std::string>{"open 100 https://a/", "tag 100 9000 A",
+                                      "keep 100 9000"}));
+}
+
+TEST_F(PinnedTest, APressOnAnOpenCellOnlySwitchesToItsTab) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  Page(shell, "{\"v\":1,\"type\":\"pin_click\",\"guid\":\"A\"}");
+  EXPECT_EQ(tabs_.calls, (std::vector<std::string>{"activate 100 2"}));
+}
+
+TEST_F(PinnedTest, ADoubleClickSendsTheBoundTabBackToTheSavedUrl) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  Page(shell, "{\"v\":1,\"type\":\"pin_return\",\"guid\":\"A\"}");
+  EXPECT_EQ(tabs_.calls,
+            (std::vector<std::string>{"inplace 100 2 https://a/"}));
+}
+
+TEST_F(PinnedTest, AStaleMarkIsClearedAndTheTabStaysNormal) {
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "GONE");
+  const ShellId shell = Start();
+  EXPECT_EQ(tabs_.CountCalls("tag 100 2 "), 1);
+  EXPECT_NE(LastPage(shell, "\"tabs\"").find("\"id\":2,"), std::string::npos);
+}
+
+TEST_F(PinnedTest, TwoPhiWindowsOfOneProfileShowTheSameRecords) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  const ShellId first = Start();
+  const ShellId second = SecondWindow(200);
+  EXPECT_NE(LastPage(first, "\"pinned\"").find("\"guid\":\"A\""),
+            std::string::npos);
+  EXPECT_NE(LastPage(second, "\"pinned\"").find("\"guid\":\"A\""),
+            std::string::npos);
+}
+
+TEST_F(PinnedTest, ASecondWindowDecidesForItselfWhetherACellIsOpen) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  Start();
+  const ShellId second = SecondWindow(200);
+  EXPECT_NE(LastPage(second, "\"pinned\"").find("\"tab\":0"),
+            std::string::npos);
+}
+
+// --- Pin and Unpin from the menus --------------------------------------------
+
+TEST_F(PinnedTest, PinInTheTabMenuMakesARecordAndMarksTheTab) {
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  RightClickTab(shell, 2);
+  EXPECT_NE(LastOpen(shell, "menu").find("\"id\":\"pin\""), std::string::npos);
+  Choose(shell, "pin");
+  ASSERT_EQ(source_.pins.records.size(), 1u);
+  EXPECT_EQ(source_.pins.records[0].url, "https://two/");
+  EXPECT_EQ(tabs_.CountCalls("tag 100 2 G1"), 1);
+}
+
+// The menu's command is the one path to Pin; a tab that was
+// split while the menu was open is not pinned.
+TEST_F(PinnedTest, PinOfATabSplitMeanwhileDoesNothing) {
+  const ShellId shell = Start();
+  RightClickTab(shell, 2);
+  TabsSnapshot tabs = ThreeTabs();
+  tabs.items[1].split_id = "s1";
+  tabs.items[2].split_id = "s1";
+  tabs_.windows[100] = tabs;
+  ViewOf view(100, tabs);
+  controller_.OnWindowChanged(view.view,
+                              phi_framework::WindowChangeReason::kSplits);
+  tabs_.calls.clear();
+  Choose(shell, "pin");
+  EXPECT_TRUE(source_.pins.records.empty());
+  EXPECT_EQ(tabs_.CountCalls("tag"), 0);
+}
+
+// The split's menu pins both panes as one unit (Mac
+// Tab+Sidebar.swift:79-87, BrowserState+Split.swift:1223-1285).
+TEST_F(PinnedTest, PinSplitInTheSplitsMenuPinsBothPanesAsAPair) {
+  const ShellId shell = Start();
+  TabsSnapshot tabs = ThreeTabs();
+  tabs.items[1].split_id = "s1";
+  tabs.items[2].split_id = "s1";
+  TabSplit split;
+  split.id = "s1";
+  split.tabs = {tabs.items[1].id, tabs.items[2].id};
+  tabs.splits = {split};
+  tabs_.windows[100] = tabs;
+  ViewOf view(100, tabs);
+  controller_.OnWindowChanged(view.view,
+                              phi_framework::WindowChangeReason::kSplits);
+  tabs_.calls.clear();
+  RightClickTab(shell, tabs.items[1].id);
+  EXPECT_NE(LastOpen(shell, "menu").find("\"id\":\"pin_split\""),
+            std::string::npos);
+  Choose(shell, "pin_split");
+  ASSERT_EQ(source_.pins.records.size(), 2u);
+  EXPECT_EQ(source_.pins.records[0].url, tabs.items[1].url);
+  EXPECT_EQ(source_.pins.records[0].partner, "G2");
+  EXPECT_EQ(source_.pins.records[1].partner, "G1");
+  EXPECT_EQ(
+      tabs_.CountCalls("tag 100 " + std::to_string(tabs.items[1].id) + " G1"),
+      1);
+  EXPECT_EQ(
+      tabs_.CountCalls("tag 100 " + std::to_string(tabs.items[2].id) + " G2"),
+      1);
+}
+
+TEST_F(PinnedTest, PinWhenTheStoreRefusesMarksNothing) {
+  const ShellId shell = Start();
+  source_.pins.succeed = false;
+  tabs_.calls.clear();
+  RightClickTab(shell, 2);
+  Choose(shell, "pin");
+  EXPECT_EQ(tabs_.CountCalls("tag"), 0);
+}
+
+TEST_F(PinnedTest, ARightClickOnACellOpensItsMenu) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  const ShellId shell = Start();
+  Page(shell, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  const std::string open = LastOpen(shell, "menu");
+  EXPECT_NE(open.find("\"id\":\"unpin\""), std::string::npos);
+  EXPECT_EQ(open.find("\"id\":\"close\""), std::string::npos);  // Not open.
+  EXPECT_NE(open.find("\"id\":\"replace_saved_url\""), std::string::npos);
+}
+
+TEST_F(PinnedTest, UnpinOfAnOpenCellFreesTheTabEverywhere) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId first = Start();
+  const ShellId second = SecondWindow(200);
+  tabs_.calls.clear();
+  Page(first, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  Choose(first, "unpin");
+  EXPECT_TRUE(source_.pins.records.empty());
+  // Cleared (a stale snapshot may make the orphan rule repeat it).
+  EXPECT_GE(tabs_.CountCalls("tag 100 2 "), 1);
+  EXPECT_EQ(tabs_.windows[100].items[1].tag, "");
+  EXPECT_NE(LastPage(second, "\"pinned\"").find("\"items\":[]"),
+            std::string::npos);
+}
+
+// Mac toggleTabPinStatus (BrowserState.swift:6724,
+// placeAtNewTabPosition): an unpinned tab goes where new tabs open. With
+// "At the top" it goes before the first normal tab (tab
+// 1; the pinned tab 2 is not in the normal list).
+TEST_F(PinnedTest, AtTheTopAnUnpinnedTabGoesBeforeTheFirstNormalTab) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  controller_.SetNewTabsAtTop(true);
+  tabs_.calls.clear();
+  Page(shell, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  Choose(shell, "unpin");
+  EXPECT_TRUE(source_.pins.records.empty());
+  EXPECT_EQ(tabs_.CountCalls("before 100 2 1"), 1);
+  EXPECT_EQ(tabs_.CountCalls("toend "), 0);
+}
+
+TEST_F(PinnedTest, AtTheBottomAnUnpinnedTabGoesToTheEnd) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  Page(shell, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  Choose(shell, "unpin");
+  EXPECT_EQ(tabs_.CountCalls("toend 100 2"), 1);
+  EXPECT_EQ(tabs_.CountCalls("before "), 0);
+}
+
+TEST_F(PinnedTest, CloseOthersFromACellClosesTheNormalTabsOnly) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  Page(shell, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  tabs_.calls.clear();
+  Choose(shell, "close_others");
+  EXPECT_EQ(tabs_.calls,
+            (std::vector<std::string>{"close 100 1", "close 100 3"}));
+}
+
+TEST_F(PinnedTest, CloseOfAnOpenCellClosesThePageAndKeepsTheRecord) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  Page(shell, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  tabs_.calls.clear();
+  Choose(shell, "close");
+  EXPECT_EQ(tabs_.calls, (std::vector<std::string>{"close 100 2"}));
+  EXPECT_EQ(source_.pins.records.size(), 1u);
+}
+
+// Change Icon... asks the page for the cell's box, the
+// answer opens the picker in the overlay, a press on an icon is stored, and
+// Reset Icon puts the page's own icon back.
+TEST_F(PinnedTest, ChangeIconAsksThePageOpensThePickerAndTheChoiceIsStored) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  const ShellId shell = Start();
+  Page(shell, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  Choose(shell, "pin_change_icon");
+  EXPECT_EQ(PostsWith(shell, "open_pin_icon_picker"), 1u);
+  const std::string answer =
+      "{\"v\":1,\"type\":\"pin_icon_picker\",\"guid\":\"A\",\"x\":8,\"y\":70,"
+      "\"width\":36,\"height\":36,\"view_width\":1000,\"view_height\":700}";
+  Page(shell, answer);
+  const std::string open = LastOpen(shell, "icon_picker");
+  ASSERT_FALSE(open.empty());
+  EXPECT_NE(open.find("\"reset\":true"), std::string::npos);
+  EXPECT_EQ(PostsWith(shell, MakePinIconPickerStateMessage("A", true)), 1u);
+  controller_.OnOverlayMessage(
+      shell, ("{\"v\":1,\"type\":\"choose\",\"id\":" +
+              std::to_string(IdOf(open)) + ",\"item\":\"phi:phi-icon-mail\"}")
+                 .c_str());
+  host_.RunTasks();
+  EXPECT_EQ(source_.pins.records[0].icon, "phi:phi-icon-mail");
+  EXPECT_NE(LastPage(shell, "\"pinned\"").find("phi:phi-icon-mail"),
+            std::string::npos);
+  EXPECT_EQ(PostsWith(shell, MakePinIconPickerStateMessage("A", false)), 1u);
+  // The reset.
+  Page(shell, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  Choose(shell, "pin_change_icon");
+  Page(shell, answer);
+  const std::string again = LastOpen(shell, "icon_picker");
+  controller_.OnOverlayMessage(
+      shell, ("{\"v\":1,\"type\":\"button\",\"id\":" +
+              std::to_string(IdOf(again)) + ",\"button\":\"reset\"}")
+                 .c_str());
+  host_.RunTasks();
+  EXPECT_EQ(source_.pins.records[0].icon, "");
+}
+
+// Edit Pinned Tab > Edit... opens the editor with the
+// record's title and its SAVED address (Mac Tab+Sidebar.swift:740-753), in
+// Mac's .pin texts (EditPinnedTabView.swift:502, :551, :739, the URL label,
+// titlePlaceholder, :786, :795); Save stores and loads in place.
+TEST_F(PinnedTest, EditOpensTheEditorWithTheSavedAddressAndSaveStoresIt) {
+  source_.pins.records = {Rec("A", "https://a/", "Saved A")};
+  tabs_.windows[100] = ThreeTabs("https://a/moved-on");
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  Page(shell, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  Choose(shell, "edit_pinned_item");
+  const std::string open = LastOpen(shell, "editor");
+  ASSERT_FALSE(open.empty());
+  EditorSpec expected;
+  expected.icon_url = "https://a/";
+  expected.title = "Edit Pinned Tab";
+  expected.subtitle = "Edit the name and address for this pinned tab.";
+  EditorPane pane;
+  pane.name = "Saved A";
+  pane.url = "https://a/";
+  pane.name_label = "Name";
+  pane.url_label = "URL";
+  pane.name_placeholder = "Tab Name";
+  pane.url_placeholder = "https://example.com";
+  expected.panes = {pane};
+  expected.cancel = "Cancel";
+  expected.save = "Save";
+  EXPECT_EQ(open, MakeOverlayOpenEditor(IdOf(open), expected));
+  tabs_.calls.clear();
+  controller_.OnOverlayMessage(
+      shell,
+      ("{\"v\":1,\"type\":\"button\",\"id\":" + std::to_string(IdOf(open)) +
+       ",\"button\":\"save\",\"panes\":[{\"name\":\"Mail\","
+       "\"url\":\"127.0.0.1:8000/c.html\"}]}")
+          .c_str());
+  host_.RunTasks();
+  EXPECT_EQ(source_.pins.records[0].title, "Mail");
+  EXPECT_EQ(source_.pins.records[0].url, "https://127.0.0.1:8000/c.html");
+  EXPECT_EQ(tabs_.CountCalls("inplace 100 2 https://127.0.0.1:8000/c.html"), 1);
+}
+
+TEST_F(PinnedTest, EscapeInTheEditorChangesNothing) {
+  source_.pins.records = {Rec("A", "https://a/", "Saved A")};
+  const ShellId shell = Start();
+  Page(shell, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  Choose(shell, "edit_pinned_item");
+  tabs_.calls.clear();
+  Dismiss(shell, "escape", "editor");
+  EXPECT_EQ(source_.pins.records[0].title, "Saved A");
+  EXPECT_EQ(source_.pins.records[0].url, "https://a/");
+  EXPECT_TRUE(tabs_.calls.empty());
+}
+
+// Mac Tab.swift:535-538: a pinned record's title wins over "History" for
+// its bound tab on the History route; without one the cell says "History".
+TEST_F(PinnedTest, ABoundHistoryTabKeepsTheRecordsTitle) {
+  source_.pins.records = {Rec("A", "chrome://history/", "Saved"),
+                          Rec("B", "chrome://history/", "")};
+  tabs_.windows[100] = ThreeTabs();
+  for (TabItem& item : tabs_.windows[100].items) {
+    if (item.id != 1) {
+      item.url = "chrome://history/";
+      item.visible_url = "chrome://history/";
+    }
+  }
+  Retag(tabs_, 100, 2, "A");
+  Retag(tabs_, 100, 3, "B");
+  const ShellId shell = Start();
+  const std::string pinned = LastPage(shell, "\"pinned\"");
+  const std::optional<base::Value> slice = StateSlice(pinned, "pinned");
+  if (!slice || !slice->is_dict()) {
+    FAIL() << pinned;
+  }
+  const base::ListValue* items = slice->GetDict().FindList("items");
+  ASSERT_TRUE(items && items->size() == 2u) << pinned;
+  const std::string* guids[] = {(*items)[0].GetDict().FindString("guid"),
+                                (*items)[1].GetDict().FindString("guid")};
+  const std::string* titles[] = {(*items)[0].GetDict().FindString("title"),
+                                 (*items)[1].GetDict().FindString("title")};
+  ASSERT_TRUE(guids[0] && guids[1] && titles[0] && titles[1]) << pinned;
+  EXPECT_EQ("A", *guids[0]);
+  EXPECT_EQ("Saved", *titles[0]);
+  EXPECT_EQ("B", *guids[1]);
+  EXPECT_EQ("History", *titles[1]);
+}
+
+// Mac storedTitle ?? title (Tab+Sidebar.swift:740): a record without a
+// title opens with the open page's, as its cell shows it.
+TEST_F(PinnedTest, TheEditorOfARecordWithoutATitleShowsThePagesTitle) {
+  source_.pins.records = {Rec("A", "https://a/", "")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  Page(shell, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  Choose(shell, "edit_pinned_item");
+  EXPECT_NE(LastOpen(shell, "editor").find("\"name\":\"T2\""),
+            std::string::npos);
+}
+
+// The editor shows a chrome:// address as phi:// (Mac EV:393-399).
+TEST_F(PinnedTest, TheEditorShowsAChromePageAsPhi) {
+  source_.pins.records = {Rec("A", "chrome://version/", "Version")};
+  const ShellId shell = Start();
+  Page(shell, "{\"v\":1,\"type\":\"pin_menu\",\"guid\":\"A\",\"x\":9,\"y\":8}");
+  Choose(shell, "edit_pinned_item");
+  EXPECT_NE(LastOpen(shell, "editor").find("\"url\":\"phi://version/\""),
+            std::string::npos);
+}
+
+// The page no longer sends pin_icon, and the client no longer reads it.
+TEST_F(PinnedTest, ThePagesOldPinIconActionDoesNothing) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  const ShellId shell = Start();
+  Page(shell,
+       "{\"v\":1,\"type\":\"pin_icon\",\"guid\":\"A\",\"icon\":\"phi:phi-icon-"
+       "mail\"}");
+  EXPECT_EQ(source_.pins.records[0].icon, "");
+}
+
+TEST_F(PinnedTest, CtrlTabCyclesThroughBoundTabsToo) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  bool handled = false;
+  controller_.OnShellKey(shell, 100, kVkPageDown, phi_framework::kShellKeyCtrl,
+                         &handled);
+  host_.RunTasks();
+  EXPECT_EQ(tabs_.calls, (std::vector<std::string>{"activate 100 2"}));
+}
+
+// --- The cell's own icon -----------------------------------------------------
+
+class SinkText : public phi_framework::PhiStringSink {
+ public:
+  void Append(const char* data, size_t length) override {
+    text.append(data, length);
+  }
+  std::string text;
+};
+
+TEST_F(PinnedTest, AStoredFaviconIsServedAsAPngAndNamedInTheSlice) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  source_.pins.favicons["A"] = SolidFavicon(16, 16, 10);
+  const ShellId shell = Start();
+  controller_.OnShellPageReady(shell);
+  const std::string slice = LastPage(shell, "\"pinned\"");
+  const size_t at = slice.find("\"stored\":");
+  ASSERT_NE(at, std::string::npos);
+  const std::string rev = std::to_string(std::stoul(slice.substr(at + 9)));
+  EXPECT_NE(rev, "0");
+  SinkText sink;
+  bool found = false;
+  controller_.GetShellResource(("/pinfavicon/A/" + rev + ".png").c_str(), &sink,
+                               &found);
+  EXPECT_TRUE(found);
+  EXPECT_EQ(sink.text.substr(1, 3), "PNG");
+}
+
+TEST_F(PinnedTest, ARecordWithoutAnIconHasNoResource) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  Start();
+  SinkText sink;
+  bool found = true;
+  controller_.GetShellResource("/pinfavicon/A/1.png", &sink, &found);
+  EXPECT_FALSE(found);
+  controller_.GetShellResource("/pinfavicon/NOPE/1.png", &sink, &found);
+  EXPECT_FALSE(found);
+}
+
+TEST_F(PinnedTest, TheOpenPagesFaviconIsKeptInTheRecord) {
+  source_.pins.records = {Rec("A", "https://two/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  tabs_.favicons[2] = SolidFavicon(16, 16, 33);
+  const ShellId shell = Start();
+  (void)shell;
+  ASSERT_EQ(source_.pins.favicons.count("A"), 1u);
+  EXPECT_EQ(source_.pins.favicons["A"].bgra, SolidFavicon(16, 16, 33).bgra);
+}
+
+TEST_F(PinnedTest, OnlyTheCurrentRevisionOfAnIconIsServed) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  source_.pins.favicons["A"] = SolidFavicon(16, 16, 10);
+  const ShellId shell = Start();
+  controller_.OnShellPageReady(shell);
+  const std::string slice = LastPage(shell, "\"pinned\"");
+  const std::string rev =
+      std::to_string(std::stoul(slice.substr(slice.find("\"stored\":") + 9)));
+  SinkText sink;
+  bool found = true;
+  controller_.GetShellResource(
+      ("/pinfavicon/A/" + std::to_string(std::stoul(rev) + 1) + ".png").c_str(),
+      &sink, &found);
+  EXPECT_FALSE(found);
+  found = false;
+  controller_.GetShellResource(("/pinfavicon/A/" + rev + ".png").c_str(), &sink,
+                               &found);
+  EXPECT_TRUE(found);
+}
+
+TEST_F(PinnedTest, TheFetchedIconArrivesWithTheReadyEventNotWithOrdinarySends) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  const ShellId shell = Start();
+  controller_.OnShellPageReady(shell);
+  // Ordinary state changes before the favicon has landed ask nothing more.
+  const int asked = tabs_.CountCalls("favurl");
+  for (int i = 0; i < 4; ++i) {
+    TabsSnapshot changed =
+        ThreeTabs(("https://two/" + std::to_string(i)).c_str());
+    ViewOf view(100, changed);
+    controller_.OnWindowChanged(view.view,
+                                phi_framework::WindowChangeReason::kNavigation);
+  }
+  EXPECT_EQ(tabs_.CountCalls("favurl"), asked);
+  EXPECT_NE(LastPage(shell, "\"pinned\"").find("\"stored\":0"),
+            std::string::npos);
+  // The fetch lands.
+  tabs_.url_favicons["https://a/"] = SolidFavicon(16, 16, 50);
+  ViewOf ready(100, ThreeTabs());
+  controller_.OnWindowChanged(ready.view,
+                              phi_framework::WindowChangeReason::kFaviconReady);
+  const std::string slice = LastPage(shell, "\"pinned\"");
+  EXPECT_EQ(slice.find("\"stored\":0"), std::string::npos);
+}
+
+TEST_F(PinnedTest, TwoPhiWindowsWithTheRecordOpenWriteItsIconOnce) {
+  source_.pins.records = {Rec("A", "https://two/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  tabs_.favicons[2] = SolidFavicon(16, 16, 33);
+  Start();
+  tabs_.windows[200] = ThreeTabs();
+  Retag(tabs_, 200, 2, "A");
+  SecondWindow(200);
+  EXPECT_EQ(std::count(source_.pins.calls.begin(), source_.pins.calls.end(),
+                       "favicon A"),
+            1);
+}
+
+TEST_F(PinnedTest, ABulkChangeMayCarryTheReadyAndAsksAgain) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  const ShellId shell = Start();
+  controller_.OnShellPageReady(shell);
+  tabs_.url_favicons["https://a/"] = SolidFavicon(16, 16, 50);
+  ViewOf bulk(100, ThreeTabs());
+  controller_.OnWindowChanged(bulk.view,
+                              phi_framework::WindowChangeReason::kBulk);
+  EXPECT_EQ(LastPage(shell, "\"pinned\"").find("\"stored\":0"),
+            std::string::npos);
+}
+
+// The revision is an unsigned 32-bit hash: about half of all icons have one
+// above INT32_MAX, and those must be served too.
+uint8_t SeedWithAHighRevision() {
+  for (int seed = 0; seed < 256; ++seed) {
+    FakeTabBackend backend;
+    FakePinStore store;
+    PinnedActions actions(&backend, &store);
+    store.records = {Rec("A", "https://a/")};
+    store.favicons["A"] = SolidFavicon(16, 16, static_cast<uint8_t>(seed));
+    PinnedActions::Where where;
+    where.instance = 7;
+    if (actions.View(where, {}).cells[0].stored >= 0x80000000u) {
+      return static_cast<uint8_t>(seed);
+    }
+  }
+  ADD_FAILURE() << "no pixels with a revision above INT32_MAX";
+  return 0;
+}
+
+TEST_F(PinnedTest, AnIconWhoseRevisionIsAbove2To31IsServedToo) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  source_.pins.favicons["A"] = SolidFavicon(16, 16, SeedWithAHighRevision());
+  const ShellId shell = Start();
+  controller_.OnShellPageReady(shell);
+  const std::string slice = LastPage(shell, "\"pinned\"");
+  const std::string rev =
+      std::to_string(std::stoull(slice.substr(slice.find("\"stored\":") + 9)));
+  ASSERT_GE(std::stoull(rev), 0x80000000ull);
+  SinkText sink;
+  bool found = false;
+  controller_.GetShellResource(("/pinfavicon/A/" + rev + ".png").c_str(), &sink,
+                               &found);
+  EXPECT_TRUE(found);
+}
+
+// "Keep pinned tabs loaded" (Mac Tab.swift:381-388):
+// a change reaches the tabs of every Phi window at once.
+TEST_F(PinnedTest, TheKeepLoadedSettingReachesEveryPhiWindowAtOnce) {
+  source_.pins.records = {Rec("A", "https://two/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  Start();
+  SecondWindow(200);  // Gives Browser 200 its tabs.
+  Retag(tabs_, 200, 2, "A");
+  ViewOf shown(200, tabs_.windows[200]);
+  controller_.OnWindowChanged(shown.view,
+                              phi_framework::WindowChangeReason::kBulk);
+  tabs_.calls.clear();
+  controller_.SetKeepPinnedTabsLoaded(false);
+  EXPECT_EQ(tabs_.CountCalls("unkeep"), 2);
+  controller_.SetKeepPinnedTabsLoaded(true);
+  EXPECT_EQ(tabs_.CountCalls("keep"), 2);
+}
+
+// The value is told at start, before the pinned grid's models exist.
+TEST_F(PinnedTest, TheKeepLoadedSettingToldBeforeTheFirstWindowHolds) {
+  source_.pins.records = {Rec("A", "https://two/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  controller_.SetKeepPinnedTabsLoaded(false);
+  Start();
+  EXPECT_EQ(tabs_.CountCalls("keep"), 0);
+}
+
+}  // namespace
+}  // namespace phi_client

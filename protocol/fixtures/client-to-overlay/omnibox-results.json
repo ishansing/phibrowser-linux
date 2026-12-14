@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "type": "omnibox_results",
+  "id": 12,
+  "json": "{\"input\":\"goo\",\"matches\":[{\"line\":0,\"type\":\"url-what-you-typed\",\"contents\":\"goo\",\"description\":\"\",\"url\":\"http://goo/\",\"fillIntoEdit\":\"goo\",\"inline\":\"\",\"isDefault\":true,\"deletable\":false,\"hasTabMatch\":false,\"swap\":false}]}"
+}

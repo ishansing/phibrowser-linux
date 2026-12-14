@@ -1,0 +1,48 @@
+// Copyright 2026 Phinomenon Inc.
+// Licensed under the Apache License, Version 2.0; see the LICENSE file.
+
+#ifndef CLIENT_SITE_INFO_H_
+#define CLIENT_SITE_INFO_H_
+
+#include <string>
+#include <string_view>
+
+namespace phi_client {
+
+// What the extensions popup's "Website" section needs of the framework's
+// site menu (PhiFramework::SiteMenuJson, phi_framework_api.h): the page's
+// address and its connection state.
+struct SiteInfo {
+  // The page's address as the framework gave it ("" when it gave none).
+  std::string url;
+  // "secure", "partial", "insecure" or "unknown"; "" when the section does
+  // not apply (a chrome: or phi: page: the framework's own empty string),
+  // when the member is missing or anything else, or when `json` is not a
+  // JSON object (Mac shouldShowSecuritySection, ExtensionList.swift:212-215).
+  std::string security;
+  // The framework's hasCertificate: the page has a certificate (Mac shows
+  // the certificate row when its chain is not empty,
+  // ExtensionList.swift:146-153). False when missing or not a bool.
+  bool has_certificate = false;
+  // The framework's Linux key certificateValid (phi_site_menu.cc): the
+  // certificate's status holds no error. False when missing or not a bool.
+  bool certificate_valid = false;
+};
+
+// In client/store (the core's JSON reader).
+SiteInfo ParseSiteMenu(std::string_view json);
+
+// The certificate row of the section: "valid" or "invalid" (Mac's
+// "Certificate is valid / invalid", ExtensionList.swift:188-190), or "" for
+// no row (no section, or no certificate).
+std::string CertificateRow(const SiteInfo& info);
+
+// The page "More Settings" opens for the page at `page_url`:
+// chrome://settings/content/siteDetails?site=<its origin, percent-escaped>.
+// The origin, not the whole address, and escaped, as Windows does
+// (phi_shell_window.cc:6518-6552, :6599-6603; Mac passes the whole address).
+std::string SiteDetailsUrl(const std::string& page_url);
+
+}  // namespace phi_client
+
+#endif  // CLIENT_SITE_INFO_H_

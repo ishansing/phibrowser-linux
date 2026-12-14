@@ -1,0 +1,102 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "signedIn",
+  "new_tab": "ntp",
+  "settings_profile": "",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "sync": {
+    "state": "not_started",
+    "set_up": "enabled",
+    "keyring": "usable",
+    "devices": "loading",
+    "device_list": [],
+    "setup": {
+      "page": "pairing",
+      "step": "profiles",
+      "note": "incomplete",
+      "evaluating": true,
+      "pairing": {
+        "skipped": 2,
+        "profiles": [
+          {
+            "id": "Default",
+            "name": "Personal",
+            "fixed": true,
+            "selection": {
+              "account_profile": "acct-default"
+            },
+            "options": ["acct-default"]
+          },
+          {
+            "id": "Profile 1",
+            "name": "Work",
+            "fixed": false,
+            "options": ["acct-work"]
+          },
+          {
+            "id": "Profile 2",
+            "name": "Travel",
+            "fixed": false,
+            "selection": {
+              "register_new": true
+            },
+            "options": []
+          }
+        ],
+        "account_profiles": [
+          {
+            "id": "acct-default",
+            "name": "Personal"
+          },
+          {
+            "id": "acct-work",
+            "name": "Work"
+          },
+          {
+            "id": "acct-hidden"
+          },
+          {
+            "id": "acct-school",
+            "name": "School"
+          }
+        ],
+        "account_rows": [
+          {
+            "account_profile": "acct-work",
+            "choice": "create",
+            "creatable": true,
+            "adopters": ["Profile 1", "Profile 2"]
+          },
+          {
+            "account_profile": "acct-hidden",
+            "choice": "none",
+            "creatable": false,
+            "adopters": []
+          },
+          {
+            "account_profile": "acct-school",
+            "choice": {
+              "adopted_by": "Profile 2"
+            },
+            "creatable": true,
+            "adopters": ["Profile 2"]
+          }
+        ],
+        "spaces": [],
+        "account_spaces": [],
+        "overwrites": [],
+        "unassigned_account_spaces": 0,
+        "complete": false
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "type": "archive_restore",
+  "id": 6,
+  "ids": ["A1", "A2"],
+  "space": "S3"
+}

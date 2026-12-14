@@ -1,0 +1,133 @@
+{
+   "appearances": {
+      "96E74A3F-6426-80B9-99F2-2C1E09CB8591": {
+         "palette": {
+            "brightness": 0.75,
+            "harmony": 2,
+            "hue": 0.625,
+            "saturation": 0.5
+         },
+         "theme": "ocean"
+      }
+   },
+   "bookmarks": {
+      "Default/96E74A3F-6426-80B9-99F2-2C1E09CB8591": [ {
+         "folder": true,
+         "guid": "FB2BF163-0C58-8C2E-8079-A619A54E6367",
+         "parent": "",
+         "title": "Reading",
+         "url": ""
+      }, {
+         "folder": true,
+         "guid": "D6B692DB-D017-8572-8B77-CDE0765F9C55",
+         "parent": "FB2BF163-0C58-8C2E-8079-A619A54E6367",
+         "title": "Nested",
+         "url": ""
+      }, {
+         "folder": false,
+         "guid": "D473770C-1DDB-8416-A2D7-D15A17E535C5",
+         "parent": "D6B692DB-D017-8572-8B77-CDE0765F9C55",
+         "title": "Two",
+         "url": "http://127.0.0.1:8123/a/two"
+      }, {
+         "folder": false,
+         "guid": "99E751DF-5611-8F20-B4E6-6A627477CE38",
+         "parent": "FB2BF163-0C58-8C2E-8079-A619A54E6367",
+         "title": "One",
+         "url": "http://127.0.0.1:8123/a/one"
+      }, {
+         "folder": false,
+         "guid": "32C9043A-18E4-8E86-9936-2FB98B813308",
+         "parent": "",
+         "title": "Top",
+         "url": "http://127.0.0.1:8123/a/top"
+      } ],
+      "Default/default-space": [  ],
+      "Work/48AEE22D-6660-87BD-B95C-6C52C3DE75A2": [ {
+         "folder": true,
+         "guid": "173F3617-E2D1-84C8-A0E9-58E8749233AF",
+         "parent": "",
+         "title": "Tools",
+         "url": ""
+      }, {
+         "folder": false,
+         "guid": "02CBBD18-1B30-8532-A5D8-080F538AFCC6",
+         "parent": "173F3617-E2D1-84C8-A0E9-58E8749233AF",
+         "title": "Tool",
+         "url": "http://127.0.0.1:8123/b/tool"
+      } ]
+   },
+   "counts": {
+      "bookmarks": 4,
+      "folders": 3,
+      "pins": 4,
+      "rules": 2,
+      "spaces": 3
+   },
+   "default_space": "default-space",
+   "pin_scope": "space",
+   "pins": {
+      "Default/96E74A3F-6426-80B9-99F2-2C1E09CB8591": [ {
+         "guid": "1D8B8127-BC91-88C3-AEB6-7FE5685F8495",
+         "title": "Profile pin one",
+         "url": "http://127.0.0.1:8123/p/profile-one"
+      }, {
+         "guid": "A0BAAEBA-18D5-8FC5-9DDC-BEB6E9FEE6EE",
+         "title": "Space pin",
+         "url": "http://127.0.0.1:8123/p/space-only"
+      } ],
+      "Default/default-space": [ {
+         "guid": "9F3DB0BF-A3BF-875F-A540-6D7073595AD0",
+         "title": "Profile pin one",
+         "url": "http://127.0.0.1:8123/p/profile-one"
+      } ],
+      "Work/48AEE22D-6660-87BD-B95C-6C52C3DE75A2": [ {
+         "guid": "77D5E3FE-1059-8AB6-BDE5-8FB2D6382A9B",
+         "title": "Profile pin work",
+         "url": "http://127.0.0.1:8123/p/profile-work"
+      } ]
+   },
+   "profiles": [ {
+      "available": true,
+      "display_name": "Person 1",
+      "id": "Default"
+   }, {
+      "available": true,
+      "display_name": "Work",
+      "id": "Work"
+   } ],
+   "rules": [ {
+      "ask": true,
+      "host": "*.beta.test",
+      "id": "8C641B76-1DEA-8CAF-99F0-65FE67601CD8",
+      "path_prefix": "/docs",
+      "sort_order": 0,
+      "space": "48AEE22D-6660-87BD-B95C-6C52C3DE75A2"
+   }, {
+      "ask": false,
+      "host": "alpha.test",
+      "id": "68183B09-7141-8052-94C9-067DB6BD7D15",
+      "path_prefix": "(any)",
+      "sort_order": 0,
+      "space": "96E74A3F-6426-80B9-99F2-2C1E09CB8591"
+   } ],
+   "spaces": [ {
+      "color": "#3A6FF8",
+      "icon": "phi:phi-icon-view-grid-add",
+      "id": "default-space",
+      "name": "Default",
+      "profile": "Default"
+   }, {
+      "color": "#2B7BB9",
+      "icon": "phi:phi-icon-mail",
+      "id": "96E74A3F-6426-80B9-99F2-2C1E09CB8591",
+      "name": "Alpha",
+      "profile": "Default"
+   }, {
+      "color": "#F25C54",
+      "icon": "phi:phi-icon-star",
+      "id": "48AEE22D-6660-87BD-B95C-6C52C3DE75A2",
+      "name": "Beta",
+      "profile": "Work"
+   } ]
+}

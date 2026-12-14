@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "agent_notifications": {
+      "cards": [
+        {
+          "id": "agent-notification:6F9619FF-8B86-4011-B42D-00C04FC964FF",
+          "title": "Ready <b>to</b> review",
+          "message": "The report is done.\nOpen it?",
+          "button": "Review"
+        },
+        {
+          "id": "agent-notification:00112233-4455-4677-8899-AABBCCDDEEFF",
+          "title": "Trip ideas",
+          "message": "I can compare prices.",
+          "button": "Run"
+        }
+      ],
+      "current": 1,
+      "shown": true
+    }
+  }
+}

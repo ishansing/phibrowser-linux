@@ -1,0 +1,90 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The Space chooser, as Mac's SpaceChooserView.swift: black at
+ * 40% over the whole window (:66), a box 300 wide plus 8 around its rows
+ * (:71-72), corner 16 with a faint edge and a shadow of radius 22 eight down
+ * (:75-81), in the current Space's sidebar colour (its window overlay
+ * background, PhiChromiumCoordinator.swift:2226-2230). Rows 38 high, 6 apart,
+ * corner 10, padding 12, a 16 icon and the name in medium weight; the current
+ * Space's "Current" small at 60% (:127-145). The list hugs its rows up to 360
+ * and scrolls past that (:157-166). The selected row: the accent at 22% and a
+ * 2 line of the accent at 90% (:121-149).
+ */
+.space-chooser-scrim {
+  position: fixed;
+  z-index: 4;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 40%);
+}
+
+.space-chooser {
+  box-sizing: border-box;
+  width: 316px;
+  padding: 8px;
+  border-radius: 16px;
+  background: light-dark(var(--space-sidebar-light), var(--space-sidebar-dark));
+  box-shadow:
+    0 8px 22px rgb(0 0 0 / 28%),
+    inset 0 0 0 1px light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 8%));
+}
+
+.space-chooser-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+  outline: none;
+}
+
+.space-chooser-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: light-dark(var(--row-bg-light), var(--row-bg-dark));
+  color: light-dark(var(--row-fg-light), var(--row-fg-dark));
+  cursor: default;
+}
+
+.space-chooser-row[aria-selected='true'] {
+  background: rgb(from var(--accent) r g b / 22%);
+  box-shadow: inset 0 0 0 2px rgb(from var(--accent) r g b / 90%);
+  color: var(--menu-fg);
+}
+
+.space-chooser-icon {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+}
+
+.space-chooser-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.space-chooser-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-chooser-current {
+  flex: none;
+  font-size: 11px;
+  opacity: 0.6;
+}

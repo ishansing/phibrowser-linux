@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "pinned": {
+      "items": [
+        {
+          "guid": "4F2A-1",
+          "title": "Saved title",
+          "url": "https://example.com/",
+          "icon": "",
+          "tab": 101,
+          "active": true,
+          "unloaded": false,
+          "favicon": 3,
+          "stored": 0
+        },
+        {
+          "guid": "9C07-2",
+          "title": "Saved",
+          "url": "https://example.org/",
+          "icon": "phi:phi-icon-mail",
+          "tab": 0,
+          "active": false,
+          "unloaded": false,
+          "favicon": 0,
+          "stored": 2718
+        }
+      ]
+    }
+  }
+}

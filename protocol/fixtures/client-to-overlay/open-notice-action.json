@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "open",
+  "id": 10,
+  "kind": "notice",
+  "text": "2 tabs auto archived.",
+  "action": "View Archive",
+  "timeout_ms": 3000,
+  "x": 700,
+  "y": 12
+}

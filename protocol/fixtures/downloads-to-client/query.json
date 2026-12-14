@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "type": "downloads_query",
+  "request": 3,
+  "profileIds": ["Default", "Profile 2"]
+}

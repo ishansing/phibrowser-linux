@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "signedIn",
+  "new_tab": "ntp",
+  "settings_profile": "",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "sync": {
+    "state": "ready",
+    "set_up": "hidden",
+    "keyring": "usable",
+    "devices": "loading",
+    "device_list": [],
+    "start_over": {
+      "join_request_id": "join-1",
+      "name": "Work Laptop",
+      "platform": "linux",
+      "verification_code": "7K2M-QX9P",
+      "created_ms": 1765440000000,
+      "execute_after_ms": 1765612800000,
+      "approvable": true
+    },
+    "start_over_answering": true
+  }
+}

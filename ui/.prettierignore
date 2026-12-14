@@ -1,0 +1,5 @@
+dist
+node_modules
+package-lock.json
+src/app/phi-icons.generated.ts
+src/app/emoji-catalog.generated.ts

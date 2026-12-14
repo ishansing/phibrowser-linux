@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "guest",
+  "sign_in_supported": false,
+  "new_tab": "ntp",
+  "settings_profile": "",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": []
+}

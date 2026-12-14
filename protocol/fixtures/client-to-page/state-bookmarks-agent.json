@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "bookmarks": {
+      "shown": true,
+      "title": "Work",
+      "expanded": true,
+      "items": [
+        {
+          "guid": "B-1",
+          "title": "Docs",
+          "url": "https://example.com/docs",
+          "folder": false,
+          "level": 1,
+          "expanded": false,
+          "tab": 101,
+          "active": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 0,
+          "stored": 0,
+          "agent": true
+        },
+        {
+          "guid": "B-2",
+          "title": "Left",
+          "url": "https://example.com/left",
+          "folder": false,
+          "level": 1,
+          "expanded": false,
+          "tab": 102,
+          "active": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 0,
+          "stored": 0,
+          "panes": [
+            {
+              "url": "https://example.com/right",
+              "title": "Right",
+              "stored": 0,
+              "tab": 103,
+              "favicon": 0,
+              "unloaded": false,
+              "audible": false,
+              "muted": false,
+              "agent": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

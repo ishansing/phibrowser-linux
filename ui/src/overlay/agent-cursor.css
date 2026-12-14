@@ -1,0 +1,224 @@
+/* Copyright 2026 Phinomenon Inc.
+   Licensed under the Apache License, Version 2.0; see the LICENSE file. */
+
+/*
+ * The agent's cursor and input effects (AgentCursor.tsx; Mac AgentSpaceOverlayView.swift). The
+ * layer fills the fog's box, so a point is the page's own; above the fog's wash, under the pill
+ * (which is a later sibling), and it takes no input.
+ */
+.agent-cursor-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.agent-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition-property: transform;
+  will-change: transform;
+}
+
+.agent-cursor svg {
+  position: absolute;
+  overflow: visible;
+}
+
+/* The fill follows the Space's colour, the border its darker shade (:141-166). */
+.agent-cursor-top {
+  stop-color: light-dark(var(--cursor-top-light), var(--cursor-top-dark));
+}
+
+.agent-cursor-bottom {
+  stop-color: light-dark(var(--cursor-bottom-light), var(--cursor-bottom-dark));
+}
+
+.agent-cursor-border {
+  /* The design's 1 px border, in the glyph's own units (:123). */
+  stroke: light-dark(var(--cursor-border-light), var(--cursor-border-dark));
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+
+/* The effects are in the accent colour (:688-690). */
+.agent-effect {
+  --effect-color: AccentColor;
+
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* Click: a dot fading in 0.35 s over two rings (:696-731). */
+.agent-effect-dot {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  background: var(--effect-color);
+  border-radius: 50%;
+  animation: agent-effect-dot-fade 0.35s linear forwards;
+}
+
+.agent-effect-ring {
+  position: absolute;
+  top: calc(var(--ring-radius) * -1);
+  left: calc(var(--ring-radius) * -1);
+  box-sizing: border-box;
+  width: calc(var(--ring-radius) * 2);
+  height: calc(var(--ring-radius) * 2);
+  border: 2.5px solid var(--effect-color);
+  border-radius: 50%;
+  opacity: 0;
+  animation: agent-effect-ring-grow 0.5s ease-out forwards;
+}
+
+.agent-effect-ring:nth-of-type(2) {
+  animation-delay: 0.14s;
+}
+
+@keyframes agent-effect-dot-fade {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes agent-effect-ring-grow {
+  0% {
+    opacity: 0;
+    scale: 0.25;
+  }
+
+  25% {
+    opacity: 0.85;
+  }
+
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+
+/* Type: an outline pulsing twice, three dots blinking under its trailing edge (:742-796). */
+.agent-effect-type {
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--effect-color) 7%, transparent);
+  border: 2px solid var(--effect-color);
+  border-radius: 7px;
+  animation:
+    agent-effect-pulse 0.4s ease-in-out 4 alternate,
+    agent-effect-fade-out 0.25s linear 1.6s forwards;
+}
+
+.agent-effect-typing-dot {
+  position: absolute;
+  top: calc(100% + 9px);
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  background: var(--effect-color);
+  border-radius: 50%;
+  opacity: 0.2;
+  animation: agent-effect-blink 0.6s linear 3;
+}
+
+@keyframes agent-effect-pulse {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.45;
+  }
+}
+
+@keyframes agent-effect-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes agent-effect-blink {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Scroll: three chevrons drifting 34 in the scroll's direction over 0.55 s, 0.12 s apart (:803-835). */
+.agent-effect-chevron {
+  position: absolute;
+  top: -5px;
+  left: -10px;
+  overflow: visible;
+  opacity: 0;
+  animation: agent-effect-drift-down 0.55s ease-in-out backwards;
+  animation-fill-mode: both;
+}
+
+.agent-effect-chevron path {
+  stroke: var(--effect-color);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agent-effect-scroll[data-direction='up'] .agent-effect-chevron {
+  animation-name: agent-effect-drift-up;
+}
+
+/* From half the travel back to the full travel (:821-823). The third chevron starts 0.24 s in. */
+@keyframes agent-effect-drift-down {
+  0% {
+    opacity: 0;
+    translate: 0 -17px;
+  }
+
+  35% {
+    opacity: 0.9;
+  }
+
+  100% {
+    opacity: 0;
+    translate: 0 34px;
+  }
+}
+
+@keyframes agent-effect-drift-up {
+  0% {
+    opacity: 0;
+    translate: 0 17px;
+  }
+
+  35% {
+    opacity: 0.9;
+  }
+
+  100% {
+    opacity: 0;
+    translate: 0 -34px;
+  }
+}
+
+/* The system's reduce-motion: the cursor jumps and the effects are not played. */
+@media (prefers-reduced-motion: reduce) {
+  .agent-cursor {
+    transition: none;
+  }
+
+  .agent-effect {
+    display: none;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "type": "set_sync_setup_choose_profile",
+  "profile": "Profile 1",
+  "account_profile": "acct-work"
+}

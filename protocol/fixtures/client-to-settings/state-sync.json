@@ -1,0 +1,45 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "signedIn",
+  "new_tab": "ntp",
+  "settings_profile": "",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "sync": {
+    "state": "needs_join",
+    "report": {
+      "problem": "unnamed_failure",
+      "status": "none",
+      "failed_rounds": 3,
+      "last_success_ms": 1765584000000
+    },
+    "set_up": "enabled",
+    "keyring": "usable",
+    "key_store_locked": true,
+    "devices": "listed",
+    "device_list": [
+      {
+        "name": "Seed Device",
+        "platform": "macos",
+        "status": "active",
+        "created_ms": 1765000000000
+      },
+      {
+        "name": "Old Laptop",
+        "platform": "linux",
+        "status": "revoked",
+        "created_ms": 1764000000000,
+        "revoked_ms": 1765500000000,
+        "this_device": true
+      }
+    ]
+  }
+}

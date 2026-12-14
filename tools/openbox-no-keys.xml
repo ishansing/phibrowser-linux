@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The window manager the verification driver starts (verify_driver.py).
+     openbox's default config binds Ctrl+Alt+Left/Right to "switch desktop",
+     which the product's Space keys use: a driven key never
+     reaches the browser. Two key bindings (Alt+F4, close; Alt+F9, minimize), one desktop. The one mouse
+     binding is the drag of a title bar, which moves the window: a scenario
+     with two windows puts them side by side with a real drag, as a user
+     does (verify_driver.Session.move_window). The drag of the right edge,
+     the bottom handle or the bottom-right grip resizes it. -->
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <desktops>
+    <number>1</number>
+  </desktops>
+  <keyboard>
+    <!-- Alt+F4 closes the window that has the keyboard, as a title bar's
+         close button does (the onboarding feature: closing that window ends
+         the program). Product chords use Ctrl, never Alt+F4. -->
+    <keybind key="A-F4">
+      <action name="Close"/>
+    </keybind>
+    <!-- Alt+F9 minimizes it, as a title bar's minimize button does (the
+         onboarding window must stay). -->
+    <keybind key="A-F9">
+      <action name="Iconify"/>
+    </keybind>
+  </keyboard>
+  <mouse>
+    <context name="Titlebar">
+      <mousebind button="Left" action="Drag">
+        <action name="Move"/>
+      </mousebind>
+    </context>
+    <context name="BRCorner">
+      <mousebind button="Left" action="Drag">
+        <action name="Resize"/>
+      </mousebind>
+    </context>
+    <context name="Handle">
+      <mousebind button="Left" action="Drag">
+        <action name="Resize"/>
+      </mousebind>
+    </context>
+    <context name="Bottom">
+      <mousebind button="Left" action="Drag">
+        <action name="Resize"/>
+      </mousebind>
+    </context>
+    <context name="Right">
+      <mousebind button="Left" action="Drag">
+        <action name="Resize"/>
+      </mousebind>
+    </context>
+  </mouse>
+</openbox_config>

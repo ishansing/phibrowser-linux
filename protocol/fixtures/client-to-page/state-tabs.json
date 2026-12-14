@@ -1,0 +1,58 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "tabs": {
+      "items": [
+        {
+          "id": 101,
+          "title": "Example Domain",
+          "url": "https://example.com/",
+          "visible_url": "https://example.com/",
+          "active": true,
+          "loading": false,
+          "unloaded": false,
+          "audible": false,
+          "muted": false,
+          "favicon": 3
+        },
+        {
+          "id": 102,
+          "title": "Playing",
+          "url": "https://example.org/video",
+          "visible_url": "https://example.org/next",
+          "active": false,
+          "loading": true,
+          "unloaded": false,
+          "audible": true,
+          "muted": false,
+          "favicon": 0
+        },
+        {
+          "id": 103,
+          "title": "",
+          "url": "https://example.net/dormant",
+          "visible_url": "https://example.net/dormant",
+          "active": false,
+          "loading": false,
+          "unloaded": true,
+          "audible": false,
+          "muted": true,
+          "favicon": 1
+        }
+      ]
+    },
+    "nav": {
+      "url": "https://example.com/",
+      "copy_url": "https://example.com/",
+      "title": "Example Domain",
+      "not_secure": "",
+      "can_go_back": true,
+      "can_go_forward": false,
+      "loading": false,
+      "reader": false,
+      "page_color": "",
+      "progress": 1
+    }
+  }
+}

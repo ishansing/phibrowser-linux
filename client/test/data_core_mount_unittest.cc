@@ -343,6 +343,9 @@ class ScriptedCore final : public runtime::CoreApi {
     }
     *out = polls_.front().bytes;
     polls_.pop_front();
+    // WaitUntilAllTaken waits for this: after a close the pump polls no
+    // more, so no later empty poll would wake it.
+    changed_.notify_all();
     return CoreStatus::kOk;
   }
   CoreStatus Cancel(uint64_t, uint64_t, bool*) override {

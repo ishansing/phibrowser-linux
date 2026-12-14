@@ -28,7 +28,7 @@ not published. The last column says what each check does without it.
 | Command | What it checks | In a plain clone |
 |---|---|---|
 | `python3 build-client.py` | The build itself, with the library checks and the load test (below). | Runs. |
-| `python3 build-client.py --test` | The client's unit tests and the shared core's own tests. | Runs; needs googletest (`BUILD.md`, section 6). |
+| `python3 build-client.py --test` | The client's unit tests and the shared core's own tests. The unit tests run as googletest shards side by side (`PHI_TEST_SHARDS=<n>` sets how many; 1 runs them in one process). | Runs; needs googletest (`BUILD.md`, section 6). |
 | `python3 build-client.py --sanitize` | The unit tests under AddressSanitizer and UndefinedBehaviorSanitizer. | Runs; needs googletest. |
 | `python3 build-client.py --check-fast` | What the pre-commit hook checks, building nothing: clang-format, ASCII, the text catalogs, the data core's includes, that `.clang-format` and `.clang-tidy` equal the shared core's, and the page's types, ESLint, Stylelint and Prettier check. | Runs everything but clang-format, which is the framework's; one line says it was left out. |
 | `python3 build-client.py --check` | The check before review: `--check-fast`, then the x64 library, the unit tests, the sanitized unit tests, clang-tidy, shellcheck, every `tools/*_test.py` and `datacore/tools/*_test.py`, and the page tests with coverage. | Runs everything but clang-format and clang-tidy, one line each, and ends with a line saying the check was partial. Needs shellcheck and googletest. |

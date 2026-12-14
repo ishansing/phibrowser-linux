@@ -2656,5 +2656,150 @@ class RunAllTest(unittest.TestCase):
                 build_client.run_all(commands, 2))
 
 
+# A stand-in for the unit-test binary: googletest's listing, sharding
+# variables and result lines, for FAKE_TESTS tests of which one is disabled.
+# FAKE_<what>_<shard index> makes that shard fail, crash, hang or run nothing.
+FAKE_GTEST = r'''#!/usr/bin/env python3
+import os, signal, sys, time
+count = int(os.environ["FAKE_TESTS"])
+if sys.argv[1:] == ["--gtest_list_tests"]:
+    print("Suite.")
+    for i in range(count + int(os.environ.get("FAKE_UNRUN", "0"))):
+        print("  T%d  # GetParam() = %d" % (i, i))
+    print("  DISABLED_Off")
+    print("DISABLED_Suite.\n  T0")
+    sys.exit(0)
+total = int(os.environ.get("GTEST_TOTAL_SHARDS", "1"))
+index = int(os.environ.get("GTEST_SHARD_INDEX", "0"))
+mine = [i for i in range(count) if i % total == index]
+if os.environ.get("FAKE_EMPTY_%d" % index):
+    mine = []
+if os.environ.get("FAKE_HANG_%d" % index):
+    time.sleep(60)
+print("[==========] Running %d tests from 1 test suite." % len(mine))
+sys.stdout.flush()
+if os.environ.get("FAKE_BYTES_%d" % index):
+    sys.stdout.buffer.write(b"not text: \xff\xfe\n")
+    sys.stdout.flush()
+if os.environ.get("FAKE_CRASH_%d" % index):
+    os.kill(os.getpid(), signal.SIGSEGV)
+for i in mine:
+    print("[       OK ] Suite.T%d (0 ms)" % i)
+    sys.stdout.flush()
+    sys.stderr.write("shard %d says T%d\n" % (index, i))
+    sys.stderr.flush()
+print("[==========] %d test%s from 1 test suite ran. (0 ms total)" % (
+    len(mine), "" if len(mine) == 1 else "s"))
+sys.exit(1 if os.environ.get("FAKE_FAIL_%d" % index) else 0)
+'''
+
+
+class RunUnitTestsTest(TempDirTest):
+    """run_unit_tests: the unit-test binary as googletest shards side by
+    side, each shard's output whole and in shard order."""
+
+    def setUp(self):
+        super().setUp()
+        self.binary = self.write("phi_client_tests", FAKE_GTEST)
+        os.chmod(self.binary, 0o755)
+        self.env = unittest.mock.patch.dict(os.environ, {"FAKE_TESTS": "7"})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def run_tests(self, shards, timeout=30):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            try:
+                build_client.run_unit_tests(self.binary, shards,
+                                            timeout=timeout)
+            except SystemExit as exit:
+                return str(exit.code), out.getvalue()
+        return None, out.getvalue()
+
+    def test_each_shard_prints_whole_in_order_then_one_total_line(self):
+        failure, output = self.run_tests(3)
+        self.assertIsNone(failure)
+        # Shard 0 runs T0, T3, T6; shard 1 T1, T4; shard 2 T2, T5. A
+        # shard's stderr stays among its own lines.
+        lines = [line for line in output.splitlines()
+                 if "OK ]" in line or "says" in line]
+        self.assertEqual(
+            ["[       OK ] Suite.T0 (0 ms)", "shard 0 says T0",
+             "[       OK ] Suite.T3 (0 ms)", "shard 0 says T3",
+             "[       OK ] Suite.T6 (0 ms)", "shard 0 says T6",
+             "[       OK ] Suite.T1 (0 ms)", "shard 1 says T1",
+             "[       OK ] Suite.T4 (0 ms)", "shard 1 says T4",
+             "[       OK ] Suite.T2 (0 ms)", "shard 2 says T2",
+             "[       OK ] Suite.T5 (0 ms)", "shard 2 says T5"], lines)
+        self.assertRegex(output.splitlines()[-1],
+                         r"^build-client: 7 tests ran in 3 shards in "
+                         r"[0-9.]+ s$")
+
+    def assertFails(self, environ, says, shards=3, timeout=30):
+        with unittest.mock.patch.dict(os.environ, environ):
+            failure, output = self.run_tests(shards, timeout=timeout)
+        self.assertIsNotNone(failure, output)
+        self.assertIn(says, failure)
+        self.assertNotIn("tests ran in", output)
+        return output
+
+    def test_a_failed_shard_fails_the_run_and_its_output_is_printed(self):
+        output = self.assertFails({"FAKE_FAIL_1": "1"},
+                                  "shard 1 of 3 failed (exit status 1)")
+        self.assertIn("shard 1 says T4", output)
+        self.assertIn("shard 2 says T5", output)
+
+    def test_output_that_is_not_text_is_printed_not_fatal(self):
+        with unittest.mock.patch.dict(os.environ, {"FAKE_BYTES_1": "1"}):
+            failure, output = self.run_tests(3)
+        self.assertIsNone(failure)
+        self.assertIn("not text: ", output)
+
+    def test_a_crashed_shard_fails_the_run(self):
+        self.assertFails({"FAKE_CRASH_2": "1"},
+                         "shard 2 of 3 failed (signal SIGSEGV)")
+
+    def test_a_hung_shard_is_killed_and_fails_the_run(self):
+        started = time.monotonic()
+        self.assertFails({"FAKE_HANG_0": "1"},
+                         "shard 0 of 3 did not end within 1 s", timeout=1)
+        self.assertLess(time.monotonic() - started, 30)
+
+    def test_a_shard_that_ran_nothing_fails_the_run(self):
+        self.assertFails({"FAKE_EMPTY_1": "1"}, "shard 1 of 3 ran no tests")
+
+    def test_fewer_tests_than_the_binary_lists_fail_the_run(self):
+        self.assertFails({"FAKE_UNRUN": "2"},
+                         "the shards ran 7 tests, the binary lists 9")
+
+    def test_one_shard_runs_the_binary_alone_without_sharding(self):
+        with unittest.mock.patch.dict(os.environ, {"FAKE_EMPTY_0": "1"}):
+            # Alone it is today's run: its result is its exit status, and
+            # it inherits no shard variables (else shard 0 of 1 would be
+            # told; FAKE_EMPTY_0 would apply either way).
+            failure, _ = self.run_tests(1)
+        self.assertIsNone(failure)
+        with unittest.mock.patch.dict(os.environ, {"FAKE_FAIL_0": "1"}):
+            failure, _ = self.run_tests(1)
+        self.assertIsNotNone(failure)
+
+
+class TestShardsTest(unittest.TestCase):
+    """test_shards: how many shards the unit tests run in."""
+
+    def test_the_default_is_sixteen(self):
+        self.assertEqual(16, build_client.test_shards({}))
+
+    def test_the_environment_names_another_number(self):
+        self.assertEqual(1, build_client.test_shards({"PHI_TEST_SHARDS": "1"}))
+        self.assertEqual(40,
+                         build_client.test_shards({"PHI_TEST_SHARDS": "40"}))
+
+    def test_anything_but_a_positive_integer_is_refused(self):
+        for value in ("0", "-2", "x", ""):
+            with self.subTest(value=value), self.assertRaises(SystemExit):
+                build_client.test_shards({"PHI_TEST_SHARDS": value})
+
+
 if __name__ == "__main__":
     unittest.main()

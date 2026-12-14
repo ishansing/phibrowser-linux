@@ -21,6 +21,7 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <vector>
@@ -105,8 +106,12 @@ pid_t StartMiddle(const char* mode,
   const std::string exe = "/proc/self/exe";
   const std::string filter = std::string("--gtest_filter=") + kChildTest;
   std::vector<std::string> env_strings;
+  // Not the parent's gtest settings: under a shard the middle would run only
+  // its share of the filter, which may leave out the one test it is to run.
   for (char** e = environ; *e; ++e) {
-    env_strings.emplace_back(*e);
+    if (std::string_view(*e).substr(0, 6) != "GTEST_") {
+      env_strings.emplace_back(*e);
+    }
   }
   env_strings.push_back(std::string(kChildMode) + "=" + mode);
   env_strings.push_back(std::string(kChildPidFd) + "=" +

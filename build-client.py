@@ -53,6 +53,12 @@ there is refused.
 --install copies the library next to the chrome binary in CHROME_OUT_DIR,
 where the framework looks for it. --test builds and runs the client's unit
 tests on the host instead (googletest from the framework's checkout).
+They run as TEST_SHARDS googletest shards side by side; the environment
+variable PHI_TEST_SHARDS, a positive integer, sets the number, and 1 runs
+the binary as one process. Each shard's output is printed whole, in shard
+order; a shard that fails, crashes, outlasts TEST_SHARD_TIMEOUT or runs no
+test fails the run, and so does a total other than the tests the binary
+lists.
 --sanitize runs them under AddressSanitizer and UndefinedBehaviorSanitizer
 instead (-fno-sanitize-recover=all: any report fails the run), building in
 out/<host arch>-sanitize (or <--out>-sanitize) so the normal objects stay as
@@ -110,15 +116,18 @@ tests while ui/src has no file. --check-fast checks whatever is there.
 
 import argparse
 import concurrent.futures
+import contextlib
 import hashlib
 import json
 import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import types
 
 REPO_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -196,6 +205,17 @@ BUILD_DEFINE = build_number.DEFINE
 # and the staging tenant (tools/library_channel.py has the list and why).
 RELEASE_FORBIDDEN = library_channel.RELEASE_FORBIDDEN
 TEST_BINARY = "phi_client_tests"
+# The unit tests run as this many googletest shards side by side unless the
+# environment variable names another number (1: one process, one test after
+# the other, as when chasing one failure).
+TEST_SHARDS = 16
+TEST_SHARDS_ENV = "PHI_TEST_SHARDS"
+# A shard still running after this many seconds is killed and fails the run.
+TEST_SHARD_TIMEOUT = 900
+# googletest's last line of a run: "[==========] 12 tests from 3 test suites
+# ran. (40 ms total)".
+TEST_RAN_LINE = re.compile(
+    r"^\[==========\] (\d+) tests? from \d+ test suites? ran\.", re.M)
 # The system package (apt install clang-tidy-18); .clang-tidy configures it.
 CLANG_TIDY = "clang-tidy-18"
 # The most clang-tidy processes one run starts at a time, unless the
@@ -1166,15 +1186,119 @@ def run_all(commands, jobs):
         return list(pool.map(run_one, commands))
 
 
+def test_shards(environ):
+    """How many googletest shards the unit tests run in."""
+    return positive_setting(environ, TEST_SHARDS_ENV, TEST_SHARDS)
+
+
+def positive_setting(environ, name, default):
+    """The positive integer the environment variable |name| holds, else
+    |default|; anything else fails."""
+    setting = environ.get(name)
+    if setting is None:
+        return default
+    if not re.fullmatch("[0-9]+", setting) or int(setting) == 0:
+        fail("%s must be a positive integer, not %r" % (name, setting))
+    return int(setting)
+
+
+def run_unit_tests(binary, shards, timeout=TEST_SHARD_TIMEOUT):
+    """Runs the unit-test binary as |shards| googletest shards side by side
+    (GTEST_TOTAL_SHARDS, GTEST_SHARD_INDEX); 1 runs it alone, as one
+    process. Each shard's output (stdout and stderr in one file, in the
+    order written) is printed whole, in shard order, as soon as it and the
+    shards before it have ended; then one line with the number of tests,
+    the shards and the wall time. Fails on a shard that failed, crashed or
+    outlasted |timeout| seconds, and when the shards together ran another
+    number of tests than the binary lists (a shard that ran nothing is a
+    failure, not a pass)."""
+    if shards == 1:
+        run([binary])
+        return
+    started = time.monotonic()
+    expected = listed_tests(binary)
+
+    def run_shard(index):
+        environ = dict(os.environ, GTEST_TOTAL_SHARDS=str(shards),
+                       GTEST_SHARD_INDEX=str(index))
+        # A byte that is not text (a test may print one) is shown escaped,
+        # not fatal to the run.
+        with tempfile.TemporaryFile("w+", errors="backslashreplace") as out:
+            # A session of its own: a hung shard is killed with the helpers
+            # its tests started.
+            process = subprocess.Popen([binary], stdout=out,
+                                       stderr=subprocess.STDOUT, env=environ,
+                                       start_new_session=True)
+            try:
+                status = process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+                status = None
+            out.seek(0)
+            return status, out.read()
+
+    failed = []
+    ran = 0
+    with concurrent.futures.ThreadPoolExecutor(shards) as pool:
+        for index, future in enumerate(
+                [pool.submit(run_shard, index) for index in range(shards)]):
+            status, output = future.result()
+            sys.stdout.write(output)
+            sys.stdout.flush()
+            counts = TEST_RAN_LINE.findall(output)
+            if status is None:
+                failed.append("shard %d of %d did not end within %d s" % (
+                    index, shards, timeout))
+            elif status != 0:
+                failed.append("shard %d of %d failed (%s)" % (
+                    index, shards, exit_text(status)))
+            elif len(counts) != 1 or int(counts[0]) == 0:
+                failed.append("shard %d of %d ran no tests" % (index, shards))
+            ran += sum(int(count) for count in counts)
+    if not failed and ran != expected:
+        failed.append("the shards ran %d tests, the binary lists %d" % (
+            ran, expected))
+    if failed:
+        fail("unit tests: " + "; ".join(failed))
+    print("build-client: %d tests ran in %d shards in %.1f s" % (
+        ran, shards, time.monotonic() - started))
+
+
+def exit_text(status):
+    """A process's exit status in words: a signal by its name."""
+    if status < 0:
+        with contextlib.suppress(ValueError):
+            return "signal %s" % signal.Signals(-status).name
+        return "signal %d" % -status
+    return "exit status %d" % status
+
+
+def listed_tests(binary):
+    """The number of tests the binary runs: those --gtest_list_tests names,
+    less the disabled ones (a suite or a test named DISABLED_...)."""
+    listing = subprocess.run([binary, "--gtest_list_tests"],
+                             stdout=subprocess.PIPE, text=True)
+    if listing.returncode != 0:
+        fail("failed (%d): %s --gtest_list_tests" % (listing.returncode,
+                                                     binary))
+    count, suite_disabled = 0, False
+    for line in listing.stdout.splitlines():
+        if not line.strip():
+            continue
+        name = line.split("#")[0].strip()
+        if not line.startswith(" "):
+            suite_disabled = name.startswith("DISABLED_")
+        elif not suite_disabled and not name.startswith("DISABLED_"):
+            count += 1
+    return count
+
+
 def tidy_jobs():
     """How many clang-tidy processes to run at a time."""
-    setting = os.environ.get(TIDY_JOBS_ENV)
-    if setting is None:
-        return min(os.cpu_count() or 4, TIDY_JOBS_CAP)
-    if not re.fullmatch("[0-9]+", setting) or int(setting) == 0:
-        fail("%s must be a positive integer, not %r" % (TIDY_JOBS_ENV,
-                                                        setting))
-    return int(setting)
+    return positive_setting(os.environ, TIDY_JOBS_ENV,
+                            min(os.cpu_count() or 4, TIDY_JOBS_CAP))
 
 
 def tidy_store_dir():
@@ -1886,6 +2010,7 @@ def main():
         return
 
     if args.test or args.sanitize:
+        shards = test_shards(os.environ)
         test = plan.test
         if args.sanitize:  # The editor's database keeps the plain commands.
             test = plan_build(framework, args.arch, args.out, sanitize=True,
@@ -1906,7 +2031,7 @@ def main():
         run([test.clang] + test.target_flags + test.link_flags +
             ["--ld-path=" + test.llvm.lld, "-pthread"] + objs + codec_objs +
             DATACORE_LIBRARIES + [archive, "-o", binary])
-        run([binary])
+        run_unit_tests(binary, shards)
         if args.test:
             run_core_tests(core, test)
             # Built beside the tests (never part of the library): the tool

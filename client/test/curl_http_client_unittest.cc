@@ -1178,6 +1178,20 @@ class StreamCurlHttpClientTest : public AnyThreadCurlHttpClientTest {
     }
   };
 
+  // Ends the client when it goes, which is before the records declared
+  // ahead of it: the client's destructor returns only when no callback can
+  // come any more, so a stream still open (an endless one, or any on an
+  // ASSERT's early return) never writes into a record that is gone.
+  class EndsTheClientFirst {
+   public:
+    explicit EndsTheClientFirst(std::unique_ptr<CurlHttpClient>& client)
+        : client_(client) {}
+    ~EndsTheClientFirst() { client_.reset(); }
+
+   private:
+    std::unique_ptr<CurlHttpClient>& client_;
+  };
+
   // GET /closed?id=X on a separate client: whether the server saw that
   // stream's connection closed.
   bool ServerSawClosed(const std::string& id) {
@@ -1199,6 +1213,7 @@ class StreamCurlHttpClientTest : public AnyThreadCurlHttpClientTest {
 TEST_F(StreamCurlHttpClientTest, TheHeadComesBeforeTheBody) {
   MakeAnyThreadClient();
   StreamRecord record;
+  const EndsTheClientFirst ends_first(client_);
   const auto start = Clock::now();
   client_->OpenStream(Get(suite_server->HttpUrl("/head-then-pause?ms=1000")),
                       record.Callbacks());
@@ -1231,6 +1246,7 @@ TEST_F(StreamCurlHttpClientTest, TheHeadCarriesEveryFieldAndSkipsA1xxHead) {
   client_->OpenStream(Get(suite_server->HttpUrl("/stream-forever?id=t2")),
                       typed.Callbacks());
   StreamRecord early;
+  const EndsTheClientFirst ends_first(client_);
   client_->OpenStream(Get(suite_server->HttpUrl("/early-hints")),
                       early.Callbacks());
   ASSERT_TRUE(two.WaitUntil([&] { return two.ends > 0; }));
@@ -1266,6 +1282,7 @@ TEST_F(StreamCurlHttpClientTest, ARefusedConnectionEndsWithoutAHead) {
   ASSERT_NE(0, port);
   MakeAnyThreadClient();
   StreamRecord record;
+  const EndsTheClientFirst ends_first(client_);
   client_->OpenStream(
       Get("http://127.0.0.1:" + std::to_string(port) + "/stream"),
       record.Callbacks());
@@ -1280,6 +1297,7 @@ TEST_F(StreamCurlHttpClientTest, ARefusedConnectionEndsWithoutAHead) {
 TEST_F(StreamCurlHttpClientTest, ARefusedRequestEndsInsideOpenStream) {
   MakeAnyThreadClient();
   StreamRecord record;
+  const EndsTheClientFirst ends_first(client_);
   client_->OpenStream(Get("http://example.invalid/"), record.Callbacks());
   std::lock_guard<std::mutex> lock(record.mutex);
   EXPECT_EQ(std::vector<std::string>{"end"}, record.order);
@@ -1291,6 +1309,7 @@ TEST_F(StreamCurlHttpClientTest, ARefusedRequestEndsInsideOpenStream) {
 TEST_F(StreamCurlHttpClientTest, CancelMidBodyStopsEveryCallback) {
   MakeAnyThreadClient();
   StreamRecord record;
+  const EndsTheClientFirst ends_first(client_);
   const uint64_t id = client_->OpenStream(
       Get(suite_server->HttpUrl("/stream-forever?id=c4")), record.Callbacks());
   ASSERT_TRUE(record.WaitUntil([&] { return record.body.size() >= 20; }));
@@ -1312,6 +1331,7 @@ TEST_F(StreamCurlHttpClientTest, CancelMidBodyStopsEveryCallback) {
 TEST_F(StreamCurlHttpClientTest, ARedirectIsAHeadNeverFollowed) {
   MakeAnyThreadClient();
   StreamRecord record;
+  const EndsTheClientFirst ends_first(client_);
   client_->OpenStream(
       Get(suite_server->TlsUrl("/redirect?to=" +
                                suite_server->TlsUrl("/echo?landed=1"))),
@@ -1330,6 +1350,7 @@ TEST_F(StreamCurlHttpClientTest, ALargeBodyIsHandedOnWithoutACap) {
   options_.max_response_bytes = 1024;
   MakeAnyThreadClient();
   StreamRecord record;
+  const EndsTheClientFirst ends_first(client_);
   const size_t n = size_t{3} * 1024 * 1024;
   client_->OpenStream(
       Get(suite_server->HttpUrl("/chunked-big?n=" + std::to_string(n))),

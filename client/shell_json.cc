@@ -2078,15 +2078,19 @@ base::DictValue PinCellDict(const PinCell& cell) {
 base::DictValue PinnedSlice(const std::vector<PinCell>& cells) {
   base::ListValue items;
   for (const PinCell& cell : cells) {
-    // A pinned split is one item, at its first pane's
-    // place, the second pane in `panes`.
-    const std::vector<PinCell> pair = PinnedPair(cells, cell);
-    if (!pair.empty() && pair[0].record.guid != cell.record.guid) {
+    // A pinned split is one item, at its first pane's place, the other
+    // panes in `panes` in the grid's order.
+    const std::vector<PinCell> unit = PinnedUnit(cells, cell);
+    if (!unit.empty() && unit[0].record.guid != cell.record.guid) {
       continue;
     }
     base::DictValue item = PinCellDict(cell);
-    if (!pair.empty()) {
-      item.Set("panes", base::ListValue().Append(PinCellDict(pair[1])));
+    if (!unit.empty()) {
+      base::ListValue panes;
+      for (size_t i = 1; i < unit.size(); ++i) {
+        panes.Append(PinCellDict(unit[i]));
+      }
+      item.Set("panes", std::move(panes));
     }
     items.Append(std::move(item));
   }

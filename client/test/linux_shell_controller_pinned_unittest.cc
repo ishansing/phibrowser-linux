@@ -352,8 +352,10 @@ TEST_F(PinnedTest, PinSplitInTheSplitsMenuPinsBothPanesAsAPair) {
   Choose(shell, "pin_split");
   ASSERT_EQ(source_.pins.records.size(), 2u);
   EXPECT_EQ(source_.pins.records[0].url, tabs.items[1].url);
-  EXPECT_EQ(source_.pins.records[0].partner, "G2");
-  EXPECT_EQ(source_.pins.records[1].partner, "G1");
+  EXPECT_EQ(source_.pins.records[0].unit,
+            (std::vector<std::string>{"G1", "G2"}));
+  EXPECT_EQ(source_.pins.records[1].unit,
+            (std::vector<std::string>{"G1", "G2"}));
   EXPECT_EQ(
       tabs_.CountCalls("tag 100 " + std::to_string(tabs.items[1].id) + " G1"),
       1);

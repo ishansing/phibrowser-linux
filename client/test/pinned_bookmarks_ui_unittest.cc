@@ -471,19 +471,17 @@ class PinnedSplitUiTest : public PinnedBookmarksUiTest {
     tab.split_id = "s1";
     return tab;
   }
-  static PinRecord Paired(const char* guid,
-                          const char* url,
-                          const char* partner) {
+  static PinRecord Paired(const char* guid, const char* url) {
     PinRecord record = Pin(guid, url);
-    record.partner = partner;
+    record.unit = {"L", "R"};
     record.layout = "vertical";
     return record;
   }
   // A, then the pinned split L | R, both open in split s1.
   void PinnedAndOpen() {
     spaces_.counted_pins.records = {Pin("A", "https://a/"),
-                                    Paired("L", "https://l/", "R"),
-                                    Paired("R", "https://r/", "L")};
+                                    Paired("L", "https://l/"),
+                                    Paired("R", "https://r/")};
     host_.raw_tabs[kShell] = {Tab(3, "https://x/"), Pane(5, "https://l/", "L"),
                               Pane(6, "https://r/", "R")};
     RunPass(host_.raw_tabs[kShell]);
@@ -516,14 +514,14 @@ TEST_F(PinnedSplitUiTest, RestoredPanesAreThePairAgainAndClosedOnesStayCells) {
   EXPECT_EQ(Ids(pass.view.normal), (std::vector<int32_t>{3}));
   const std::vector<PinCell> cells = module_->Pinned(kShell);
   ASSERT_EQ(cells.size(), 3u);
-  EXPECT_EQ(PinnedPair(cells, cells[2]).size(), 2u);
+  EXPECT_EQ(PinnedUnit(cells, cells[2]).size(), 2u);
   EXPECT_EQ(cells[1].tab, 5);
   EXPECT_EQ(cells[2].tab, 6);
   const PinnedBookmarksUi::Pass none = RunPass({Tab(3, "https://x/")});
   EXPECT_EQ(Ids(none.view.normal), (std::vector<int32_t>{3}));
   EXPECT_EQ(module_->Pinned(kShell)[1].tab, 0);
   EXPECT_EQ(
-      PinnedPair(module_->Pinned(kShell), module_->Pinned(kShell)[1]).size(),
+      PinnedUnit(module_->Pinned(kShell), module_->Pinned(kShell)[1]).size(),
       2u);
 }
 
@@ -537,7 +535,7 @@ TEST_F(PinnedSplitUiTest, APaneThatClosesLeavesThePairWithThatPaneClosed) {
   EXPECT_EQ(Ids(pass.view.normal), (std::vector<int32_t>{3}));
   const std::vector<PinCell> cells = module_->Pinned(kShell);
   ASSERT_EQ(cells.size(), 3u);
-  EXPECT_EQ(PinnedPair(cells, cells[1]).size(), 2u);
+  EXPECT_EQ(PinnedUnit(cells, cells[1]).size(), 2u);
   EXPECT_EQ(cells[1].tab, 5);
   EXPECT_EQ(cells[2].tab, 0);
   EXPECT_EQ(spaces_.counted_pins.records.size(), 3u);
@@ -567,8 +565,9 @@ TEST_F(PinnedSplitUiTest, PinSplitPinsThePanesOfTheTabsSplit) {
   host_.splits[kShell] = {split};
   module_->PinSplit(kShell, 6);
   ASSERT_EQ(spaces_.counted_pins.records.size(), 3u);
-  EXPECT_EQ(spaces_.counted_pins.records[1].partner,
-            spaces_.counted_pins.records[2].guid);
+  EXPECT_EQ(spaces_.counted_pins.records[1].unit,
+            (std::vector<std::string>{spaces_.counted_pins.records[1].guid,
+                                      spaces_.counted_pins.records[2].guid}));
   EXPECT_GT(host_.refreshes, 0);
   // A tab in no split pins nothing.
   host_.raw_tabs[kShell] = {Tab(3, "https://x/")};

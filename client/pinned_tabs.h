@@ -23,11 +23,11 @@ struct PinRecord {
   std::string url;    // The saved URL.
   std::string title;  // The title kept when the record was made.
   std::string icon;
-  // A pinned split of two panes: the other pane's record,
-  // "" for none, and the split's layout ("vertical" side by side,
-  // "horizontal" stacked; "" for none). The store lists the pair together,
-  // this record's pane first when `partner` follows it.
-  std::string partner;
+  // A pane of a pinned split of two to four panes: the guids of every record
+  // of the split in the grid's order, this one included; empty for a pinned
+  // tab alone. The store lists them together, in that order. `layout` is the
+  // split's ("vertical" side by side, "horizontal" stacked; "" for none).
+  std::vector<std::string> unit;
   std::string layout;
 
   friend bool operator==(const PinRecord&, const PinRecord&) = default;
@@ -68,11 +68,11 @@ struct PinnedView {
   std::vector<std::pair<int32_t, std::string>> rebinds;
 };
 
-// The two cells of the pinned split `cell` is a pane of, in the grid's order:
-// the records name each other (PinRecord::partner). None
-// for a single pinned tab, and for a record whose partner is not among
-// `cells` or does not name it back: that one is a cell of its own.
-std::vector<PinCell> PinnedPair(const std::vector<PinCell>& cells,
+// The cells of the pinned split `cell` is a pane of, in the grid's order
+// (PinRecord::unit). None for a single pinned tab, and when the split is not
+// whole among `cells` (a member missing, or one naming other members): `cell`
+// is then a cell of its own.
+std::vector<PinCell> PinnedUnit(const std::vector<PinCell>& cells,
                                 const PinCell& cell);
 
 // The marker prefix of Peek tabs, which share the mark's slot but are not

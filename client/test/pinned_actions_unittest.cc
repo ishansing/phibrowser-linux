@@ -3,6 +3,7 @@
 
 #include "client/pinned_actions.h"
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <set>
 #include "client/pinned_tabs.h"
@@ -238,22 +239,23 @@ TabSplit Split(const char* id,
   return split;
 }
 
-TEST(PinnedActionsTest, PinSplitMakesTwoRecordsThatNameEachOther) {
+TEST(PinnedActionsTest, PinSplitOfTwoMakesOneUnit) {
   Fixture f;
   f.store.records = {Rec("A", "https://a/")};
   f.actions.PinSplit(At(),
                      {Pane(5, "https://l/", "s1"), Pane(6, "https://r/", "s1")},
                      Split("s1", {5, 6}));
-  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"create P S https://l/",
-                                                     "create P S https://r/",
-                                                     "pair G1 G2 vertical"}));
+  // One write for the unit (Mac BrowserState+Split.swift:1252-1258).
+  EXPECT_EQ(
+      f.store.calls,
+      (std::vector<std::string>{"unit P S vertical https://l/ https://r/"}));
   EXPECT_EQ(f.backend.calls,
             (std::vector<std::string>{"tag 7 5 G1", "keep 7 5", "tag 7 6 G2",
                                       "keep 7 6"}));
   // Appended after the cells there were, the first pane first.
   ASSERT_EQ(f.store.records.size(), 3u);
-  EXPECT_EQ(f.store.records[1].partner, "G2");
-  EXPECT_EQ(f.store.records[2].partner, "G1");
+  EXPECT_EQ(f.store.records[1].unit, (std::vector<std::string>{"G1", "G2"}));
+  EXPECT_EQ(f.store.records[2].unit, (std::vector<std::string>{"G1", "G2"}));
 }
 
 TEST(PinnedActionsTest, PinSplitTakesThePanesInSlotOrderWithTheLayout) {
@@ -261,12 +263,44 @@ TEST(PinnedActionsTest, PinSplitTakesThePanesInSlotOrderWithTheLayout) {
   f.actions.PinSplit(At(),
                      {Pane(5, "https://l/", "s1"), Pane(6, "https://r/", "s1")},
                      Split("s1", {6, 5}, /*stacked=*/true));
-  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"create P S https://r/",
-                                                     "create P S https://l/",
-                                                     "pair G1 G2 horizontal"}));
+  EXPECT_EQ(
+      f.store.calls,
+      (std::vector<std::string>{"unit P S horizontal https://r/ https://l/"}));
   EXPECT_EQ(f.backend.calls,
             (std::vector<std::string>{"tag 7 6 G1", "keep 7 6", "tag 7 5 G2",
                                       "keep 7 5"}));
+}
+
+// Every pane count of a split (Mac pinSplit has no pane-count condition,
+// BrowserState+Split.swift:1220-1268): three and four panes are one unit in
+// slot order, each pane bound to its record from the one answer.
+TEST(PinnedActionsTest, PinSplitOfThreeOrFourPanesMakesOneUnit) {
+  Fixture f;
+  f.actions.PinSplit(At(),
+                     {Pane(5, "https://a/", "s1"), Pane(6, "https://b/", "s1"),
+                      Pane(8, "https://c/", "s1")},
+                     Split("s1", {6, 8, 5}, /*stacked=*/true));
+  EXPECT_EQ(f.store.calls,
+            (std::vector<std::string>{
+                "unit P S horizontal https://b/ https://c/ https://a/"}));
+  EXPECT_EQ(f.backend.calls,
+            (std::vector<std::string>{"tag 7 6 G1", "keep 7 6", "tag 7 8 G2",
+                                      "keep 7 8", "tag 7 5 G3", "keep 7 5"}));
+  ASSERT_EQ(f.store.records.size(), 3u);
+  EXPECT_EQ(f.store.records[0].unit,
+            (std::vector<std::string>{"G1", "G2", "G3"}));
+
+  Fixture four;
+  four.actions.PinSplit(
+      At(),
+      {Pane(1, "https://a/", "s2"), Pane(2, "https://b/", "s2"),
+       Pane(3, "https://c/", "s2"), Pane(4, "https://d/", "s2")},
+      Split("s2", {1, 2, 3, 4}));
+  EXPECT_EQ(four.store.calls,
+            (std::vector<std::string>{"unit P S vertical https://a/ "
+                                      "https://b/ https://c/ https://d/"}));
+  ASSERT_EQ(four.store.records.size(), 4u);
+  EXPECT_EQ(four.backend.CountCalls("tag 7 4 G4"), 1);
 }
 
 // Mac pinSplit takes the panes out of their tab group first
@@ -284,18 +318,25 @@ TEST(PinnedActionsTest, PinSplitTakesGroupedPanesOutOfTheGroupFirst) {
                                       "keep 7 6"}));
 }
 
-// Two panes only; and a pane bound already, or one not in the list,
-// is not pinned (Mac :1229-1233).
-TEST(PinnedActionsTest, PinSplitOfOtherThanTwoFreePanesDoesNothing) {
+// A pane bound already, or one not in the list, is not pinned (Mac
+// :1227-1230); nor a split of one pane or of more than four
+// (SplitGroup.maxPaneCount, :111). Nothing is written then.
+TEST(PinnedActionsTest, PinSplitThatCannotBeAUnitDoesNothing) {
   Fixture f;
-  const std::vector<TabItem> three = {Pane(5, "https://l/", "s1"),
-                                      Pane(6, "https://m/", "s1"),
-                                      Pane(7, "https://r/", "s1")};
-  f.actions.PinSplit(At(), three, Split("s1", {5, 6, 7}));
+  f.actions.PinSplit(At(),
+                     {Pane(5, "https://l/", "s1"), Pane(6, "https://m/", "s1"),
+                      Pane(7, "https://r/", "s1", "B")},
+                     Split("s1", {5, 6, 7}));
   f.actions.PinSplit(
       At(), {Pane(5, "https://l/", "s1"), Pane(6, "https://r/", "s1", "B")},
       Split("s1", {5, 6}));
   f.actions.PinSplit(At(), {Pane(5, "https://l/", "s1")}, Split("s1", {5, 6}));
+  f.actions.PinSplit(At(), {Pane(5, "https://l/", "s1")}, Split("s1", {5}));
+  std::vector<TabItem> five;
+  for (int32_t id = 1; id <= 5; ++id) {
+    five.push_back(Pane(id, "https://x/", "s1"));
+  }
+  f.actions.PinSplit(At(), five, Split("s1", {1, 2, 3, 4, 5}));
   EXPECT_TRUE(f.store.calls.empty());
   EXPECT_TRUE(f.backend.calls.empty());
 }
@@ -313,9 +354,9 @@ TEST(PinnedActionsTest, ThePanesAreHiddenWhileTheSplitIsPinned) {
   EXPECT_TRUE(f.actions.Binding(7, tabs).empty());
 }
 
-TEST(PinnedActionsTest, PinSplitWhosePairIsRefusedTakesTheRecordsBack) {
+TEST(PinnedActionsTest, PinSplitWhoseUnitIsRefusedMarksNothing) {
   Fixture f;
-  f.store.pair_succeeds = false;
+  f.store.unit_succeeds = false;
   f.actions.PinSplit(At(),
                      {Pane(5, "https://l/", "s1"), Pane(6, "https://r/", "s1")},
                      Split("s1", {5, 6}));
@@ -330,6 +371,7 @@ TEST(PinnedActionsTest, PinSplitWhoseMarkFailsTakesEverythingBack) {
                      {Pane(5, "https://l/", "s1"), Pane(6, "https://r/", "s1")},
                      Split("s1", {5, 6}));
   EXPECT_TRUE(f.store.records.empty());
+  EXPECT_EQ(f.store.calls.back(), "remove unit G1");
   EXPECT_EQ(f.backend.calls, (std::vector<std::string>{"tag 7 5 G1"}));
 }
 
@@ -337,8 +379,11 @@ PinRecord Paired(const char* guid,
                  const char* url,
                  const char* partner,
                  const char* layout = "vertical") {
+  // The pairs here list the lesser guid first (L, then R).
   PinRecord r = Rec(guid, url);
-  r.partner = partner;
+  r.unit = std::string(guid) < partner
+               ? std::vector<std::string>{guid, partner}
+               : std::vector<std::string>{partner, guid};
   r.layout = layout;
   return r;
 }
@@ -354,7 +399,8 @@ TEST(PinnedActionsTest, UnpinSplitOfALiveSplitFreesItWhole) {
                        {Tab(1, "https://x/"), Pane(5, "https://l/", "s1", "L"),
                         Pane(6, "https://r/", "s1", "R")},
                        "R");
-  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"remove L", "remove R"}));
+  // One write for the whole unit (Mac BrowserState.swift:9038).
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"remove unit L"}));
   ASSERT_EQ(f.store.records.size(), 1u);
   EXPECT_EQ(f.backend.calls,
             (std::vector<std::string>{"tag 7 5 ", "unkeep 7 5", "tag 7 6 ",
@@ -371,7 +417,7 @@ TEST(PinnedActionsTest, UnpinSplitOfAClosedPairOpensItAsOneNormalSplit) {
                      Paired("L", "https://l/", "R", "horizontal"),
                      Paired("R", "https://r/", "L", "horizontal")};
   f.actions.UnpinSplit(At(), {Tab(1, "https://x/", "", true)}, "R");
-  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"remove L", "remove R"}));
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"remove unit L"}));
   EXPECT_EQ(f.store.records.size(), 1u);
   EXPECT_EQ(f.backend.calls,
             (std::vector<std::string>{"open 7 https://l/", "open 7 https://r/",
@@ -464,6 +510,88 @@ TEST(PinnedActionsTest, UnpinSplitOfASingleRecordIsUnpin) {
   EXPECT_TRUE(f.store.records.empty());
   EXPECT_EQ(f.backend.calls,
             (std::vector<std::string>{"tag 7 5 ", "toend 7 5", "unkeep 7 5"}));
+}
+
+// The records of a unit of `guids` (three or four), each named `<guid>` with
+// the address https://<guid>/.
+std::vector<PinRecord> Unit(const std::vector<std::string>& guids,
+                            const char* layout = "vertical") {
+  std::vector<PinRecord> records;
+  for (const std::string& guid : guids) {
+    PinRecord r = Rec(guid.c_str(), ("https://" + guid + "/").c_str());
+    r.unit = guids;
+    r.layout = layout;
+    records.push_back(r);
+  }
+  return records;
+}
+
+// Every pane open in its split: one whole-unit delete, each pane loses its
+// mark, the split moves to the new-tab position whole (Mac movePinnedTabOut,
+// BrowserState.swift:8921-8931, unpinSplitPanesIntoNormalList :8979-9047).
+TEST(PinnedActionsTest, UnpinSplitOfALiveUnitOfThreeOrFourFreesItWhole) {
+  for (const std::vector<std::string>& guids :
+       {std::vector<std::string>{"a", "b", "c"},
+        std::vector<std::string>{"a", "b", "c", "d"}}) {
+    Fixture f;
+    f.store.records = Unit(guids);
+    f.store.records.insert(f.store.records.begin(), Rec("A", "https://x/"));
+    std::vector<TabItem> tabs = {Tab(1, "https://x/")};
+    for (size_t i = 0; i < guids.size(); ++i) {
+      tabs.push_back(Pane(static_cast<int>(5 + i),
+                          ("https://" + guids[i] + "/").c_str(), "s1",
+                          guids[i].c_str()));
+    }
+    f.actions.UnpinSplit(At(), tabs, "c");
+    EXPECT_EQ(f.store.calls, (std::vector<std::string>{"remove unit a"}));
+    ASSERT_EQ(f.store.records.size(), 1u);
+    std::vector<std::string> expected;
+    for (size_t i = 0; i < guids.size(); ++i) {
+      expected.push_back("tag 7 " + std::to_string(5 + i) + " ");
+      expected.push_back("unkeep 7 " + std::to_string(5 + i));
+    }
+    expected.push_back("toend 7 5");
+    EXPECT_EQ(f.backend.calls, expected);
+  }
+}
+
+// A unit of three or four with a pane closed: Unpin Split is not offered
+// for it yet, and the call changes nothing.
+TEST(PinnedActionsTest, UnpinSplitOfAUnitOfThreeWithAPaneClosedDoesNothing) {
+  Fixture f;
+  f.store.records = Unit({"a", "b", "c"});
+  f.actions.UnpinSplit(
+      At(),
+      {Pane(5, "https://a/", "s1", "a"), Pane(6, "https://b/", "s1", "b")},
+      "a");
+  EXPECT_EQ(f.store.records.size(), 3u);
+  EXPECT_TRUE(f.store.calls.empty());
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+// A press on a unit of three or four whose panes are all open goes to the
+// pane the press names and opens nothing (Mac openPinnedSplit, case every
+// pane open, BrowserState+Split.swift:1516; PinnedSplitItem.swift:361-363).
+TEST(PinnedActionsTest, PressOnALiveUnitOfThreeOnlyActivates) {
+  Fixture f;
+  f.store.records = Unit({"a", "b", "c"});
+  f.actions.Click(
+      At(),
+      {Pane(5, "https://a/", "s1", "a"), Pane(6, "https://b/", "s1", "b"),
+       Pane(8, "https://c/", "s1", "c")},
+      "b");
+  EXPECT_EQ(f.backend.calls, (std::vector<std::string>{"activate 7 6"}));
+}
+
+// With a pane closed the press opens nothing and changes nothing: the
+// reopening of such a unit is not built yet.
+TEST(PinnedActionsTest, PressOnAUnitOfThreeWithAPaneClosedDoesNothing) {
+  Fixture f;
+  f.store.records = Unit({"a", "b", "c"});
+  EXPECT_TRUE(f.actions.Click(
+      At(), {Pane(5, "https://a/", "s1", "a"), Tab(9, "https://x/")}, "a"));
+  EXPECT_TRUE(f.store.calls.empty());
+  EXPECT_TRUE(f.backend.calls.empty());
 }
 
 // Mac closeSplitSavedInSidebar (BrowserState+Split.swift:891-896): Ctrl+W in

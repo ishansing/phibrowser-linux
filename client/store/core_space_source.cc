@@ -141,23 +141,23 @@ class CoreSpaceSource final : public SpaceSource,
     // The core's cells (PinUnits: the Mac's pinnedItems pairing): a pinned
     // split's two rows come together, its first pane first.
     const auto add = [&result](const store::Tab* row,
-                               const store::Tab* partner) {
+                               const store::LocalStore::PinUnit& unit) {
       PinRecord record;
       record.guid = row->guid;
       record.url = row->url;
       record.title = row->title;
       record.icon = row->icon == store::kDefaultFolderIcon ? "" : row->icon;
-      if (partner) {
-        record.partner = partner->guid;
+      if (unit.secondary) {
+        record.unit = {unit.primary->guid, unit.secondary->guid};
         record.layout = row->layout.value_or(std::string());
       }
       result.push_back(std::move(record));
     };
     for (const store::LocalStore::PinUnit& unit :
          store_.PinUnits(profile_id, space_id)) {
-      add(unit.primary, unit.secondary);
+      add(unit.primary, unit);
       if (unit.secondary) {
-        add(unit.secondary, unit.primary);
+        add(unit.secondary, unit);
       }
     }
     return result;
@@ -176,10 +176,47 @@ class CoreSpaceSource final : public SpaceSource,
     in.space_id = space_id;
     return store_.CreatePin(in);
   }
-  bool SetSplitPair(const std::string& first,
-                    const std::string& second,
-                    const std::string& layout) override {
-    return store_.is_open() && store_.SetPinSplitPair(first, second, layout);
+  // This store holds a pinned split of two panes only (PinUnit has two
+  // rows): a wider one is refused. The pair is two rows and a link; a step
+  // that fails takes back what was written.
+  std::vector<std::string> CreatePinUnit(const std::string& profile_id,
+                                         const std::string& space_id,
+                                         const std::vector<PinPane>& panes,
+                                         const std::string& layout) override {
+    if (!store_.is_open() || panes.size() != 2) {
+      return {};
+    }
+    std::vector<std::string> guids;
+    for (const PinPane& pane : panes) {
+      const std::string guid =
+          CreatePin(profile_id, space_id, pane.url, pane.title);
+      if (!guid.empty()) {
+        guids.push_back(guid);
+      }
+    }
+    if (guids.size() == 2 &&
+        store_.SetPinSplitPair(guids[0], guids[1], layout)) {
+      return guids;
+    }
+    for (const std::string& guid : guids) {
+      store_.RemovePin(guid, profile_id, space_id);
+    }
+    return {};
+  }
+  bool RemovePinUnit(const std::string& guid,
+                     const std::string& profile_id,
+                     const std::string& space_id) override {
+    std::vector<std::string> members = {guid};
+    for (const PinRecord& record : Pins(profile_id, space_id)) {
+      if (record.guid == guid && !record.unit.empty()) {
+        members = record.unit;
+      }
+    }
+    bool removed = true;
+    for (const std::string& member : members) {
+      removed = RemovePin(member, profile_id, space_id) && removed;
+    }
+    return removed;
   }
   bool RemovePin(const std::string& guid,
                  const std::string& profile_id,

@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
 #include "client/pinned_actions.h"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -178,12 +179,23 @@ bool PinnedActions::Click(const Where& where,
     return false;
   }
   const std::string url = record->url;
+  const std::vector<const PinRecord*> unit = UnitOf(records, *record);
+  if (unit.size() > 2) {
+    // Every pane open: only the pane the press names is shown (Mac
+    // openPinnedSplit, BrowserState+Split.swift:1516). With a pane closed
+    // nothing happens: the reopening of a wider unit is not built yet.
+    for (const PinRecord* member : unit) {
+      if (!TabOf(tabs, member->guid)) {
+        return true;
+      }
+    }
+    store_->SetLastSeen(guid);
+    backend_->ActivateTab(where.instance, TabOf(tabs, guid)->id);
+    return true;
+  }
   store_->SetLastSeen(guid);
-  if (const PinRecord* partner = PartnerOf(records, *record)) {
-    // The cell's order: the record the store lists first is the first pane.
-    const bool first = record < partner;
-    OpenPinnedSplit(where, tabs, first ? *record : *partner,
-                    first ? *partner : *record, guid);
+  if (unit.size() == 2) {
+    OpenPinnedSplit(where, tabs, *unit[0], *unit[1], guid);
     return true;
   }
   if (const TabItem* open = TabOf(tabs, guid)) {
@@ -194,11 +206,18 @@ bool PinnedActions::Click(const Where& where,
   return true;
 }
 
-const PinRecord* PinnedActions::PartnerOf(const std::vector<PinRecord>& records,
-                                          const PinRecord& record) const {
-  const PinRecord* partner =
-      record.partner.empty() ? nullptr : Find(records, record.partner);
-  return partner && partner->partner == record.guid ? partner : nullptr;
+std::vector<const PinRecord*> PinnedActions::UnitOf(
+    const std::vector<PinRecord>& records,
+    const PinRecord& record) const {
+  std::vector<const PinRecord*> unit;
+  for (const std::string& guid : record.unit) {
+    const PinRecord* member = Find(records, guid);
+    if (!member || member->unit != record.unit) {
+      return {};
+    }
+    unit.push_back(member);
+  }
+  return unit.size() >= 2 ? unit : std::vector<const PinRecord*>();
 }
 
 void PinnedActions::OpenPinnedSplit(const Where& where,
@@ -420,8 +439,9 @@ void PinnedActions::ReopenUnpinned(const Where& where,
 void PinnedActions::PinSplit(const Where& where,
                              const std::vector<TabItem>& tabs,
                              const TabSplit& split) {
-  // Two panes only (a wider split's records are not settled).
-  if (!store_ || split.tabs.size() != 2) {
+  // Two to four panes (Mac SplitGroup.maxPaneCount,
+  // BrowserState+Split.swift:111).
+  if (!store_ || split.tabs.size() < 2 || split.tabs.size() > 4) {
     return;
   }
   std::vector<const TabItem*> panes;
@@ -436,8 +456,8 @@ void PinnedActions::PinSplit(const Where& where,
   opening.pinning = {split.tabs.begin(), split.tabs.end()};
   std::vector<std::string> guids;
   const auto undo = [&] {
-    for (const std::string& guid : guids) {
-      store_->RemovePin(guid, where.profile_id, where.space_id);
+    if (!guids.empty()) {
+      store_->RemovePinUnit(guids.front(), where.profile_id, where.space_id);
     }
     opening_.erase(where.instance);
   };
@@ -449,19 +469,17 @@ void PinnedActions::PinSplit(const Where& where,
       return;
     }
   }
-  // One record a pane, appended in slot order (Mac :1253-1264 chains each
-  // after the last pinned tab, toggleSplitPinStatus :1310).
+  // One unit in slot order with the split's layout, after the last pinned
+  // tab, in one write (Mac :1252-1258, toggleSplitPinStatus :1294).
+  std::vector<PinStore::PinPane> contents;
+  contents.reserve(panes.size());
   for (const TabItem* pane : panes) {
-    const std::string guid = store_->CreatePin(where.profile_id, where.space_id,
-                                               pane->url, pane->title);
-    if (guid.empty()) {
-      undo();
-      return;
-    }
-    guids.push_back(guid);
+    contents.push_back({pane->url, pane->title});
   }
-  if (!store_->SetSplitPair(guids[0], guids[1],
-                            split.horizontal ? "horizontal" : "vertical")) {
+  guids = store_->CreatePinUnit(where.profile_id, where.space_id, contents,
+                                split.horizontal ? "horizontal" : "vertical");
+  if (guids.size() != panes.size()) {
+    guids.clear();
     undo();
     return;
   }
@@ -488,40 +506,44 @@ void PinnedActions::UnpinSplit(const Where& where,
   }
   const std::vector<PinRecord> records =
       store_->Pins(where.profile_id, where.space_id);
-  const PinRecord* first = Find(records, guid);
-  const PinRecord* second = first ? Find(records, first->partner) : nullptr;
-  if (!second) {
+  const PinRecord* record = Find(records, guid);
+  const std::vector<const PinRecord*> unit =
+      record ? UnitOf(records, *record) : std::vector<const PinRecord*>();
+  if (unit.empty()) {
     Unpin(where, tabs, guid);
     return;
   }
-  if (first->partner != second->guid || second->partner != first->guid) {
-    return;
-  }
-  // The cell's order: the record the store lists first is the first pane.
-  if (second < first) {
-    std::swap(first, second);
-  }
   const int32_t anchor = NewTabAnchor(where.instance);
-  const PinRecord pair[2] = {*first, *second};
-  const TabItem* open[2] = {TabOf(tabs, pair[0].guid),
-                            TabOf(tabs, pair[1].guid)};
-  // A pane is closed (Mac movePinnedTabOut,
-  // BrowserState.swift:8770-8781, and unpinClosedPinnedSplit,
-  // BrowserState+Split.swift:387-399): every record needs its address; the
-  // records go, the addresses open as one normal split with the stored
+  std::vector<const TabItem*> open;
+  open.reserve(unit.size());
+  for (const PinRecord* member : unit) {
+    open.push_back(TabOf(tabs, member->guid));
+  }
+  const bool all_open =
+      std::find(open.begin(), open.end(), nullptr) == open.end();
+  // A pane of a pair is closed (Mac movePinnedTabOut,
+  // BrowserState.swift:8932-8940, and unpinClosedPinnedSplit,
+  // BrowserState+Split.swift:387-398): every record needs its address; the
+  // unit goes, the addresses open as one normal split with the stored
   // layout, and the open pane closes so its page is not left twice. Mac
   // closes it first; here it closes once the new split is there (all in
   // this task, the page is told only the end), so a refused record or a
   // split that does not open loses no page, and a window's last tab is
-  // never closed before another opens.
-  if (!open[0] || !open[1]) {
+  // never closed before another opens. A wider unit with a pane closed is
+  // left as it is: its reopening is not built yet.
+  if (!all_open) {
+    if (unit.size() != 2) {
+      return;
+    }
+    const PinRecord pair[2] = {*unit[0], *unit[1]};
     if (pair[0].url.empty() || pair[1].url.empty()) {
       return;
     }
+    if (!store_->RemovePinUnit(pair[0].guid, where.profile_id,
+                               where.space_id)) {
+      return;
+    }
     for (const PinRecord& record : pair) {
-      if (!store_->RemovePin(record.guid, where.profile_id, where.space_id)) {
-        return;
-      }
       icons_.erase(record.guid);
     }
     const TabItem* live = open[0] ? open[0] : open[1];
@@ -549,20 +571,31 @@ void PinnedActions::UnpinSplit(const Where& where,
     }
     return;
   }
-  for (const PinRecord& record : pair) {
-    if (!store_->RemovePin(record.guid, where.profile_id, where.space_id)) {
-      return;  // Nothing changes on the tabs while a record stays.
-    }
-    icons_.erase(record.guid);
+  // Every pane open: the whole unit in one write (Mac
+  // unpinSplitPanesIntoNormalList, BrowserState.swift:9036-9041); nothing
+  // changes on the tabs while it stays.
+  if (!store_->RemovePinUnit(unit[0]->guid, where.profile_id, where.space_id)) {
+    return;
+  }
+  for (const PinRecord* member : unit) {
+    icons_.erase(member->guid);
   }
   for (const TabItem* pane : open) {
     Release(where.instance, pane->id);
   }
-  // One move takes a whole split along; panes in no shared split move each,
-  // in order (Mac unpinSplitPanesIntoNormalList, :8817-, lists each pane).
-  PlaceAtNewTabPosition(where.instance, open[0]->id, anchor);
-  if (open[0]->split_id.empty() || open[0]->split_id != open[1]->split_id) {
-    PlaceAtNewTabPosition(where.instance, open[1]->id, anchor);
+  // One move takes a whole split along (Mac moveSplit, :9041); panes in no
+  // shared split move each, in order (:9024-9028 lists each pane).
+  const std::string& shared = open[0]->split_id;
+  const bool one_split =
+      !shared.empty() &&
+      std::all_of(open.begin(), open.end(), [&shared](const TabItem* pane) {
+        return pane->split_id == shared;
+      });
+  for (const TabItem* pane : open) {
+    PlaceAtNewTabPosition(where.instance, pane->id, anchor);
+    if (one_split) {
+      break;
+    }
   }
 }
 
@@ -576,7 +609,7 @@ bool PinnedActions::CloseSplitSavedInSidebar(const Where& where,
   const std::vector<PinRecord> records =
       store_->Pins(where.profile_id, where.space_id);
   const PinRecord* record = Find(records, pane->tag);
-  if (!record || record->partner.empty()) {
+  if (!record || record->unit.size() != 2) {
     return false;
   }
   // Copied before the closes, which may re-enter.

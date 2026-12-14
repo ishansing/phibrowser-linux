@@ -4,6 +4,8 @@
 #ifndef CLIENT_TEST_FAKE_PIN_STORE_H_
 #define CLIENT_TEST_FAKE_PIN_STORE_H_
 
+#include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <optional>
@@ -41,20 +43,54 @@ class FakePinStore : public PinStore {
     records.push_back(r);
     return r.guid;
   }
-  bool SetSplitPair(const std::string& first,
-                    const std::string& second,
-                    const std::string& layout) override {
-    calls.push_back("pair " + first + " " + second + " " + layout);
-    if (!succeed || !pair_succeeds) {
+  // One call for the whole unit ("unit <layout> <url>..."); refused with
+  // `succeed` or `unit_succeeds` false, writing nothing then.
+  std::vector<std::string> CreatePinUnit(const std::string& profile,
+                                         const std::string& space,
+                                         const std::vector<PinPane>& panes,
+                                         const std::string& layout) override {
+    std::string line = "unit " + profile + " " + space + " " + layout;
+    for (const PinPane& pane : panes) {
+      line += " " + pane.url;
+    }
+    calls.push_back(line);
+    if (!succeed || !unit_succeeds || panes.size() < 2 || panes.size() > 4) {
+      return {};
+    }
+    std::vector<std::string> guids;
+    for (size_t i = 0; i < panes.size(); ++i) {
+      guids.push_back("G" + std::to_string(++counter));
+    }
+    for (size_t i = 0; i < panes.size(); ++i) {
+      PinRecord r;
+      r.guid = guids[i];
+      r.url = panes[i].url;
+      r.title = panes[i].title;
+      r.unit = guids;
+      r.layout = layout;
+      records.push_back(r);
+    }
+    return guids;
+  }
+  // As the core's DeletePin of a whole unit.
+  bool RemovePinUnit(const std::string& guid,
+                     const std::string&,
+                     const std::string&) override {
+    calls.push_back("remove unit " + guid);
+    if (!succeed) {
       return false;
     }
-    for (PinRecord& r : records) {
-      if (r.guid == first || r.guid == second) {
-        r.partner = r.guid == first ? second : first;
-        r.layout = layout;
+    std::vector<std::string> gone = {guid};
+    for (const PinRecord& r : records) {
+      if (r.guid == guid && !r.unit.empty()) {
+        gone = r.unit;
       }
     }
-    return true;
+    const size_t before = records.size();
+    std::erase_if(records, [&gone](const PinRecord& r) {
+      return std::find(gone.begin(), gone.end(), r.guid) != gone.end();
+    });
+    return records.size() != before;
   }
   bool RemovePin(const std::string& guid,
                  const std::string&,
@@ -66,10 +102,12 @@ class FakePinStore : public PinStore {
     for (auto it = records.begin(); it != records.end(); ++it) {
       if (it->guid == guid) {
         records.erase(it);
-        // As the core: the partner's link goes with it.
+        // As the core (only_this_pane): the rest of its unit stays, a
+        // pane alone with no link or layout.
         for (PinRecord& r : records) {
-          if (r.partner == guid) {
-            r.partner.clear();
+          std::erase(r.unit, guid);
+          if (r.unit.size() < 2) {
+            r.unit.clear();
             r.layout.clear();
           }
         }
@@ -224,8 +262,8 @@ class FakePinStore : public PinStore {
   std::map<std::string, std::string> resolves;  // old guid -> guid.
   std::map<std::string, FaviconBitmap> favicons;
   bool succeed = true;
-  // SetSplitPair alone refuses (a pair write that fails is taken back).
-  bool pair_succeeds = true;
+  // CreatePinUnit alone refuses.
+  bool unit_succeeds = true;
   bool usable = true;
   PinnedTabScope scope = PinnedTabScope::kProfile;
   PinScopeChange change_result = PinScopeChange::kChanged;

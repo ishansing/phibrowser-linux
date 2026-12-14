@@ -113,6 +113,22 @@ TEST_F(CoreSpaceSourceTest, TheDefaultSpaceIsNamedFromTheStart_Core) {
 // DIFFERENCE 4 (data_core_contract_unittest.cc): the client core's store keeps
 // any url that is not empty, one that is not in its stored form included
 // (Linux differs).
+// This store keeps a pinned split of two panes only (its PinUnit has two
+// rows): a unit of three or four is refused and nothing is written; the
+// data core keeps them (UnitsOfTwoThreeAndFourComeBackWhole).
+TEST_F(CoreSpaceSourceTest, AUnitOfThreeOrFourIsRefused_Core) {
+  auto source = OpenCoreSpaceSource(UserDataDir());
+  PinStore* pins = source->Pins();
+  const PinStore::PinPane pane = {"https://a/", "A"};
+  EXPECT_TRUE(
+      pins->CreatePinUnit("Default", "SPACE-A", {pane, pane, pane}, "vertical")
+          .empty());
+  EXPECT_TRUE(pins->CreatePinUnit("Default", "SPACE-A",
+                                  {pane, pane, pane, pane}, "vertical")
+                  .empty());
+  EXPECT_TRUE(pins->Pins("Default", "SPACE-A").empty());
+}
+
 TEST_F(CoreSpaceSourceTest, AUrlNotInItsStoredFormIsKept_Core) {
   auto source = OpenCoreSpaceSource(UserDataDir());
   const std::string guid = source->Bookmarks()->CreateBookmark(

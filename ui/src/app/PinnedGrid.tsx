@@ -48,7 +48,18 @@ function UnloadedRing({ size = 22 }: { readonly size?: number }) {
   );
 }
 
-/** A single cell's icon is 18; a pinned split's two are 16 (PinnedSplitItem.swift:27-33). */
+/**
+ * A pinned split's favicon and ring by pane count (PinnedSplitItem.swift:28-33;
+ * the ring is TabContentView.swift:21-35 for corner 3): two 16 in 20, three 14
+ * in 17, four 12 in 14.
+ */
+function splitMetrics(count: number): { readonly icon: number; readonly ring: number } {
+  if (count <= 2) return { icon: 16, ring: 20 };
+  if (count === 3) return { icon: 14, ring: 17 };
+  return { icon: 12, ring: 14 };
+}
+
+/** A single cell's icon is 18; a pinned split's are smaller (splitMetrics). */
 function CellIcon({ cell, size = 18 }: { readonly cell: PinnedCell; readonly size?: number }) {
   // A chosen icon, then the open page's favicon, then the globe. An
   // emoji this machine does not list is no chosen icon: Mac resolves the
@@ -190,7 +201,7 @@ export function PinnedGrid({ client, inert }: PinnedGridProps) {
         }}
       >
         {items.map((cell) => {
-          // A pinned split is one cell for both panes (Mac
+          // A pinned split is one cell for its two to four panes (Mac
           // PinnedSplitItem.swift): its panes in order.
           const panes = [cell, ...(cell.panes ?? [])];
           const split = panes.length > 1;
@@ -211,6 +222,9 @@ export function PinnedGrid({ client, inert }: PinnedGridProps) {
           const ringed = (pane: PinnedCell) => pane.unloaded && indicators.unloaded;
           const unloaded = panes.some(ringed);
           const showsDot = indicators.open && open && !active;
+          const metrics = splitMetrics(panes.length);
+          // A split's tooltip is its titles joined (:457-463).
+          const tooltip = split ? label : [labelOf(cell), cell.url].join('\n');
           return (
             <div
               key={cell.guid}
@@ -221,7 +235,7 @@ export function PinnedGrid({ client, inert }: PinnedGridProps) {
               tabIndex={0}
               aria-label={label}
               aria-pressed={active}
-              title={panes.map((pane) => `${labelOf(pane)}\n${pane.url}`).join('\n')}
+              title={tooltip}
               data-open={open ? 'true' : undefined}
               data-unloaded={unloaded ? 'true' : undefined}
               data-picker-open={cell.guid === pickerGuid ? 'true' : undefined}
@@ -263,12 +277,13 @@ export function PinnedGrid({ client, inert }: PinnedGridProps) {
               {split ? (
                 <span
                   className="pin-split-icons"
+                  data-panes={String(panes.length)}
                   data-separated={panes.every(ringed) ? 'true' : undefined}
                 >
                   {panes.map((pane) => (
                     <span key={pane.guid} className="pin-split-pane">
-                      <CellIcon cell={pane} size={16} />
-                      {ringed(pane) ? <UnloadedRing size={20} /> : null}
+                      <CellIcon cell={pane} size={metrics.icon} />
+                      {ringed(pane) ? <UnloadedRing size={metrics.ring} /> : null}
                     </span>
                   ))}
                 </span>

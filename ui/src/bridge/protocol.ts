@@ -174,8 +174,8 @@ export interface PinnedCell {
   /** An agent drives the bound tab: its row shows the agent badge; absent otherwise. */
   readonly agent?: true;
   /**
-   * A pinned split: its second pane's record, a cell of
-   * its own fields; absent for a single pinned tab.
+   * A pinned split of two to four: the records of its panes after the first,
+   * in order, each a cell of its own fields; absent for a single pinned tab.
    */
   readonly panes?: readonly PinnedCell[];
 }
@@ -1592,16 +1592,21 @@ function parsePinned(value: unknown): PinnedState | null {
   for (const raw of value['items'] as unknown[]) {
     const cell = parsePinnedCellFields(raw);
     if (!cell || !isRecord(raw)) return null;
-    // A pinned split: exactly its second pane, which has no panes.
+    // A pinned split of two to four: its other panes, one to three, none
+    // with panes of its own.
     const panes = raw['panes'];
     if (panes === undefined) {
       items.push(cell);
       continue;
     }
-    if (!Array.isArray(panes) || panes.length !== 1) return null;
-    const pane = parsePinnedCellFields(panes[0]);
-    if (!pane || (isRecord(panes[0]) && 'panes' in panes[0])) return null;
-    items.push({ ...cell, panes: [pane] });
+    if (!Array.isArray(panes) || panes.length < 1 || panes.length > 3) return null;
+    const others: PinnedCell[] = [];
+    for (const rawPane of panes as unknown[]) {
+      const pane = parsePinnedCellFields(rawPane);
+      if (!pane || (isRecord(rawPane) && 'panes' in rawPane)) return null;
+      others.push(pane);
+    }
+    items.push({ ...cell, panes: others });
   }
   return { items };
 }

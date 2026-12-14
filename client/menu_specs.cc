@@ -632,12 +632,10 @@ MenuSpec BuildSplitMenu(const TabSplit& split,
   if (at == tabs.size()) {
     return menu;
   }
-  // Mac's pin row comes first (Tab+Sidebar.swift:79-87); Linux pins two
-  // panes only, so a wider split has none.
-  if (split.tabs.size() == 2) {
-    menu.items.push_back(
-        Item(menu_id::kPinSplit, i18n::T("sidebar.tabContextMenu.pinSplit")));
-  }
+  // Mac's pin row comes first, for every pane count (Tab+Sidebar.swift:
+  // 79-87).
+  menu.items.push_back(
+      Item(menu_id::kPinSplit, i18n::T("sidebar.tabContextMenu.pinSplit")));
   std::vector<std::string> urls;
   for (int32_t pane : split.tabs) {
     const size_t found = IndexOf(tabs, pane);
@@ -770,32 +768,47 @@ MenuSpec BuildPinnedMenu(const PinCell& cell,
   return menu;
 }
 
-MenuSpec BuildPinnedSplitMenu(const PinCell& first,
-                              const PinCell& second,
+MenuSpec BuildPinnedSplitMenu(const std::vector<PinCell>& panes,
                               bool has_normal_tabs,
                               int x,
                               int y) {
   MenuSpec menu;
   menu.x = x;
   menu.y = y;
-  menu.items.push_back(Item(menu_id::kUnpinSplit,
-                            i18n::T("sidebar.tabContextMenu.unpinLiveSplit")));
-  // Mac's labels for a pair (Tab+Sidebar.swift:156-170), the layout the
-  // records keep (:150-155, `?? .vertical`).
+  if (panes.empty()) {
+    return menu;
+  }
+  size_t open = 0;
+  for (const PinCell& pane : panes) {
+    open += pane.tab != 0 ? 1 : 0;
+  }
+  // A pair keeps Unpin Split closed or open (Mac Tab+Sidebar.swift:79-97); a
+  // wider unit has it while every pane is open, as Unpin Split of a closed
+  // one is not built yet.
+  if (panes.size() == 2 || open == panes.size()) {
+    menu.items.push_back(
+        Item(menu_id::kUnpinSplit,
+             i18n::T("sidebar.tabContextMenu.unpinLiveSplit")));
+  }
+  // Mac's labels (Tab+Sidebar.swift:156-177), the layout the records keep
+  // (:150-155, `?? .vertical`).
   TabSplit split;
-  split.horizontal = first.record.layout == "horizontal";
-  split.tabs = {first.tab, second.tab};
-  const PinCell* panes[2] = {&first, &second};
-  for (size_t slot = 0; slot < 2; ++slot) {
+  split.horizontal = panes.front().record.layout == "horizontal";
+  for (const PinCell& pane : panes) {
+    split.tabs.push_back(pane.tab);
+  }
+  for (size_t slot = 0; slot < panes.size(); ++slot) {
     const std::string id =
         menu_id::kCopyPanePrefix + base::NumberToString(slot);
     const std::string label = CopyPaneLabel(split, slot);
     MenuItem copy = Item(id.c_str(), label.c_str());
-    copy.copy = CopyLinkText(panes[slot]->Url());
+    copy.copy = CopyLinkText(panes[slot].Url());
     menu.items.push_back(std::move(copy));
   }
   menu.items.push_back(Separator());
-  if (first.tab != 0 || second.tab != 0) {
+  // A pair's Close while a pane is open (Mac :461-464); a wider unit has
+  // none yet, as its closing whole is not built.
+  if (panes.size() == 2 && open != 0) {
     menu.items.push_back(
         Item(menu_id::kClose, i18n::T("sidebar.tabContextMenu.closeTab")));
   }

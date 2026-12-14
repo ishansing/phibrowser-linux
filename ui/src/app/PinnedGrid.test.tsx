@@ -307,6 +307,62 @@ describe('pinned split cell', () => {
     expect(target.querySelector('.pin-unloaded-ring')).toBeNull();
   });
 
+  // Three or four panes (PinnedSplitItem.swift:28-33): favicons of 14 and
+  // 12, centres 17 and 14 apart (19 and 16 while every pane is ringed), the
+  // rings 17 and 14 across (TabContentView.swift:21-35 for corner 3).
+  const wide = (count: number, pane: Partial<PinnedCell> = {}) =>
+    cell('p0', {
+      title: 'P0',
+      tab: 5,
+      favicon: 2,
+      panes: Array.from({ length: count - 1 }, (_, i) =>
+        cell(`p${String(i + 1)}`, { title: `P${String(i + 1)}`, tab: 6 + i, favicon: 3, ...pane }),
+      ),
+    });
+
+  it('draws a split of three at 14 and of four at 12 in one cell', () => {
+    const { grid } = setup([wide(3), wide(4)]);
+    const cells = within(grid()).getAllByRole('button');
+    expect(cells).toHaveLength(2);
+    const sizes = (target: HTMLElement) =>
+      Array.from(target.querySelectorAll<HTMLImageElement>('img.pin-icon'), (img) => img.width);
+    expect(sizes(cells[0]!)).toEqual([14, 14, 14]);
+    expect(sizes(cells[1]!)).toEqual([12, 12, 12, 12]);
+    expect(cells[0]!.querySelector('.pin-split-icons')!.getAttribute('data-panes')).toBe('3');
+    expect(cells[1]!.querySelector('.pin-split-icons')!.getAttribute('data-panes')).toBe('4');
+    expect(cells[1]!.getAttribute('aria-label')).toBe('P0 | P1 | P2 | P3');
+    // Mac's tooltip is the titles joined the same way (:457-463).
+    expect(cells[1]!.getAttribute('title')).toBe('P0 | P1 | P2 | P3');
+  });
+
+  it('is active and goes to the active pane of a split of four', () => {
+    const items = [wide(4)];
+    items[0] = { ...items[0]!, panes: items[0]!.panes!.map((p, i) => ({ ...p, active: i === 1 })) };
+    const { bridge, grid } = setup(items);
+    const target = within(grid()).getByRole('button');
+    expect(target.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.mouseDown(target, { button: 0 });
+    expect(bridge.sent).toEqual([{ type: 'pin_click', guid: 'p2' }]);
+  });
+
+  it('marks a split of three open while any pane is open', () => {
+    const { grid, emit } = setup([
+      { ...wide(3, { tab: 0, favicon: 0 }), tab: 0, favicon: 0 },
+      { ...wide(3, { tab: 0, favicon: 0 }), guid: 'q0' },
+    ]);
+    emit({ tab_indicators: { open: true, unloaded: true } });
+    const cells = within(grid()).getAllByRole('button');
+    expect(cells[0]!.dataset['open']).toBeUndefined();
+    expect(cells[1]!.dataset['open']).toBe('true');
+  });
+
+  it('rings the panes of three at 17 and of four at 14', () => {
+    const { grid } = setup([wide(3, { unloaded: true }), wide(4, { unloaded: true })]);
+    const cells = within(grid()).getAllByRole('button');
+    expect(cells[0]!.querySelector('svg.pin-unloaded-ring')?.getAttribute('width')).toBe('17');
+    expect(cells[1]!.querySelector('svg.pin-unloaded-ring')?.getAttribute('width')).toBe('14');
+  });
+
   it('sets the icons apart while every pane is ringed', () => {
     const { grid } = setup([split({ unloaded: true }, { unloaded: true })]);
     const target = within(grid()).getByRole('button');

@@ -503,14 +503,14 @@ void PinnedBookmarksUi::OpenPinnedMenu(phi_framework::ShellId shell,
   }
   const PinCell cell = *found;  // Copied before the questions below.
   const bool has_normal_tabs = !host_.NormalTabs(shell).empty();
-  const std::vector<PinCell> pair = PinnedPair(state->pinned, cell);
+  const std::vector<PinCell> unit = PinnedUnit(state->pinned, cell);
   MenuSpec menu =
-      pair.empty()
+      unit.empty()
           ? BuildPinnedMenu(cell, PinnedActions::CanReplaceSavedUrl(cell),
                             has_normal_tabs, x, y,
                             bookmarks_ ? bookmarks_->Nodes(WhereOf(shell))
                                        : std::vector<BookmarkNode>())
-          : BuildPinnedSplitMenu(pair[0], pair[1], has_normal_tabs, x, y);
+          : BuildPinnedSplitMenu(unit, has_normal_tabs, x, y);
   const int64_t browser = host_.PresentedBrowser(shell);
   host_.Overlay().OpenMenu(
       shell, std::move(menu),
@@ -552,15 +552,15 @@ void PinnedBookmarksUi::OnPinnedMenuResult(phi_framework::ShellId shell,
   subject.url = cell.record.url;
   subject.title = cell.record.title;
   subject.pin_guid = guid;
-  const std::vector<PinCell> pair = PinnedPair(state->pinned, cell);
-  if (!pair.empty()) {
-    // A pinned split's cell: its rows act on both panes.
+  const std::vector<PinCell> unit = PinnedUnit(state->pinned, cell);
+  if (!unit.empty()) {
+    // A pinned split's cell: its rows act on every pane.
     if (id == menu_id::kUnpinSplit) {
       pinned_->UnpinSplit(where, tabs, guid);
       host_.RefreshAllTabs();
     } else if (id == menu_id::kClose) {
       std::vector<int32_t> open;
-      for (const PinCell& pane : pair) {
+      for (const PinCell& pane : unit) {
         if (pane.tab != 0) {
           open.push_back(pane.tab);
         }

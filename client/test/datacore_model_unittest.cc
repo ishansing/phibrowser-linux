@@ -366,6 +366,78 @@ TEST(DatacorePinsViewTest, ASplitOfThreeKeepsItsPanesAndItsOrder) {
   EXPECT_EQ((std::vector<std::string>{"c", "a", "b"}), pins[0].panes);
 }
 
+// The rows of a unit of three or four: each lists |panes| and has
+// |layout|.
+std::vector<host_v1::PinRow> UnitRows(const std::vector<std::string>& ids,
+                                      const std::vector<std::string>& panes,
+                                      const char* layout) {
+  std::vector<host_v1::PinRow> rows;
+  for (const std::string& id : ids) {
+    host_v1::PinRow row = Pin(id.c_str(), AppOwner());
+    row.panes = panes;
+    row.layout = layout;
+    rows.push_back(row);
+  }
+  return rows;
+}
+
+TEST(DatacorePinsViewTest, AUnitOfThreeOrFourFollowsItsFirstMember) {
+  // DC AccountSession.swift gridUnit(of:): the members are the row's panes,
+  // in the order of the rows (grid order); the unit stands at its first
+  // member's place, as a pair does.
+  host_v1::PinsSnapshot snapshot;
+  snapshot.scope = host_v1::PinScope::kApp;
+  const std::vector<host_v1::PinRow> three =
+      UnitRows({"a", "b", "c"}, {"c", "a", "b"}, "horizontal");
+  const std::vector<host_v1::PinRow> four =
+      UnitRows({"m", "n", "o", "q"}, {"m", "n", "o", "q"}, "vertical");
+  snapshot.pins = {three[0], Pin("x", AppOwner()), four[0],  three[1],
+                   four[1],  Pin("y", AppOwner()), three[2], four[2],
+                   four[3]};
+  const PinsView view = FromSnapshot(snapshot);
+  const std::vector<PinView>& pins = view.Of(OwnerKey::App());
+  EXPECT_EQ(
+      (std::vector<std::string>{"a", "b", "c", "x", "m", "n", "o", "q", "y"}),
+      Ids(pins));
+  ASSERT_EQ(9u, pins.size());
+  EXPECT_EQ((std::vector<std::string>{"c", "a", "b"}), pins[2].panes);
+  EXPECT_EQ("horizontal", pins[2].layout);
+  EXPECT_EQ((std::vector<std::string>{"m", "n", "o", "q"}), pins[7].panes);
+  EXPECT_EQ("vertical", pins[7].layout);
+}
+
+TEST(DatacorePinsViewTest, AUnitThatIsNotWholeIsSinglePins) {
+  // A member missing, of another owner, or listing other members: every row
+  // of that list is a Pin alone (as a one-sided partner), in snapshot order.
+  host_v1::PinsSnapshot snapshot;
+  snapshot.scope = host_v1::PinScope::kApp;
+  // c is missing.
+  std::vector<host_v1::PinRow> rows =
+      UnitRows({"a", "b"}, {"a", "b", "c"}, "vertical");
+  // g lists other members than e and f do.
+  for (host_v1::PinRow& row :
+       UnitRows({"e", "f"}, {"e", "f", "g"}, "vertical")) {
+    rows.insert(rows.begin() + 1, row);
+  }
+  host_v1::PinRow g = UnitRows({"g"}, {"e", "f", "g", "h"}, "vertical")[0];
+  host_v1::PinRow h = UnitRows({"h"}, {"e", "f", "g", "h"}, "vertical")[0];
+  // k's third member is of another owner.
+  std::vector<host_v1::PinRow> k =
+      UnitRows({"k", "l"}, {"k", "l", "z"}, "vertical");
+  host_v1::PinRow z = UnitRows({"z"}, {"k", "l", "z"}, "vertical")[0];
+  z.owner = ProfileOwner("p");
+  rows.insert(rows.end(), {g, h, k[0], k[1], z});
+  snapshot.pins = rows;
+  const PinsView view = FromSnapshot(snapshot);
+  const std::vector<PinView>& pins = view.Of(OwnerKey::App());
+  EXPECT_EQ((std::vector<std::string>{"a", "f", "e", "b", "g", "h", "k", "l"}),
+            Ids(pins));
+  for (const PinView& pin : pins) {
+    EXPECT_TRUE(pin.panes.empty()) << pin.id;
+    EXPECT_EQ("", pin.layout) << pin.id;
+  }
+}
+
 // The lookup a write needs: the row of an id
 // under any owner, with its owner (WRONG_OWNER otherwise, phi_host.proto
 // EditPin, DeletePin, SetPinSplit).

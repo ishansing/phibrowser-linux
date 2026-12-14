@@ -254,40 +254,60 @@ TEST(DataCorePinsSourceTest, ARecordCarriesItsFieldsAndItsPair) {
   PinsSource pins(loaded.access(), loaded.channel(), nullptr);
   const std::vector<PinRecord> records = pins.Pins("Default", "");
   ASSERT_EQ(2u, records.size());
-  EXPECT_EQ((PinRecord{"a", "http://127.0.0.1/a", "T a", "phi:phi-icon-mail",
-                       "b", "vertical"}),
+  EXPECT_EQ((PinRecord{"a",
+                       "http://127.0.0.1/a",
+                       "T a",
+                       "phi:phi-icon-mail",
+                       {"a", "b"},
+                       "vertical"}),
             records[0]);
   // An absent icon is "" (the favicon), pin_store.h / pinned_tabs.h.
-  EXPECT_EQ((PinRecord{"b", "http://127.0.0.1/b", "T b", "", "a", "vertical"}),
-            records[1]);
+  EXPECT_EQ(
+      (PinRecord{"b", "http://127.0.0.1/b", "T b", "", {"a", "b"}, "vertical"}),
+      records[1]);
 }
 
-// A split of three or four panes is shown as single pins.
-TEST(DataCorePinsSourceTest, ASplitOfThreePanesIsShownAsSinglePins) {
-  host_v1::PinRow first = Pin("a", ProfileOwner("Default"));
-  first.partner = "b";
-  first.layout = "grid";
-  first.panes = {"a", "b", "c"};
-  host_v1::PinRow second = Pin("b", ProfileOwner("Default"));
-  second.partner = "a";
-  second.panes = {"a", "b", "c"};
-  LoadedModel loaded({{host_v1::Family::kPins,
-                       PinsOf(host_v1::PinScope::kProfile, {first, second})}});
+// A split of three or four panes is one unit, its members in the grid's
+// order (the model's display order) whatever their pane order, with its
+// layout (DC AccountSession.swift gridUnit(of:)). A list that is not whole
+// in the snapshot leaves each row a pin alone.
+TEST(DataCorePinsSourceTest, ASplitOfThreeOrFourPanesIsOneUnit) {
+  std::vector<host_v1::PinRow> rows;
+  for (const char* id : {"a", "b", "c"}) {
+    host_v1::PinRow row = Pin(id, ProfileOwner("Default"));
+    row.panes = {"c", "a", "b"};
+    row.layout = "horizontal";
+    rows.push_back(row);
+  }
+  for (const char* id : {"m", "n", "o", "q"}) {
+    host_v1::PinRow row = Pin(id, ProfileOwner("Default"));
+    row.panes = {"m", "n", "o", "q"};
+    row.layout = "vertical";
+    rows.push_back(row);
+  }
+  for (const char* id : {"x", "y"}) {
+    host_v1::PinRow row = Pin(id, ProfileOwner("Default"));
+    row.panes = {"x", "y", "gone"};
+    row.layout = "vertical";
+    rows.push_back(row);
+  }
+  LoadedModel loaded(
+      {{host_v1::Family::kPins, PinsOf(host_v1::PinScope::kProfile, rows)}});
   PinsSource pins(loaded.access(), loaded.channel(), nullptr);
   const std::vector<PinRecord> records = pins.Pins("Default", "");
-  ASSERT_EQ(2u, records.size());
-  for (const PinRecord& record : records) {
-    EXPECT_EQ("", record.partner) << record.guid;
-    EXPECT_EQ("", record.layout) << record.guid;
+  ASSERT_EQ(9u, records.size());
+  for (size_t i = 0; i < 3; ++i) {
+    EXPECT_EQ((std::vector<std::string>{"a", "b", "c"}), records[i].unit);
+    EXPECT_EQ("horizontal", records[i].layout);
   }
-  testing::internal::CaptureStderr();
-  pins.NoteSplits(*loaded.model().pins());
-  pins.NoteSplits(*loaded.model().pins());
-  const std::string log = testing::internal::GetCapturedStderr();
-  EXPECT_EQ(
-      "[PhiClient] data core: a split of 3 panes is shown as single "
-      "pins\n",
-      log);
+  for (size_t i = 3; i < 7; ++i) {
+    EXPECT_EQ((std::vector<std::string>{"m", "n", "o", "q"}), records[i].unit);
+    EXPECT_EQ("vertical", records[i].layout);
+  }
+  for (size_t i = 7; i < 9; ++i) {
+    EXPECT_TRUE(records[i].unit.empty()) << records[i].guid;
+    EXPECT_EQ("", records[i].layout) << records[i].guid;
+  }
 }
 
 TEST(DataCorePinsSourceTest, AnActivePinNamesItsOwnerAndResolvesToItself) {
@@ -1204,15 +1224,29 @@ class OneThreadMount {
         return true;
       }
       std::vector<std::string> ids;
-      for (const host_v1::NewPin& entry : create->entries) {
+      for (size_t i = 0; i < create->entries.size(); ++i) {
+        ids.push_back("P" + std::to_string(++created_));
+      }
+      for (size_t i = 0; i < create->entries.size(); ++i) {
+        const host_v1::NewPin& entry = create->entries[i];
         host_v1::PinRow row;
-        row.id = "P" + std::to_string(++created_);
+        row.id = ids[i];
         row.owner = create->owner;
         row.title = entry.title;
         row.url = url_of(entry.url);
         row.needs_metadata = true;
+        // A pair names its partner's batch position, a split of three or
+        // four every member's (phi_host.proto NewPin).
+        if (entry.partner && *entry.partner < ids.size()) {
+          row.partner = ids[*entry.partner];
+        }
+        for (const uint32_t at : entry.panes) {
+          if (at < ids.size()) {
+            row.panes.push_back(ids[at]);
+          }
+        }
+        row.layout = entry.layout;
         pins.push_back(row);  // Index absent: appended.
-        ids.push_back(row.id);
       }
       outcome->kind.emplace<host_v1::Outcome::kCreated>().ids = ids;
       return true;
@@ -1249,6 +1283,11 @@ class OneThreadMount {
       }
       const std::optional<std::string> partner = row->partner;
       std::set<std::string> gone = {remove->id};
+      // A split of three or four goes whole (only_this_pane is not used on
+      // one here).
+      if (!remove->only_this_pane) {
+        gone.insert(row->panes.begin(), row->panes.end());
+      }
       if (partner) {
         if (host_v1::PinRow* other = FindPin(*partner)) {
           if (remove->only_this_pane) {
@@ -3991,8 +4030,8 @@ const host_v1::DeletePin* DeletePinOf(const host_v1::Command& command) {
 }
 
 // One half of a pinned split goes; the other stays alone with its layout
-// cleared (pin_store.h SetSplitPair: "Removing either record clears the
-// other's link"; the old store's RemovePin; Mac removeActivePinnedTabBody,
+// cleared (pin_store.h RemovePin: "keeps the rest of its unit"; the old
+// store's RemovePin; Mac removeActivePinnedTabBody,
 // LocalStore+PinnedTabScope.swift:502-517 deletes one row).
 TEST_F(DataCoreWriteTest, RemovingHalfOfAPinnedSplitLeavesTheOtherAlone) {
   WriteHarness h(Dir(), SeedPins);
@@ -4004,7 +4043,7 @@ TEST_F(DataCoreWriteTest, RemovingHalfOfAPinnedSplitLeavesTheOtherAlone) {
   const std::vector<PinRecord> pins = DefaultPins(h);
   EXPECT_EQ((std::vector<std::string>{"p1", "pb", "pc"}), Guids(pins));
   ASSERT_EQ(3u, pins.size());
-  EXPECT_EQ("", pins[1].partner);
+  EXPECT_TRUE(pins[1].unit.empty());
   EXPECT_EQ("", pins[1].layout);
   const host_v1::Command remove_command = OnlyCommand(h);
   const host_v1::DeletePin* remove = DeletePinOf(remove_command);
@@ -4153,76 +4192,157 @@ TEST_F(DataCoreWriteTest, APinUpdateThatIsNotWrittenIsRefused) {
   });
 }
 
-// --- SetSplitPair ---
+// --- CreatePinUnit and RemovePinUnit ---
 
-const host_v1::SetPinSplit* SetPinSplitOf(const host_v1::Command& command) {
-  return std::get_if<host_v1::Command::kSetPinSplit>(&command.kind);
-}
-
-// Pin Split: each names the other, both get the layout; Pins lists them as
-// one pair, the first first (pin_store.h SetSplitPair).
-TEST_F(DataCoreWriteTest, APinnedSplitIsAPairWhenTheCallReturns) {
+// Pin Split of two: ONE CreatePins whose two entries name each other's batch
+// position as partner, each with the layout (Mac DataCorePins.swift:152-160);
+// appended; listed as one unit when the call returns.
+TEST_F(DataCoreWriteTest, APinnedPairIsCreatedByOneCommand) {
   WriteHarness h(Dir(), SeedPins);
-  bool split = false;
+  std::vector<std::string> ids;
   const std::string log = h.Call([&] {
-    split = h.source->Pins()->SetSplitPair("p1", "pc", "horizontal");
+    ids = h.source->Pins()->CreatePinUnit(
+        "Default", "default-space",
+        {{"http://127.0.0.1/l", "L"}, {"http://127.0.0.1/r", "R"}},
+        "horizontal");
   });
-  EXPECT_TRUE(split);
+  EXPECT_EQ((std::vector<std::string>{"P1", "P2"}), ids);
   EXPECT_EQ("", log);
   const std::vector<PinRecord> pins = DefaultPins(h);
-  EXPECT_EQ((std::vector<std::string>{"p1", "pc", "pa", "pb"}), Guids(pins));
-  ASSERT_EQ(4u, pins.size());
-  EXPECT_EQ("pc", pins[0].partner);
-  EXPECT_EQ("horizontal", pins[0].layout);
-  EXPECT_EQ("p1", pins[1].partner);
-  EXPECT_EQ("horizontal", pins[1].layout);
-  const host_v1::Command sent = OnlyCommand(h);
-  const host_v1::SetPinSplit* command = SetPinSplitOf(sent);
-  ASSERT_NE(nullptr, command);
-  EXPECT_EQ("p1", command->id);
+  EXPECT_EQ((std::vector<std::string>{"p1", "pa", "pb", "pc", "P1", "P2"}),
+            Guids(pins));
+  ASSERT_EQ(6u, pins.size());
+  EXPECT_EQ((std::vector<std::string>{"P1", "P2"}), pins[4].unit);
+  EXPECT_EQ("horizontal", pins[5].layout);
+  const host_v1::Command command = OnlyCommand(h);
+  const host_v1::CreatePins* create = CreatePinsOf(command);
+  ASSERT_NE(nullptr, create);
   EXPECT_EQ(std::optional<host_v1::PinOwner>(ProfileOwner("Default")),
-            command->owner);
-  EXPECT_EQ(7, command->scope_generation);
-  ASSERT_EQ(host_v1::SetPinSplit::kPartner, command->split.index());
-  EXPECT_EQ("pc", std::get<host_v1::SetPinSplit::kPartner>(command->split));
-  host_v1::TextPatch set;
-  set.kind.emplace<host_v1::TextPatch::kSet>("horizontal");
-  EXPECT_EQ(std::optional<host_v1::TextPatch>(set), command->layout);
-  EXPECT_EQ(0, h.observer.during_call);
+            create->owner);
+  EXPECT_EQ(7, create->scope_generation);
+  EXPECT_FALSE(create->index.has_value());
+  ASSERT_EQ(2u, create->entries.size());
+  EXPECT_EQ("L", create->entries[0].title);
+  EXPECT_EQ(std::optional<host_v1::UrlInput>(Typed("http://127.0.0.1/r")),
+            create->entries[1].url);
+  EXPECT_EQ(std::optional<uint32_t>(1), create->entries[0].partner);
+  EXPECT_EQ(std::optional<uint32_t>(0), create->entries[1].partner);
+  for (const host_v1::NewPin& entry : create->entries) {
+    EXPECT_EQ(std::optional<std::string>("horizontal"), entry.layout);
+    EXPECT_TRUE(entry.panes.empty());
+  }
   h.RunTasks();
   EXPECT_EQ(1, h.observer.calls);
 }
 
-// "" is no layout (the old store keeps none either): the patch clears it.
-TEST_F(DataCoreWriteTest, APinnedSplitWithoutALayoutClearsIt) {
-  WriteHarness h(Dir(), SeedPins);
-  EXPECT_TRUE(h.source->Pins()->SetSplitPair("p1", "pc", ""));
-  const host_v1::Command sent = OnlyCommand(h);
-  const host_v1::SetPinSplit* command = SetPinSplitOf(sent);
-  ASSERT_NE(nullptr, command);
-  host_v1::TextPatch clear;
-  clear.kind.emplace<host_v1::TextPatch::kClear>();
-  EXPECT_EQ(std::optional<host_v1::TextPatch>(clear), command->layout);
-  EXPECT_EQ("", DefaultPins(h)[0].layout);
+// Three or four: ONE CreatePins, every entry stating the same batch positions
+// in pane order and the same layout, no partner (Mac DataCorePins.swift:
+// 161-162; DC AccountSession.swift splitPins).
+TEST_F(DataCoreWriteTest, AUnitOfThreeOrFourIsCreatedByOneCommand) {
+  for (const size_t count : {3u, 4u}) {
+    SCOPED_TRACE(count);
+    WriteHarness h(Dir(), SeedPins);
+    std::vector<PinStore::PinPane> panes;
+    std::vector<uint32_t> positions;
+    for (size_t i = 0; i < count; ++i) {
+      panes.push_back({"http://127.0.0.1/" + std::to_string(i), "T"});
+      positions.push_back(static_cast<uint32_t>(i));
+    }
+    std::vector<std::string> ids;
+    h.Call([&] {
+      ids = h.source->Pins()->CreatePinUnit("Default", "default-space", panes,
+                                            "vertical");
+    });
+    ASSERT_EQ(count, ids.size());
+    const std::vector<PinRecord> pins = DefaultPins(h);
+    ASSERT_EQ(4u + count, pins.size());
+    for (size_t i = 0; i < count; ++i) {
+      EXPECT_EQ(ids[i], pins[4 + i].guid);
+      EXPECT_EQ(ids, pins[4 + i].unit);
+      EXPECT_EQ("vertical", pins[4 + i].layout);
+    }
+    const host_v1::Command command = OnlyCommand(h);
+    const host_v1::CreatePins* create = CreatePinsOf(command);
+    ASSERT_NE(nullptr, create);
+    ASSERT_EQ(count, create->entries.size());
+    for (const host_v1::NewPin& entry : create->entries) {
+      EXPECT_EQ(positions, entry.panes);
+      EXPECT_FALSE(entry.partner.has_value());
+      EXPECT_EQ(std::optional<std::string>("vertical"), entry.layout);
+    }
+  }
 }
 
-// The old store wants two distinct Pins (phi_local_store.cc
-// SetPinSplitPair); a pair is of one owner (PinsView: a partner of another
-// owner is no partner), so two owners are refused before the core.
-TEST_F(DataCoreWriteTest, APinnedSplitTheOldStoreRefusesSubmitsNothing) {
+// Fewer than two panes, more than four (Mac SplitGroup.maxPaneCount,
+// BrowserState+Split.swift:111; the core refuses other lists), an empty
+// address: refused before the core, nothing submitted.
+TEST_F(DataCoreWriteTest, AUnitTheCoreWouldRefuseSubmitsNothing) {
   WriteHarness h(Dir(), SeedPins);
+  const PinStore::PinPane pane = {"http://127.0.0.1/x", "X"};
   const std::string log = h.Call([&] {
-    EXPECT_FALSE(h.source->Pins()->SetSplitPair("p1", "p1", "vertical"));
-    EXPECT_FALSE(h.source->Pins()->SetSplitPair("p1", "nope", "vertical"));
-    EXPECT_FALSE(h.source->Pins()->SetSplitPair("nope", "p1", "vertical"));
-    EXPECT_FALSE(h.source->Pins()->SetSplitPair("p1", "w1", "vertical"));
+    PinStore* pins = h.source->Pins();
+    EXPECT_TRUE(
+        pins->CreatePinUnit("Default", "default-space", {pane}, "").empty());
+    EXPECT_TRUE(pins->CreatePinUnit("Default", "default-space",
+                                    {pane, pane, pane, pane, pane}, "")
+                    .empty());
+    EXPECT_TRUE(
+        pins->CreatePinUnit("Default", "default-space", {pane, {"", "E"}}, "")
+            .empty());
   });
   ExpectNoPinSubmission(h, log);
 }
 
-TEST_F(DataCoreWriteTest, APinnedSplitThatIsNotWrittenIsRefused) {
-  ExpectEachPinRefusal(Dir(), "SetSplitPair", [](PinStore& pins) {
-    return !pins.SetSplitPair("p1", "pc", "vertical");
+TEST_F(DataCoreWriteTest, AUnitThatIsNotWrittenIsRefused) {
+  ExpectEachPinRefusal(Dir(), "CreatePinUnit", [](PinStore& pins) {
+    return pins
+        .CreatePinUnit(
+            "Default", "default-space",
+            {{"http://127.0.0.1/l", "L"}, {"http://127.0.0.1/r", "R"}},
+            "vertical")
+        .empty();
+  });
+}
+
+// Unpin Split: ONE DeletePin of the whole unit (only_this_pane false; Mac
+// BrowserState.swift:9038, DataCorePinStore.swift:390-397).
+TEST_F(DataCoreWriteTest, AWholeUnitIsDeletedByOneCommand) {
+  WriteHarness h(Dir(), SeedPins);
+  bool removed = false;
+  const std::string log = h.Call([&] {
+    removed = h.source->Pins()->RemovePinUnit("pb", "Default", "s2");
+  });
+  EXPECT_TRUE(removed);
+  EXPECT_EQ("", log);
+  EXPECT_EQ((std::vector<std::string>{"p1", "pc"}), Guids(DefaultPins(h)));
+  const host_v1::Command command = OnlyCommand(h);
+  const host_v1::DeletePin* remove = DeletePinOf(command);
+  ASSERT_NE(nullptr, remove);
+  EXPECT_EQ("pb", remove->id);
+  EXPECT_EQ(std::optional<host_v1::PinOwner>(ProfileOwner("Default")),
+            remove->owner);
+  EXPECT_EQ(7, remove->scope_generation);
+  EXPECT_FALSE(remove->only_this_pane);
+}
+
+TEST_F(DataCoreWriteTest, AUnitOfThreeGoesWhole) {
+  WriteHarness h(Dir(), [](OneThreadMount& core) {
+    SeedPins(core);
+    for (const char* id : {"u1", "u2", "u3"}) {
+      host_v1::PinRow row = Pin(id, ProfileOwner("Default"));
+      row.panes = {"u1", "u2", "u3"};
+      core.pins.push_back(row);
+    }
+  });
+  EXPECT_TRUE(h.source->Pins()->RemovePinUnit("u2", "Default", "s2"));
+  EXPECT_EQ((std::vector<std::string>{"p1", "pa", "pb", "pc"}),
+            Guids(DefaultPins(h)));
+  EXPECT_FALSE(DeletePinOf(OnlyCommand(h))->only_this_pane);
+}
+
+TEST_F(DataCoreWriteTest, AUnitDeleteThatIsNotWrittenIsRefused) {
+  ExpectEachPinRefusal(Dir(), "RemovePinUnit", [](PinStore& pins) {
+    return !pins.RemovePinUnit("pa", "Default", "default-space");
   });
 }
 

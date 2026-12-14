@@ -1529,13 +1529,9 @@ std::string Joined(const std::vector<std::string>& words) {
 
 // --- The pin writes on the real core ---
 
-// Two profiles' Pins and a pair, reopened: each profile's in the order
-// written, the pair adjacent with its layout (pins_view.h display order).
-// Half of the pair removed leaves the other alone with no layout
-// (only_this_pane). Recorded: where a pair whose first Pin is
-// the later row lists it (pin_store.h SetSplitPair says "`first` first";
-// every caller names the earlier Pin first, pinned_actions.cc PinSplit).
-TEST_F(DataCoreSourceTest, TwoProfilesPinsAndAPairComeBackInOrder) {
+// Two profiles' Pins, reopened: each profile's in the order written, the
+// same in every Space of the profile (Profile scope).
+TEST_F(DataCoreSourceTest, TwoProfilesPinsComeBackInOrder) {
   std::string a;
   std::string b;
   std::string c;
@@ -1550,7 +1546,6 @@ TEST_F(DataCoreSourceTest, TwoProfilesPinsAndAPairComeBackInOrder) {
     b = pins->CreatePin("Default", "default-space", "http://127.0.0.1/b", "B");
     c = pins->CreatePin("Default", "default-space", "http://127.0.0.1/c", "C");
     ASSERT_FALSE(a.empty() || b.empty() || c.empty() || w.empty());
-    ASSERT_TRUE(pins->SetSplitPair(a, c, "vertical"));
     // A named Space of "Default" shares its profile's Pins (Profile scope).
     SpaceInfo named = NewSpace("Named");
     named.profile_id = "Default";
@@ -1562,32 +1557,76 @@ TEST_F(DataCoreSourceTest, TwoProfilesPinsAndAPairComeBackInOrder) {
   std::vector<PinRecord> list = pins->Pins("Default", "default-space");
   ASSERT_EQ(3u, list.size());
   EXPECT_EQ(a, list[0].guid);
-  EXPECT_EQ(c, list[0].partner);
-  EXPECT_EQ("vertical", list[0].layout);
-  EXPECT_EQ(c, list[1].guid);
-  EXPECT_EQ(a, list[1].partner);
-  EXPECT_EQ("vertical", list[1].layout);
-  EXPECT_EQ(b, list[2].guid);
+  EXPECT_EQ(b, list[1].guid);
+  EXPECT_EQ(c, list[2].guid);
   EXPECT_EQ(list, pins->Pins("Default", space));
   list = pins->Pins("Work", "default-space");
   ASSERT_EQ(1u, list.size());
   EXPECT_EQ(w, list[0].guid);
   EXPECT_EQ("http://127.0.0.1/w", list[0].url);
+}
 
-  EXPECT_TRUE(pins->RemovePin(c, "Default", "default-space"));
-  list = pins->Pins("Default", "default-space");
-  ASSERT_EQ(2u, list.size());
-  EXPECT_EQ(a, list[0].guid);
-  EXPECT_EQ("", list[0].partner);
-  EXPECT_EQ("", list[0].layout);
+// Pin Split on the real core: one CreatePins for a pair, a split of three
+// and one of four (the pair in the partner form, the wider ones in the panes
+// form, DC phi_host.proto NewPin); each reads back after a reopen as one
+// unit in pane order with its layout, after the Pins before it. A whole
+// delete takes every member in one command; a single Pin's RemovePin still
+// takes one.
+TEST_F(DataCoreSourceTest, UnitsOfTwoThreeAndFourComeBackWhole) {
+  std::string solo;
+  std::vector<std::string> pair;
+  std::vector<std::string> three;
+  std::vector<std::string> four;
+  const auto panes = [](const char* prefix, int count) {
+    std::vector<PinStore::PinPane> list;
+    for (int i = 0; i < count; ++i) {
+      const std::string name = prefix + std::to_string(i);
+      list.push_back({"http://127.0.0.1/" + name, name});
+    }
+    return list;
+  };
+  {
+    std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
+    ASSERT_EQ(StoreOpenFailure::kNone, source->OpenFailure());
+    PinStore* pins = source->Pins();
+    solo =
+        pins->CreatePin("Default", "default-space", "http://127.0.0.1/s", "S");
+    pair = pins->CreatePinUnit("Default", "default-space", panes("p", 2),
+                               "horizontal");
+    three = pins->CreatePinUnit("Default", "default-space", panes("t", 3),
+                                "horizontal");
+    four = pins->CreatePinUnit("Default", "default-space", panes("f", 4),
+                               "vertical");
+    ASSERT_EQ(2u, pair.size());
+    ASSERT_EQ(3u, three.size());
+    ASSERT_EQ(4u, four.size());
+  }
+  std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
+  PinStore* pins = source->Pins();
+  std::vector<PinRecord> list = pins->Pins("Default", "default-space");
+  ASSERT_EQ(10u, list.size());
+  EXPECT_EQ(solo, list[0].guid);
+  EXPECT_TRUE(list[0].unit.empty());
+  size_t at = 1;
+  for (const auto& [unit, layout] :
+       std::vector<std::pair<std::vector<std::string>, std::string>>{
+           {pair, "horizontal"}, {three, "horizontal"}, {four, "vertical"}}) {
+    for (size_t i = 0; i < unit.size(); ++i, ++at) {
+      EXPECT_EQ(unit[i], list[at].guid);
+      EXPECT_EQ(unit, list[at].unit);
+      EXPECT_EQ(layout, list[at].layout);
+    }
+  }
+  EXPECT_EQ("http://127.0.0.1/t2", list[5].url);
 
-  // The later Pin named first.
-  ASSERT_TRUE(pins->SetSplitPair(b, a, "horizontal"));
+  EXPECT_TRUE(pins->RemovePinUnit(three[1], "Default", "default-space"));
+  EXPECT_TRUE(pins->RemovePinUnit(pair[0], "Default", "default-space"));
   list = pins->Pins("Default", "default-space");
-  ASSERT_EQ(2u, list.size());
-  std::printf("[ RECORD   ] SetSplitPair(later, earlier) lists %s first\n",
-              list[0].guid == b ? "the later (first named)"
-                                : "the earlier (second named)");
+  ASSERT_EQ(5u, list.size());
+  EXPECT_EQ(solo, list[0].guid);
+  EXPECT_EQ(four, list[1].unit);
+  EXPECT_TRUE(pins->RemovePin(solo, "Default", "default-space"));
+  EXPECT_EQ(4u, pins->Pins("Default", "default-space").size());
 }
 
 // The answer of a pin command while a
@@ -1822,9 +1861,12 @@ TEST_F(DataCoreSourceTest, ThePinWriteTimesAreMeasured) {
     }));
     ASSERT_TRUE(timed("UpdatePinIcon",
                       [&] { return pins->UpdatePinIcon(id, "phi:star"); }));
-    ASSERT_TRUE(timed("SetSplitPair", [&] {
-      return pins->SetSplitPair(id, ids[static_cast<size_t>(kWrites + i)],
-                                "vertical");
+    ASSERT_TRUE(timed("CreatePinUnit", [&] {
+      return pins->CreatePinUnit("Default", "default-space",
+                                 {{"http://127.0.0.1:8123/l?n=" + n, "L"},
+                                  {"http://127.0.0.1:8123/r?n=" + n, "R"}},
+                                 "vertical")
+                 .size() == 2;
     }));
   }
   for (int i = 0; i < kWrites; ++i) {
@@ -1841,7 +1883,8 @@ TEST_F(DataCoreSourceTest, ThePinWriteTimesAreMeasured) {
         kind.c_str(), (list[list.size() / 2 - 1] + list[list.size() / 2]) / 2,
         list.back(), list.size());
   }
-  EXPECT_EQ(static_cast<size_t>(kWrites),
+  // The Pins left and the two of each unit created.
+  EXPECT_EQ(static_cast<size_t>(3 * kWrites),
             pins->Pins("Default", "default-space").size());
 }
 

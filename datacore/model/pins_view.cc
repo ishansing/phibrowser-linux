@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,24 +18,63 @@ namespace phi_datacore::model {
 
 namespace {
 
-// |rows| (one owner's, in snapshot order) in display order: a pair's second
-// Pin right after its first, the first being the earlier row. A partner
-// that is not one of |rows|, or does not name the Pin back, is no partner.
+// Whether the split of three or four |pin| lists is whole in |rows|: every
+// member is one of them and lists the same members (a unit arriving in parts
+// is not, phi_host.proto PinRow.panes).
+bool WholeUnit(const PinView& pin,
+               const std::vector<PinView>& rows,
+               const std::map<std::string, size_t>& at) {
+  const std::set<std::string> members(pin.panes.begin(), pin.panes.end());
+  if (members.size() != pin.panes.size() || !members.count(pin.id)) {
+    return false;
+  }
+  for (const std::string& member : members) {
+    const auto found = at.find(member);
+    if (found == at.end()) {
+      return false;
+    }
+    const std::vector<std::string>& listed = rows[found->second].panes;
+    if (std::set<std::string>(listed.begin(), listed.end()) != members) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// |rows| (one owner's, in snapshot order) in display order: each unit at its
+// first member's place, its other members right after it in snapshot order
+// (DC AccountSession.swift gridUnit(of:)). A unit is a pair (two Pins naming
+// each other as partner) or a whole split of three or four (WholeUnit); a
+// partner or a list that does not form one is dropped with the layout, and
+// the row is a Pin alone.
 std::vector<PinView> DisplayOrder(std::vector<PinView> rows) {
   std::map<std::string, size_t> at;
   for (size_t i = 0; i < rows.size(); ++i) {
     at.emplace(rows[i].id, i);
   }
-  // A pair is two Pins of |rows| naming each other.
-  std::vector<bool> paired(rows.size(), false);
+  // Each row's unit: the indices of its members in snapshot order, empty
+  // for a Pin alone.
+  std::vector<std::vector<size_t>> unit(rows.size());
   for (size_t i = 0; i < rows.size(); ++i) {
-    const auto partner = at.find(rows[i].partner);
-    paired[i] = !rows[i].partner.empty() && partner != at.end() &&
-                rows[partner->second].partner == rows[i].id;
+    std::set<size_t> members;
+    if (!rows[i].panes.empty()) {
+      if (WholeUnit(rows[i], rows, at)) {
+        for (const std::string& member : rows[i].panes) {
+          members.insert(at.at(member));
+        }
+      }
+    } else if (const auto partner = at.find(rows[i].partner);
+               !rows[i].partner.empty() && partner != at.end() &&
+               rows[partner->second].partner == rows[i].id &&
+               rows[partner->second].panes.empty()) {
+      members = {i, partner->second};
+    }
+    unit[i].assign(members.begin(), members.end());
   }
   for (size_t i = 0; i < rows.size(); ++i) {
-    if (!paired[i]) {
+    if (unit[i].empty()) {
       rows[i].partner.clear();
+      rows[i].panes.clear();
       rows[i].layout.clear();
     }
   }
@@ -45,12 +85,14 @@ std::vector<PinView> DisplayOrder(std::vector<PinView> rows) {
     if (taken[i]) {
       continue;
     }
-    taken[i] = true;
-    const std::string partner = rows[i].partner;
-    ordered.push_back(std::move(rows[i]));
-    if (!partner.empty() && !taken[at.at(partner)]) {
-      taken[at.at(partner)] = true;
-      ordered.push_back(std::move(rows[at.at(partner)]));
+    if (unit[i].empty()) {
+      unit[i] = {i};
+    }
+    for (const size_t member : unit[i]) {
+      if (!taken[member]) {
+        taken[member] = true;
+        ordered.push_back(std::move(rows[member]));
+      }
     }
   }
   return ordered;

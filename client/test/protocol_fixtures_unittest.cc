@@ -117,6 +117,7 @@ TEST(ProtocolFixturesTest, ClientToPageFixturesAreTheOnesTheClientKnows) {
                                    "open_pin_icon_picker",
                                    "state-pinned",
                                    "state-pinned-split",
+                                   "state-pinned-split-wide",
                                    "state-pinned-agent",
                                    "open_theme_picker",
                                    "address_panel_state",
@@ -752,6 +753,38 @@ TEST(ProtocolFixturesTest, PinnedStateIsTheFixture) {
                      MakeStateMessage(state, StateSlices::kPinned)));
 }
 
+// A pinned split of three or four is one item at its first pane's place, the
+// other panes in `panes` in the grid's order (Mac PinnedSplitItem.swift:
+// 11-15, PinnedTabViewController.swift:784-788).
+TEST(ProtocolFixturesTest, StatePinnedSplitOfThreeOrFourIsOneItem) {
+  ShellState state;
+  state.has_pinned = true;
+  const auto cell = [](const char* guid, std::vector<std::string> unit,
+                       int32_t tab) {
+    PinCell c;
+    c.record.guid = guid;
+    c.record.title = std::string("T ") + guid;
+    c.record.url = std::string("https://example.com/") + guid;
+    c.record.unit = std::move(unit);
+    c.record.layout = "vertical";
+    c.tab = tab;
+    if (tab != 0) {
+      c.tab_url = c.record.url;
+      c.favicon = 1;
+    }
+    return c;
+  };
+  const std::vector<std::string> three = {"U3-1", "U3-2", "U3-3"};
+  const std::vector<std::string> four = {"U4-1", "U4-2", "U4-3", "U4-4"};
+  state.pinned = {cell("U3-1", three, 201), cell("U3-2", three, 202),
+                  cell("U3-3", three, 203), cell("U4-1", four, 0),
+                  cell("U4-2", four, 0),    cell("U4-3", four, 0),
+                  cell("U4-4", four, 0)};
+  state.pinned[1].active = true;
+  EXPECT_TRUE(JsonEq(LoadCompact("client-to-page", "state-pinned-split-wide"),
+                     MakeStateMessage(state, StateSlices::kPinned)));
+}
+
 // A pinned split's two records are one item, its second
 // pane in `panes` (Mac PinnedSplitItem.swift:11-15, one cell for the pair).
 // The pair's cells come in the store's order, wherever they stand.
@@ -766,7 +799,7 @@ TEST(ProtocolFixturesTest, StatePinnedSplitIsOneItemWithItsSecondPane) {
   left.record.guid = "5B1E-3";
   left.record.title = "Left";
   left.record.url = "https://example.com/left";
-  left.record.partner = "5B1E-4";
+  left.record.unit = {"5B1E-3", "5B1E-4"};
   left.record.layout = "vertical";
   left.tab = 101;
   left.favicon = 3;
@@ -775,7 +808,7 @@ TEST(ProtocolFixturesTest, StatePinnedSplitIsOneItemWithItsSecondPane) {
   right.record.guid = "5B1E-4";
   right.record.title = "Right";
   right.record.url = "https://example.com/right";
-  right.record.partner = "5B1E-3";
+  right.record.unit = {"5B1E-3", "5B1E-4"};
   right.record.layout = "vertical";
   right.tab = 102;
   right.active = true;
@@ -784,9 +817,9 @@ TEST(ProtocolFixturesTest, StatePinnedSplitIsOneItemWithItsSecondPane) {
   state.pinned = {single, left, right};
   EXPECT_TRUE(JsonEq(LoadCompact("client-to-page", "state-pinned-split"),
                      MakeStateMessage(state, StateSlices::kPinned)));
-  // A partner that is not in the grid, or does not name it back: a cell of
-  // its own.
-  right.record.partner = "else";
+  // A unit that is not whole in the grid (a member naming other members): a
+  // cell of its own.
+  right.record.unit = {"5B1E-4", "else"};
   state.pinned = {left, right};
   const base::DictValue two =
       StateOf(MakeStateMessage(state, StateSlices::kPinned));
@@ -3977,14 +4010,14 @@ TEST(ProtocolFixturesTest, PinnedCellsWithTheAgentMarkAreTheFixture) {
   left.record.guid = "P-2";
   left.record.title = "Left";
   left.record.url = "https://example.com/left";
-  left.record.partner = "P-3";
+  left.record.unit = {"P-2", "P-3"};
   left.tab = 102;
   left.tab_url = "https://example.com/left";
   PinCell right;
   right.record.guid = "P-3";
   right.record.title = "Right";
   right.record.url = "https://example.com/right";
-  right.record.partner = "P-2";
+  right.record.unit = {"P-2", "P-3"};
   right.tab = 103;
   right.tab_url = "https://example.com/right";
   right.agent = true;

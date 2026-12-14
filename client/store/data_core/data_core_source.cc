@@ -455,7 +455,6 @@ class DataCoreSource final : public SpaceSource, private MountListener {
     };
     if (families.Has(host_v1::Family::kPins) && model_.pins()) {
       note("PINS", model_.pins()->dropped);
-      pins_.NoteSplits(*model_.pins());
     }
     if (families.Has(host_v1::Family::kBookmarks) && model_.bookmarks()) {
       note("BOOKMARKS", model_.bookmarks()->dropped);

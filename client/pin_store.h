@@ -55,8 +55,8 @@ class PinStore {
   // Whether the store is open. A store that is not has no records, which
   // must not be read as "every record was deleted" (marks are kept then).
   virtual bool Usable() const = 0;
-  // The records of (profile, space) in display order, the two records of a
-  // pinned split next to each other (PinRecord::partner). Empty when the
+  // The records of (profile, space) in display order, the records of a
+  // pinned split next to each other (PinRecord::unit). Empty when the
   // store is not usable.
   virtual std::vector<PinRecord> Pins(const std::string& profile_id,
                                       const std::string& space_id) = 0;
@@ -67,14 +67,26 @@ class PinStore {
                                 const std::string& space_id,
                                 const std::string& url,
                                 const std::string& title) = 0;
-  // Pin Split: names each of two records the other's
-  // partner and gives both `layout` (Mac persistPinnedSplit,
-  // BrowserState+Split.swift:1309-1319; the core's SetPinSplitPair). Pins
-  // then lists them as one pair, `first` first. Removing either record
-  // clears the other's link.
-  virtual bool SetSplitPair(const std::string& first,
-                            const std::string& second,
-                            const std::string& layout) = 0;
+  // Pin Split (Mac pinSplit, BrowserState+Split.swift:1252-1258): one record
+  // for each of two to four `panes` in slot order, appended to the grid as
+  // ONE unit with `layout`, in one write. The guids in the panes' order;
+  // none when the store refuses (nothing is written then).
+  struct PinPane {
+    std::string url;
+    std::string title;
+  };
+  virtual std::vector<std::string> CreatePinUnit(
+      const std::string& profile_id,
+      const std::string& space_id,
+      const std::vector<PinPane>& panes,
+      const std::string& layout) = 0;
+  // Unpin Split (Mac unpinSplitPanesIntoNormalList, BrowserState.swift:
+  // 9036-9038): the whole unit of the record `guid` goes in one write, every
+  // pane with it. RemovePin takes this record alone and keeps the rest of
+  // its unit.
+  virtual bool RemovePinUnit(const std::string& guid,
+                             const std::string& profile_id,
+                             const std::string& space_id) = 0;
   virtual bool RemovePin(const std::string& guid,
                          const std::string& profile_id,
                          const std::string& space_id) = 0;

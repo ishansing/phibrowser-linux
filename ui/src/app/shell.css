@@ -953,6 +953,34 @@ body {
   height: 16px;
 }
 
+/* Three and four panes (PinnedSplitItem.swift:28-33): centres 17 and 14
+ * apart, 19 and 16 while every pane is ringed. */
+.pin-split-icons[data-panes='3'] {
+  gap: 3px;
+}
+
+.pin-split-icons[data-panes='3'][data-separated] {
+  gap: 5px;
+}
+
+.pin-split-icons[data-panes='3'] .pin-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.pin-split-icons[data-panes='4'] {
+  gap: 2px;
+}
+
+.pin-split-icons[data-panes='4'][data-separated] {
+  gap: 4px;
+}
+
+.pin-split-icons[data-panes='4'] .pin-icon {
+  width: 12px;
+  height: 12px;
+}
+
 /* An unloaded cell: the icon at 0.8 inside a dashed ring (29 section 1.4);
  * a pinned split's icons keep their size. */
 .pin-cell[data-unloaded] > .pin-icon {

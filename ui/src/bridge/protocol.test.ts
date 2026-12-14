@@ -77,6 +77,7 @@ describe('client -> page fixtures', () => {
       'state-pinned',
       'state-pinned-agent',
       'state-pinned-split',
+      'state-pinned-split-wide',
       'state-placeholder',
       'state-sidebar-hidden',
       'state-sidebar-min-width',
@@ -943,6 +944,15 @@ describe('client -> page fixtures', () => {
     expect(parsed?.type === 'state' && parsed.state.pinned?.items[0]?.panes).toBe(undefined);
   });
 
+  it('reads a pinned split of three or four as one item with its other panes', () => {
+    const parsed = parseClientMessage(CLIENT_TO_PAGE.get('state-pinned-split-wide')!);
+    const items = parsed?.type === 'state' ? parsed.state.pinned?.items : undefined;
+    expect(items?.map((item) => item.guid)).toEqual(['U3-1', 'U4-1']);
+    expect(items?.[0]?.panes?.map((pane) => pane.guid)).toEqual(['U3-2', 'U3-3']);
+    expect(items?.[0]?.panes?.[0]?.active).toBe(true);
+    expect(items?.[1]?.panes?.map((pane) => pane.guid)).toEqual(['U4-2', 'U4-3', 'U4-4']);
+  });
+
   it('drops a pinned slice whose panes are malformed', () => {
     const pane = {
       guid: 'r',
@@ -958,9 +968,15 @@ describe('client -> page fixtures', () => {
     const cell = { ...pane, guid: 'l' };
     const msg = (panes: unknown) =>
       JSON.stringify({ v: 1, type: 'state', state: { pinned: { items: [{ ...cell, panes }] } } });
-    expect(parseClientMessage(msg([pane]))).not.toBeNull();
+    const others = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...pane, guid: `p${String(i)}` }));
+    // One to three panes after the first: a split of two to four.
+    expect(parseClientMessage(msg(others(1)))).not.toBeNull();
+    expect(parseClientMessage(msg(others(2)))).not.toBeNull();
+    expect(parseClientMessage(msg(others(3)))).not.toBeNull();
     expect(parseClientMessage(msg([]))).toBeNull();
-    expect(parseClientMessage(msg([pane, { ...pane, guid: 's' }]))).toBeNull();
+    expect(parseClientMessage(msg(others(4)))).toBeNull();
+    expect(parseClientMessage(msg([pane, { ...pane, guid: '' }]))).toBeNull();
     expect(parseClientMessage(msg([{ ...pane, guid: '' }]))).toBeNull();
     expect(parseClientMessage(msg([{ ...pane, panes: [pane] }]))).toBeNull();
     expect(parseClientMessage(msg('r'))).toBeNull();

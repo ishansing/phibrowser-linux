@@ -58,9 +58,13 @@ class PinsSource final : public PinStore {
                         const std::string& space_id,
                         const std::string& url,
                         const std::string& title) override;
-  bool SetSplitPair(const std::string& first,
-                    const std::string& second,
-                    const std::string& layout) override;
+  std::vector<std::string> CreatePinUnit(const std::string& profile_id,
+                                         const std::string& space_id,
+                                         const std::vector<PinPane>& panes,
+                                         const std::string& layout) override;
+  bool RemovePinUnit(const std::string& guid,
+                     const std::string& profile_id,
+                     const std::string& space_id) override;
   bool RemovePin(const std::string& guid,
                  const std::string& profile_id,
                  const std::string& space_id) override;
@@ -86,10 +90,6 @@ class PinsSource final : public PinStore {
                          const std::string& profile_id,
                          const std::string& space_id) override;
   std::optional<ActivePinRecord> ActivePin(const std::string& guid) override;
-
-  // One stderr line when |view| shows a split of three or four panes as single
-  // Pins, once per source.
-  void NoteSplits(const model::PinsView& view);
 
   // The read of the ids a conversion under |operation| changed
   // (phi_host.proto ReadPinIdChanges).
@@ -166,7 +166,6 @@ class PinsSource final : public PinStore {
   WriteChannel& channel_;
   const std::function<void()> wrote_;
   ProfilesSource* const profiles_;
-  bool splits_noted_ = false;
   bool changing_scope_ = false;
   // The last conversion: its operation, each owner's old id -> new id, and each
   // new id's lineages.

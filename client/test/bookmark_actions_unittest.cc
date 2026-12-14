@@ -1003,7 +1003,7 @@ TEST(BookmarkActionsTest, BookmarkAndPinnedIconsDoNotPruneEachOther) {
   Fixture f;
   f.store.Tree("S") = {Mark("a", "", "https://a/")};
   f.pins.favicons["a"] = SolidFavicon(16, 16, 9);
-  f.pins.records = {PinRecord{"p", "https://p/", "", "", "", ""}};
+  f.pins.records = {PinRecord{"p", "https://p/", "", "", {}, ""}};
   f.pins.favicons["p"] = SolidFavicon(16, 16, 4);
   f.actions.View(At(), {}, "S");
   f.pinned.View(At(), {});

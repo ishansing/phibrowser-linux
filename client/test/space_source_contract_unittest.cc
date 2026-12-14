@@ -1087,23 +1087,22 @@ TEST_P(SpaceSourceContractTest, UpdatePinWritesTheTitleAndTheUrl) {
                    ->UpdatePin(guid, "https://c/", "C"));
 }
 
-// Pin Split writes two records that name each other with
-// the split's layout (Mac persistPinnedSplit, BrowserState+Split.swift:
-// 1309-1319); Pins lists them as a pair, the first pane first, and keeps it
-// across a reopen. Removing one clears the other's link (the core's
-// RemovePin; the data core's DeletePin with only_this_pane).
-TEST_P(SpaceSourceContractTest, APinnedSplitIsAPairOfRecordsThatNameEachOther) {
-  std::string a;
-  std::string b;
+// Pin Split of two writes two records as one unit with the split's layout,
+// appended (Mac pinSplit, BrowserState+Split.swift:1252-1258); Pins lists
+// them together, the first pane first, and keeps it across a reopen.
+// Removing one keeps the other alone (the core's RemovePin; the data core's
+// DeletePin with only_this_pane); removing the unit takes both.
+TEST_P(SpaceSourceContractTest, APinnedSplitIsOneUnitOfRecords) {
   std::string c;
+  std::vector<std::string> ab;
   {
     auto source = Open();
     PinStore* pins = source->Pins();
     c = pins->CreatePin("Default", "SPACE-A", "https://c/", "C");
-    a = pins->CreatePin("Default", "SPACE-A", "https://a/", "A");
-    b = pins->CreatePin("Default", "SPACE-A", "https://b/", "B");
-    EXPECT_TRUE(pins->SetSplitPair(a, b, "horizontal"));
-    EXPECT_FALSE(pins->SetSplitPair(a, "nope", "vertical"));
+    ab = pins->CreatePinUnit("Default", "SPACE-A",
+                             {{"https://a/", "A"}, {"https://b/", "B"}},
+                             "horizontal");
+    ASSERT_EQ(ab.size(), 2u);
   }
   {
     auto source = Open();
@@ -1111,23 +1110,36 @@ TEST_P(SpaceSourceContractTest, APinnedSplitIsAPairOfRecordsThatNameEachOther) {
     std::vector<PinRecord> list = pins->Pins("Default", "SPACE-A");
     ASSERT_EQ(list.size(), 3u);
     EXPECT_EQ(list[0].guid, c);
-    EXPECT_EQ(list[0].partner, "");
-    EXPECT_EQ(list[1].guid, a);
-    EXPECT_EQ(list[1].partner, b);
+    EXPECT_TRUE(list[0].unit.empty());
+    EXPECT_EQ(list[1].guid, ab[0]);
+    EXPECT_EQ(list[1].url, "https://a/");
+    EXPECT_EQ(list[1].unit, ab);
     EXPECT_EQ(list[1].layout, "horizontal");
-    EXPECT_EQ(list[2].guid, b);
-    EXPECT_EQ(list[2].partner, a);
+    EXPECT_EQ(list[2].guid, ab[1]);
+    EXPECT_EQ(list[2].unit, ab);
     EXPECT_EQ(list[2].layout, "horizontal");
-    EXPECT_TRUE(pins->RemovePin(a, "Default", "SPACE-A"));
+    EXPECT_TRUE(pins->RemovePin(ab[0], "Default", "SPACE-A"));
     list = pins->Pins("Default", "SPACE-A");
     ASSERT_EQ(list.size(), 2u);
-    EXPECT_EQ(list[1].guid, b);
-    EXPECT_EQ(list[1].partner, "");
+    EXPECT_EQ(list[1].guid, ab[1]);
+    EXPECT_TRUE(list[1].unit.empty());
     EXPECT_EQ(list[1].layout, "");
+    const std::vector<std::string> de = pins->CreatePinUnit(
+        "Default", "SPACE-A", {{"https://d/", "D"}, {"https://e/", "E"}},
+        "vertical");
+    ASSERT_EQ(de.size(), 2u);
+    EXPECT_TRUE(pins->RemovePinUnit(de[1], "Default", "SPACE-A"));
+    list = pins->Pins("Default", "SPACE-A");
+    ASSERT_EQ(list.size(), 2u);
+    EXPECT_EQ(list[0].guid, c);
+    EXPECT_EQ(list[1].guid, ab[1]);
   }
-  EXPECT_FALSE(UnopenableIn(*GetParam(), root_ / "unopenable")
-                   ->Pins()
-                   ->SetSplitPair(a, b, "vertical"));
+  EXPECT_TRUE(UnopenableIn(*GetParam(), root_ / "unopenable")
+                  ->Pins()
+                  ->CreatePinUnit("Default", "SPACE-A",
+                                  {{"https://a/", "A"}, {"https://b/", "B"}},
+                                  "vertical")
+                  .empty());
 }
 
 std::vector<std::string> UrlsOf(const std::vector<PinRecord>& records) {

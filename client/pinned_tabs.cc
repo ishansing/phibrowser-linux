@@ -10,6 +10,7 @@
 #include <vector>
 #include "client/tab_state.h"
 
+#include <algorithm>
 #include <map>
 #include <string_view>
 
@@ -20,28 +21,24 @@ bool IsPeekMarker(const std::string& mark) {
          kPeekMarkerPrefix;
 }
 
-std::vector<PinCell> PinnedPair(const std::vector<PinCell>& cells,
+std::vector<PinCell> PinnedUnit(const std::vector<PinCell>& cells,
                                 const PinCell& cell) {
-  if (cell.record.partner.empty()) {
+  const std::vector<std::string>& members = cell.record.unit;
+  if (members.size() < 2 || std::find(members.begin(), members.end(),
+                                      cell.record.guid) == members.end()) {
     return {};
   }
-  for (const PinCell& first : cells) {
-    if (first.record.guid == cell.record.guid ||
-        first.record.guid == cell.record.partner) {
-      const std::string& second_guid = first.record.guid == cell.record.guid
-                                           ? cell.record.partner
-                                           : cell.record.guid;
-      for (const PinCell& second : cells) {
-        if (second.record.guid == second_guid &&
-            second.record.partner == first.record.guid &&
-            first.record.partner == second.record.guid) {
-          return {first, second};
-        }
-      }
+  std::vector<PinCell> unit;
+  for (const std::string& guid : members) {
+    const auto found = std::find_if(
+        cells.begin(), cells.end(),
+        [&guid](const PinCell& c) { return c.record.guid == guid; });
+    if (found == cells.end() || found->record.unit != members) {
       return {};
     }
+    unit.push_back(*found);
   }
-  return {};
+  return unit;
 }
 
 PinnedView BuildPinnedView(const std::vector<PinRecord>& records,

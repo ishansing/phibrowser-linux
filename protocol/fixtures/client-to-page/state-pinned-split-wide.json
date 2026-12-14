@@ -1,0 +1,91 @@
+{
+  "v": 1,
+  "type": "state",
+  "state": {
+    "pinned": {
+      "items": [
+        {
+          "guid": "U3-1",
+          "title": "T U3-1",
+          "url": "https://example.com/U3-1",
+          "icon": "",
+          "tab": 201,
+          "active": false,
+          "unloaded": false,
+          "favicon": 1,
+          "stored": 0,
+          "panes": [
+            {
+              "guid": "U3-2",
+              "title": "T U3-2",
+              "url": "https://example.com/U3-2",
+              "icon": "",
+              "tab": 202,
+              "active": true,
+              "unloaded": false,
+              "favicon": 1,
+              "stored": 0
+            },
+            {
+              "guid": "U3-3",
+              "title": "T U3-3",
+              "url": "https://example.com/U3-3",
+              "icon": "",
+              "tab": 203,
+              "active": false,
+              "unloaded": false,
+              "favicon": 1,
+              "stored": 0
+            }
+          ]
+        },
+        {
+          "guid": "U4-1",
+          "title": "T U4-1",
+          "url": "https://example.com/U4-1",
+          "icon": "",
+          "tab": 0,
+          "active": false,
+          "unloaded": false,
+          "favicon": 0,
+          "stored": 0,
+          "panes": [
+            {
+              "guid": "U4-2",
+              "title": "T U4-2",
+              "url": "https://example.com/U4-2",
+              "icon": "",
+              "tab": 0,
+              "active": false,
+              "unloaded": false,
+              "favicon": 0,
+              "stored": 0
+            },
+            {
+              "guid": "U4-3",
+              "title": "T U4-3",
+              "url": "https://example.com/U4-3",
+              "icon": "",
+              "tab": 0,
+              "active": false,
+              "unloaded": false,
+              "favicon": 0,
+              "stored": 0
+            },
+            {
+              "guid": "U4-4",
+              "title": "T U4-4",
+              "url": "https://example.com/U4-4",
+              "icon": "",
+              "tab": 0,
+              "active": false,
+              "unloaded": false,
+              "favicon": 0,
+              "stored": 0
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

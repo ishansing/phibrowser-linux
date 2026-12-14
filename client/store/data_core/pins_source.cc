@@ -90,16 +90,26 @@ model::OwnerKey OwnerUnder(PinnedTabScope scope,
   return SpaceOwnerOf(profile_id, space_id);
 }
 
-PinRecord RecordOf(const model::PinView& pin) {
+// The record of |pin|, one of |owned| (its owner's Pins in display order).
+// The store's two forms of a pinned split, a pair naming each other as
+// partner and a list of three or four panes, are one unit here: its members
+// in display order (the model keeps them next to each other).
+PinRecord RecordOf(const model::PinView& pin,
+                   const std::vector<model::PinView>& owned) {
   PinRecord record;
   record.guid = pin.id;
   record.url = pin.url;
   record.title = pin.title;
   record.icon = pin.icon;
-  // A split of three or four panes is shown as single Pins.
-  if (pin.panes.empty()) {
-    record.partner = pin.partner;
-    record.layout = pin.partner.empty() ? std::string() : pin.layout;
+  if (!pin.partner.empty() || !pin.panes.empty()) {
+    for (const model::PinView& other : owned) {
+      if (other.id == pin.id || other.id == pin.partner ||
+          std::find(pin.panes.begin(), pin.panes.end(), other.id) !=
+              pin.panes.end()) {
+        record.unit.push_back(other.id);
+      }
+    }
+    record.layout = pin.layout;
   }
   return record;
 }
@@ -260,7 +270,7 @@ std::vector<PinRecord> PinsSource::Pins(const std::string& profile_id,
       view->Of(OwnerUnder(ScopeOf(view->scope), profile_id, space_id));
   result.reserve(pins.size());
   for (const model::PinView& pin : pins) {
-    result.push_back(RecordOf(pin));
+    result.push_back(RecordOf(pin, pins));
   }
   return result;
 }
@@ -300,35 +310,81 @@ std::string PinsSource::CreatePin(const std::string& profile_id,
   return ids.front();
 }
 
-// The old store wants two distinct Pins (phi_local_store.cc
-// SetPinSplitPair). A pair is of one owner (pins_view.h: a partner of
-// another owner is no partner), so two owners are refused here as well.
-// "The core dissolves the current units of every named Pin and binds the
-// stated one" (phi_host.proto SetPinSplit); "" is no layout.
-bool PinsSource::SetSplitPair(const std::string& first,
-                              const std::string& second,
-                              const std::string& layout) {
+// Mac's one write of a unit (DataCorePins.swift entries, :144-175): a pair
+// is two entries naming each other's batch position as partner, three or
+// four are entries that each state every member's position in pane order
+// (DC AccountSession.swift splitPins); every entry has the layout. No index:
+// appended, after the last Pin. The core refuses fewer than two panes and
+// more than four (phi_host.proto NewPin.panes), an empty url is the old
+// store's refusal (CreatePin): neither is sent.
+std::vector<std::string> PinsSource::CreatePinUnit(
+    const std::string& profile_id,
+    const std::string& space_id,
+    const std::vector<PinPane>& panes,
+    const std::string& layout) {
   const std::shared_ptr<const model::PinsView> view = View();
-  const model::PinView* a = view ? view->Find(first) : nullptr;
-  const model::PinView* b = view ? view->Find(second) : nullptr;
-  if (!a || !b || first == second || a->owner != b->owner) {
+  if (!view || panes.size() < 2 || panes.size() > 4 ||
+      std::any_of(panes.begin(), panes.end(),
+                  [](const PinPane& pane) { return pane.url.empty(); })) {
+    return {};
+  }
+  host_v1::Command command;
+  host_v1::CreatePins& create =
+      command.kind.emplace<host_v1::Command::kCreatePins>();
+  create.owner =
+      PinOwnerOf(OwnerUnder(ScopeOf(view->scope), profile_id, space_id));
+  create.scope_generation = view->scope_generation;
+  std::vector<uint32_t> positions;
+  for (size_t i = 0; i < panes.size(); ++i) {
+    positions.push_back(static_cast<uint32_t>(i));
+  }
+  for (size_t i = 0; i < panes.size(); ++i) {
+    host_v1::NewPin& entry = create.entries.emplace_back();
+    entry.title = panes[i].title;
+    entry.url = UserText(panes[i].url);
+    entry.layout = layout;
+    if (panes.size() == 2) {
+      entry.partner = static_cast<uint32_t>(1 - i);
+    } else {
+      entry.panes = positions;
+    }
+  }
+  const std::optional<host_v1::Outcome> outcome =
+      Write("CreatePinUnit", std::move(command), {host_v1::Outcome::kCreated});
+  if (!outcome) {
+    return {};
+  }
+  const std::vector<std::string>& ids =
+      std::get<host_v1::Outcome::kCreated>(outcome->kind).ids;
+  if (ids.size() != panes.size()) {
+    LogUnwritten("CreatePinUnit", "unexpected answer");
+    return {};
+  }
+  return ids;
+}
+
+// Mac's Unpin Split (BrowserState.swift:9038, DataCorePinStore.swift:390-397):
+// one DeletePin of the Pin's whole unit, only_this_pane false. |guid| is
+// resolved in (profile, Space) as for RemovePin.
+bool PinsSource::RemovePinUnit(const std::string& guid,
+                               const std::string& profile_id,
+                               const std::string& space_id) {
+  const std::shared_ptr<const model::PinsView> view = View();
+  const std::string resolved = ResolvePin(guid, profile_id, space_id);
+  const model::PinView* row =
+      view && !resolved.empty() ? view->Find(resolved) : nullptr;
+  if (!row) {
     return false;
   }
   host_v1::Command command;
-  host_v1::SetPinSplit& split =
-      command.kind.emplace<host_v1::Command::kSetPinSplit>();
-  split.id = first;
-  split.owner = PinOwnerOf(a->owner);
-  split.scope_generation = view->scope_generation;
-  split.split.emplace<host_v1::SetPinSplit::kPartner>(second);
-  host_v1::TextPatch& patch = split.layout.emplace();
-  if (layout.empty()) {
-    patch.kind.emplace<host_v1::TextPatch::kClear>();
-  } else {
-    patch.kind.emplace<host_v1::TextPatch::kSet>(layout);
-  }
-  return Write("SetSplitPair", std::move(command),
-               {host_v1::Outcome::kChanged, host_v1::Outcome::kUnchanged})
+  host_v1::DeletePin& remove =
+      command.kind.emplace<host_v1::Command::kDeletePin>();
+  remove.id = resolved;
+  remove.owner = PinOwnerOf(row->owner);
+  remove.scope_generation = view->scope_generation;
+  remove.only_this_pane = false;
+  return Write("RemovePinUnit", std::move(command),
+               {host_v1::Outcome::kChanged})
       .has_value();
 }
 
@@ -919,14 +975,15 @@ std::vector<PinVariant> PinsSource::Variants(const std::string& profile_id,
   }
   for (const model::PinView& pin :
        view->Of(OwnerUnder(ScopeOf(view->scope), profile_id, space_id))) {
-    const PinRecord record = RecordOf(pin);
+    // A pair only: a split of three or four carries no partner and no layout
+    // across a change of scope here.
     PinVariant variant;
     variant.guid = pin.id;
     variant.url = pin.url;
     variant.title = pin.title;
-    variant.layout = record.layout;
+    variant.layout = pin.partner.empty() ? std::string() : pin.layout;
     if (const model::PinView* partner =
-            record.partner.empty() ? nullptr : view->Find(record.partner)) {
+            pin.partner.empty() ? nullptr : view->Find(pin.partner)) {
       variant.partner_lineage = LineagesOf(partner->id).front();
       variant.partner_url = partner->url;
       variant.partner_title = partner->title;
@@ -983,30 +1040,12 @@ std::optional<ActivePinRecord> PinsSource::ActivePin(const std::string& guid) {
       if (pin.id == guid) {
         ActivePinRecord found;
         OwnerIds(owner, &found.profile_id, &found.space_id);
-        found.record = RecordOf(pin);
+        found.record = RecordOf(pin, pins);
         return found;
       }
     }
   }
   return std::nullopt;
-}
-
-void PinsSource::NoteSplits(const model::PinsView& view) {
-  if (splits_noted_) {
-    return;
-  }
-  for (const auto& [owner, pins] : view.by_owner) {
-    for (const model::PinView& pin : pins) {
-      if (!pin.panes.empty()) {
-        splits_noted_ = true;
-        std::fprintf(stderr,
-                     "[PhiClient] data core: a split of %zu panes is shown "
-                     "as single pins\n",
-                     pin.panes.size());
-        return;
-      }
-    }
-  }
 }
 
 }  // namespace phi_client::data_core

@@ -33,7 +33,9 @@ struct PinView {
   std::string partner;
   std::string layout;
   // The members of a split of three or four panes, in pane order; empty for
-  // a Pin alone and for a pair.
+  // a Pin alone, for a pair, and when the split is not whole in the snapshot
+  // (a member missing, of another owner, or listing other members: each row
+  // is then a Pin alone, with no layout).
   std::vector<std::string> panes;
   bool needs_metadata = false;
   bool image_primary = false;
@@ -45,9 +47,9 @@ struct PinView {
 
 // The PINS family: the scope, its generation (every Pin command names it),
 // a pending scope request, and each owner's Pins in display order: the
-// snapshot's order (index, then ID), with the second Pin of a pair moved
-// right after the first, the first being the earlier row (DC
-// AccountSession.swift gridUnit, pinToBookmark).
+// snapshot's order (index, then ID), with the other members of a pair or of a
+// split of three or four moved right after its first member, in snapshot
+// order (DC AccountSession.swift gridUnit, pinToBookmark).
 struct PinsView {
   host_v1::PinScope scope = host_v1::PinScope::kUnspecified;
   int64_t scope_generation = 0;

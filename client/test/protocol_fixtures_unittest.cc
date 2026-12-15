@@ -24,6 +24,7 @@
 #include "base/json/json_reader.h"
 #include "base/values.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
+#include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
 #include "client/archive_pages.h"
 #include "client/archive_pages_json.h"
 #include "client/archive_restore.h"
@@ -149,6 +150,8 @@ TEST(ProtocolFixturesTest, ClientToPageFixturesAreTheOnesTheClientKnows) {
                                    "state-layout-mode",
                                    "state-always-show-url-path",
                                    "site_menu_open",
+                                   "overlay_open",
+                                   "pointer_zone",
                                    "icon_picker_state",
                                    "pin_icon_picker_state",
                                    "address_panel_closed_by_press"}),
@@ -549,6 +552,29 @@ TEST(ProtocolFixturesTest, ExtensionsPopupMessageIsTheFixture) {
                      MakeExtensionsPopupMessage(true)));
 }
 
+TEST(ProtocolFixturesTest, PointerZoneMessageIsTheFixture) {
+  EXPECT_TRUE(
+      JsonEq(LoadCompact("client-to-page", "pointer_zone"),
+             MakePointerZoneMessage(phi_framework::kShellPointerLeftEdge)));
+  const auto zone = [](int32_t value) { return MakePointerZoneMessage(value); };
+  EXPECT_TRUE(JsonEq(R"({"v":1,"type":"pointer_zone","zone":"elsewhere"})",
+                     zone(phi_framework::kShellPointerElsewhere)));
+  EXPECT_TRUE(JsonEq(R"({"v":1,"type":"pointer_zone","zone":"beside_cover"})",
+                     zone(phi_framework::kShellPointerBesideCover)));
+  EXPECT_TRUE(JsonEq(R"({"v":1,"type":"pointer_zone","zone":"past_left"})",
+                     zone(phi_framework::kShellPointerPastLeft)));
+  // One a newer framework may know.
+  EXPECT_TRUE(
+      JsonEq(R"({"v":1,"type":"pointer_zone","zone":"elsewhere"})", zone(99)));
+}
+
+TEST(ProtocolFixturesTest, OverlayOpenMessageIsTheFixture) {
+  EXPECT_TRUE(JsonEq(LoadCompact("client-to-page", "overlay_open"),
+                     MakeOverlayOpenMessage(true)));
+  EXPECT_TRUE(JsonEq("{\"v\":1,\"type\":\"overlay_open\",\"open\":false}",
+                     MakeOverlayOpenMessage(false)));
+}
+
 TEST(ProtocolFixturesTest, FocusAddressBarMessageIsTheFixture) {
   EXPECT_TRUE(JsonEq(LoadCompact("client-to-page", "focus_address_bar"),
                      MakeFocusAddressBarMessage()));
@@ -563,6 +589,7 @@ TEST(ProtocolFixturesTest, PageToClientFixturesAreTheOnesTheClientKnows) {
                                    "area_menu",
                                    "downloads",
                                    "content_rect",
+                                   "content_cover",
                                    "focus_content",
                                    "nav_back",
                                    "nav_forward",
@@ -634,6 +661,14 @@ TEST(ProtocolFixturesTest, ContentRectFixtureIsRead) {
   EXPECT_EQ(0, rect.y);
   EXPECT_EQ(1020, rect.width);
   EXPECT_EQ(800, rect.height);
+}
+
+TEST(ProtocolFixturesTest, ContentCoverFixtureIsRead) {
+  ContentCover cover;
+  ASSERT_TRUE(ParseContentCover(LoadCompact("page-to-client", "content_cover"),
+                                &cover));
+  EXPECT_EQ(240, cover.left);
+  EXPECT_EQ(0, cover.duration_ms);
 }
 
 TEST(ProtocolFixturesTest, IslandColorsFixtureIsRead) {

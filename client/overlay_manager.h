@@ -317,6 +317,15 @@ class OverlayManager {
     modal_opening_handler_ = std::move(handler);
   }
 
+  // Called when a modal item is open over a shell that had none, and when
+  // none is left; not when one replaces another, nor for a window that closes.
+  // The shell page keeps what it shows over the web content meanwhile.
+  using ModalChangedHandler =
+      std::function<void(phi_framework::ShellId, bool open)>;
+  void SetModalChangedHandler(ModalChangedHandler handler) {
+    modal_changed_handler_ = std::move(handler);
+  }
+
   // The fog over the content area of an agent Space the agent controls
   // (Mac EdgeFogOverlayView.swift:9-17). A non-modal item that
   // stays until ClearFog: while it is there the overlay takes every pointer
@@ -554,6 +563,8 @@ class OverlayManager {
  private:
   // Tells the modal-opening handler, if any.
   void NotifyModalOpening(phi_framework::ShellId shell);
+  // After the overlay was brought in line: tells a change of has_modal.
+  void NotifyModalChanged(phi_framework::ShellId shell);
   struct Modal {
     uint32_t id = 0;
     enum class Kind {
@@ -601,6 +612,8 @@ class OverlayManager {
   };
   struct Shell {
     bool ready = false;
+    // has_modal as the modal changed handler was last told it.
+    bool modal_told = false;
     // The overlay is shown as far as the manager knows, as asked with this.
     bool shown = false;
     OverlayRect shown_rect;
@@ -823,6 +836,7 @@ class OverlayManager {
   std::set<phi_framework::ShellId> dirty_;
   uint32_t next_id_ = 1;
   ModalOpeningHandler modal_opening_handler_;
+  ModalChangedHandler modal_changed_handler_;
   OverlayPort* port_;
   std::map<phi_framework::ShellId, Shell> shells_;
 };

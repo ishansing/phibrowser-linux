@@ -184,6 +184,11 @@ body {
   margin-right: 8px;
 }
 
+/* Performance: "..." follows the toggle and has the stretch after it. */
+.row.navigation > .nav-sidebar-toggle:has(+ .nav-more) {
+  margin-right: 0;
+}
+
 .nav-button:disabled {
   opacity: 0.35;
 }
@@ -2026,7 +2031,7 @@ body {
 }
 
 /*
- * The sidebar hidden in Balanced (the page sets data-sidebar-hidden): 0 wide, nothing
+ * The sidebar hidden (the page sets data-sidebar-hidden): 0 wide, nothing
  * drawn; App.tsx makes it inert and drops its resize edge. Its contents keep the width they
  * have shown, so that they are not laid out again while the width moves (Choice).
  */
@@ -2035,6 +2040,16 @@ body {
   min-width: 0;
   padding: 0;
   overflow: clip;
+}
+
+/*
+ * The hidden sidebar shown over the web content (App.tsx): out of the row, so that the web
+ * content's area keeps its place and size; the framework cuts the web content above it.
+ */
+.shell[data-sidebar-revealed] .sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 10;
 }
 
 /*

@@ -3,6 +3,7 @@
 
 // The stylesheet carries numbers the layout stands on; they are read from the
 // file the page ships.
+import { toggleFits } from './head-row';
 import { describe, expect, it } from 'vitest';
 import { rootTokens, styleValue, type Appearance } from '../shared/appearance-test-helpers';
 import moreButton from './MoreButton.tsx?raw';
@@ -738,8 +739,8 @@ describe('the head row and the sidebar narrowest width', () => {
     expect(cpp('kHeadRowDragStretch')).toBe(px('.nav-more', 'margin-right'));
   });
 
-  // The row holds "...", back, forward, reload in Performance and, in Balanced, the
-  // sidebar toggle and Search Tabs ("..." is at the web header's right end); each
+  // The row holds the sidebar toggle, "...", back, forward, reload in Performance and, in
+  // Balanced, the sidebar toggle and Search Tabs ("..." is at the web header's right end); each
   // component's buttons are counted in its own file.
   it('has as many buttons beside the window buttons as the client counts, in each mode', () => {
     const buttons = (source: string) => [...source.matchAll(/className="nav-button/g)].length;
@@ -747,6 +748,7 @@ describe('the head row and the sidebar narrowest width', () => {
     expect(moreButton).toContain("'nav-button nav-more'");
     expect(buttons(navigationButtons)).toBe(3);
     expect(buttons(searchTabsButton)).toBe(1);
+    // The toggle is not counted: without room for it the row goes without (below).
     expect(cpp('kHeadRowButtonsPerformance')).toBe(1 + buttons(navigationButtons));
     expect(buttons(sidebarToggleButton)).toBe(1);
     expect(cpp('kHeadRowButtonsBalanced')).toBe(
@@ -761,6 +763,26 @@ describe('the head row and the sidebar narrowest width', () => {
     );
   });
 
+  it("gives Performance's toggle room from the client's numbers and one more button on", () => {
+    const narrowest = (windowButtons: number) =>
+      2 * cpp('kSidebarPadding') +
+      windowButtons * cpp('kWindowButtonWidth') +
+      (windowButtons > 0 ? cpp('kWindowButtonsMargin') : 0) +
+      (cpp('kHeadRowButtonsPerformance') + 1) * (cpp('kHeadRowButtonWidth') + cpp('kHeadRowGap')) +
+      cpp('kHeadRowDragStretch') +
+      cpp('kHeadRowEndPadding');
+    for (const windowButtons of [0, 1, 2, 3]) {
+      expect(toggleFits(narrowest(windowButtons), windowButtons)).toBe(true);
+      expect(toggleFits(narrowest(windowButtons) - 1, windowButtons)).toBe(false);
+    }
+  });
+
+  it('has one stretch only in Performance, after "...": none between the toggle and it', () => {
+    expect(rule('.row.navigation > .nav-sidebar-toggle:has(+ .nav-more)')).toContain(
+      'margin-right: 0',
+    );
+  });
+
   it("puts Search Tabs, the Balanced row's last button, at the row's end (auto margin)", () => {
     expect(searchTabsButton).toContain('className="nav-button nav-search-tabs"');
     expect(rule('.nav-search-tabs')).toContain('margin-left: auto');
@@ -771,7 +793,7 @@ describe('the head row and the sidebar narrowest width', () => {
   });
 });
 
-// The sidebar hidden and shown in Balanced.
+// The sidebar hidden and shown.
 describe('the sidebar toggle', () => {
   it('draws a hidden sidebar 0 wide', () => {
     const hidden = rule('.shell[data-sidebar-hidden] .sidebar');
@@ -779,6 +801,12 @@ describe('the sidebar toggle', () => {
     expect(hidden).toContain('min-width: 0');
     expect(hidden).toContain('padding: 0');
     expect(hidden).toContain('overflow: clip');
+  });
+
+  it('lays the revealed sidebar over the content area, which keeps its place', () => {
+    const revealed = rule('.shell[data-sidebar-revealed] .sidebar');
+    expect(revealed).toContain('position: fixed');
+    expect(revealed).toContain('inset: 0 auto 0 0');
   });
 
   it("moves the width in 110 ms on Mac's curve only while a toggle is in flight (Mac PhiSplitView.swift:88-92)", () => {

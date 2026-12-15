@@ -80,6 +80,11 @@ struct TopLevel {
   // non-negative integer within range.
   int32_t line = 0;
   bool line_valid = false;
+  // "left", "duration_ms" (the cover of the web content): as "line".
+  int32_t cover_left = 0;
+  bool cover_left_valid = false;
+  int32_t cover_duration = 0;
+  bool cover_duration_valid = false;
   // "index" (the Space card's place in the strip): as "line".
   int32_t index = 0;
   bool index_valid = false;
@@ -218,6 +223,17 @@ void ReadTopLevelMember(const std::string& key,
     top->consent_valid = ReadBool(value, &top->consent);
     return;
   }
+  if (key == "left") {
+    // Two messages' member: a press's button (true or false, read below) and
+    // the cover's width.
+    top->cover_left_valid =
+        ReadInteger(value, kMaxContentRectValue, &top->cover_left);
+  }
+  if (key == "duration_ms") {
+    top->cover_duration_valid =
+        ReadInteger(value, kMaxContentRectValue, &top->cover_duration);
+    return;
+  }
   if (key == "index") {
     top->index_valid = ReadInteger(value, kMaxContentRectValue, &top->index);
     return;
@@ -350,6 +366,17 @@ bool ParseContentRect(std::string_view json, ContentRect* rect) {
   rect->y = top.rect[1];
   rect->width = top.rect[2];
   rect->height = top.rect[3];
+  return true;
+}
+
+bool ParseContentCover(std::string_view json, ContentCover* cover) {
+  TopLevel top;
+  if (!cover || !ParseEnvelope(json, "content_cover", &top) ||
+      !top.cover_left_valid || !top.cover_duration_valid) {
+    return false;
+  }
+  cover->left = top.cover_left;
+  cover->duration_ms = top.cover_duration;
   return true;
 }
 
@@ -2434,6 +2461,28 @@ std::string MakeExtensionsPopupMessage(bool open) {
 
 std::string MakeSiteMenuOpenMessage(bool open) {
   return WriteJson(PageMessage("site_menu_open").Set("open", open));
+}
+
+std::string MakeOverlayOpenMessage(bool open) {
+  return WriteJson(PageMessage("overlay_open").Set("open", open));
+}
+
+std::string MakePointerZoneMessage(int32_t zone) {
+  const char* name = "elsewhere";
+  switch (zone) {
+    case phi_framework::kShellPointerLeftEdge:
+      name = "left_edge";
+      break;
+    case phi_framework::kShellPointerBesideCover:
+      name = "beside_cover";
+      break;
+    case phi_framework::kShellPointerPastLeft:
+      name = "past_left";
+      break;
+    default:
+      break;
+  }
+  return WriteJson(PageMessage("pointer_zone").Set("zone", name));
 }
 
 std::string MakeOpenDownloadsMessage() {

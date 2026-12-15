@@ -9,6 +9,8 @@
 // in the traditional layout (BrowserState.swift:1562-1568). The page draws
 // the sidebar; the client tells it `sidebar.hidden` (protocol/README.md).
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -19,9 +21,11 @@
 #include "client/key_commands.h"
 #include "client/layout_mode.h"
 #include "client/linux_shell_controller.h"
+#include "client/shell_json.h"
 #include "client/test/fake_shell_host.h"
 #include "client/test/framework_driver.h"
 #include "client/test/incognito_space_fixture.h"
+#include "client/test/json_equal.h"
 #include "client/test/state_message.h"
 #include "gtest/gtest.h"
 
@@ -79,6 +83,17 @@ class SidebarToggleTest : public IncognitoSpaceTest {
     host_.RunTasks();
     return shell;
   }
+  // The overlay_open events posted to `shell`.
+  std::vector<std::string> OverlayOpens(ShellId shell) const {
+    std::vector<std::string> events;
+    for (const FakeShellHost::Post& post : host_.posts) {
+      if (post.shell == shell &&
+          post.json.find("\"overlay_open\"") != std::string::npos) {
+        events.push_back(post.json);
+      }
+    }
+    return events;
+  }
   std::vector<bool> stored_;
 };
 
@@ -103,20 +118,21 @@ TEST_F(SidebarToggleTest, SidebarToggleHidesTheFocusedWindowOnlyAndStores) {
   EXPECT_EQ(std::vector<bool>({true, false}), stored_);
 }
 
-// In Performance the command does nothing and the value
-// is untouched; the window keeps its own state for Balanced (Mac:
-// BrowserState.swift:1564, the traditional layout returns).
-TEST_F(SidebarToggleTest, SidebarToggleDoesNothingInPerformance) {
+// The command hides and shows the sidebar in Performance too, and the value
+// is one for both layouts (Mac BrowserState.swift toggleSidebar returns only
+// in the traditional layout, Comfortable).
+TEST_F(SidebarToggleTest, SidebarToggleWorksInPerformance) {
   const ShellId a = Start();
-  CtrlS(a, 100);
-  ASSERT_EQ(std::vector<bool>({true}), stored_);
   controller_.SetLayoutMode(LayoutMode::kPerformance);
   host_.posts.clear();
-  CtrlS(a, 100);  // Key() asserts it is taken.
-  EXPECT_TRUE(SidebarSlices(a).empty());
+  CtrlS(a, 100);
+  EXPECT_EQ(1u, SidebarSlices(a).size());
   EXPECT_EQ(std::vector<bool>({true}), stored_);
+  EXPECT_TRUE(FullStateHidden(a));
   controller_.SetLayoutMode(LayoutMode::kBalanced);
   EXPECT_TRUE(FullStateHidden(a));
+  CtrlS(a, 100);
+  EXPECT_EQ(std::vector<bool>({true, false}), stored_);
 }
 
 // A standalone Incognito window opens shown whatever is
@@ -173,6 +189,68 @@ TEST_F(SidebarToggleTest, SidebarTogglePageButtonAndMenuRowActOnTheirWindow) {
   EXPECT_EQ(SidebarSlices(a),
             std::vector<std::string>({R"({"hidden":true,"width":240})"}));
   EXPECT_EQ(std::vector<bool>({true, true}), stored_);
+}
+
+// The page keeps the sidebar it shows over the web content while a menu is
+// open: its own window's page hears of it, and a page that loads again while
+// one is open hears it after its state.
+TEST_F(SidebarToggleTest, SidebarPageHearsWhenTheOverlayOpensAndCloses) {
+  const ShellId a = Start();
+  const ShellId b = Second(300);
+  host_.posts.clear();
+  OpenAppMenu(a);
+  ASSERT_EQ(1u, OverlayOpens(a).size());
+  EXPECT_TRUE(JsonEq(MakeOverlayOpenMessage(true), OverlayOpens(a)[0]));
+  host_.posts.clear();
+  controller_.OnShellPageReady(a);
+  ASSERT_EQ(1u, OverlayOpens(a).size());
+  EXPECT_TRUE(JsonEq(MakeOverlayOpenMessage(true), OverlayOpens(a)[0]));
+  EXPECT_TRUE(StateSlice(host_.posts.front().json, "sidebar"));
+  host_.posts.clear();
+  ChooseIn(a, "app_toggle_sidebar");
+  ASSERT_EQ(1u, OverlayOpens(a).size());
+  EXPECT_TRUE(JsonEq(MakeOverlayOpenMessage(false), OverlayOpens(a)[0]));
+  host_.posts.clear();
+  controller_.OnShellPageReady(a);
+  EXPECT_TRUE(OverlayOpens(a).empty());
+  EXPECT_TRUE(OverlayOpens(b).empty());
+}
+
+TEST_F(SidebarToggleTest, SidebarPageHearsWhereThePointerIsInItsOwnWindow) {
+  const ShellId a = Start();
+  const ShellId b = Second(300);
+  host_.posts.clear();
+  controller_.OnShellPointerZone(b, phi_framework::kShellPointerLeftEdge);
+  ASSERT_EQ(1u, host_.posts.size());
+  EXPECT_EQ(b, host_.posts[0].shell);
+  EXPECT_TRUE(
+      JsonEq(MakePointerZoneMessage(phi_framework::kShellPointerLeftEdge),
+             host_.posts[0].json));
+  controller_.OnShellPointerZone(a, phi_framework::kShellPointerElsewhere);
+  ASSERT_EQ(2u, host_.posts.size());
+  EXPECT_EQ(a, host_.posts[1].shell);
+  controller_.OnShellPointerZone(99, phi_framework::kShellPointerLeftEdge);
+  EXPECT_EQ(2u, host_.posts.size());
+}
+
+TEST_F(SidebarToggleTest, SidebarPageCoversTheContentOfItsOwnWindow) {
+  const ShellId a = Start();
+  const ShellId b = Second(300);
+  const size_t rects = host_.rects.size();
+  controller_.OnShellPageMessage(
+      b, R"({"v":1,"type":"content_cover","left":240,"duration_ms":0})");
+  controller_.OnShellPageMessage(
+      a, R"({"v":1,"type":"content_cover","left":193,"duration_ms":150})");
+  controller_.OnShellPageMessage(
+      b, R"({"v":1,"type":"content_cover","left":0,"duration_ms":0})");
+  // Not whole: dropped.
+  controller_.OnShellPageMessage(
+      b, R"({"v":1,"type":"content_cover","left":-1,"duration_ms":0})");
+  EXPECT_EQ((std::vector<std::array<int64_t, 3>>{
+                {b, 240, 0}, {a, 193, 150}, {b, 0, 0}}),
+            host_.content_covers);
+  // Nothing is laid out again.
+  EXPECT_EQ(rects, host_.rects.size());
 }
 
 }  // namespace

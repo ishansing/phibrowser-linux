@@ -228,6 +228,43 @@ TEST_F(OverlayManagerTest, OnlyAModalItemThatOpensSaysSoFirst) {
   EXPECT_EQ(1u, said.size());  // All refused under the dialog.
 }
 
+// Who keeps something open under the overlay hears when its modal item opened
+// and when none is left, once each: not when one item replaces another, not
+// for a refused one, not for what is not modal.
+TEST_F(OverlayManagerTest, SaysWhenAModalItemIsOpenAndWhenNoneIsLeft) {
+  std::vector<std::string> said;
+  manager_.SetModalChangedHandler([&](phi_framework::ShellId shell, bool open) {
+    EXPECT_EQ(open, manager_.ModalOpen(shell));
+    said.push_back(std::to_string(shell) + (open ? " open" : " closed"));
+  });
+  const std::string shell = std::to_string(kShell);
+  manager_.OpenMenu(kShell, MenuSpec(), answers_.Callback());
+  manager_.ShowNotice(kShell, NoticeSpec());
+  EXPECT_TRUE(said.empty());
+  manager_.OpenMenu(kShell, SampleMenu(), answers_.Callback());
+  EXPECT_EQ(std::vector<std::string>({shell + " open"}), said);
+  const uint32_t id =
+      manager_.OpenInputPanel(kShell, InputPanelSpec(), answers_.Callback());
+  EXPECT_EQ(1u, said.size());
+  manager_.OnOverlayMessage(kShell, Dismiss(id, "escape"));
+  EXPECT_EQ(std::vector<std::string>({shell + " open", shell + " closed"}),
+            said);
+}
+
+// A choice whose callback opens the next item leaves no gap between the two.
+TEST_F(OverlayManagerTest, AnItemOpenedByTheLastOnesAnswerIsNoChange) {
+  std::vector<bool> said;
+  const uint32_t id =
+      manager_.OpenMenu(kShell, SampleMenu(), [&](const OverlayResult&) {
+        manager_.OpenInputPanel(kShell, InputPanelSpec(), answers_.Callback());
+      });
+  manager_.SetModalChangedHandler(
+      [&](phi_framework::ShellId, bool open) { said.push_back(open); });
+  manager_.OnOverlayMessage(kShell, Dismiss(id, "escape"));
+  EXPECT_TRUE(manager_.ModalOpen(kShell));
+  EXPECT_TRUE(said.empty());
+}
+
 TEST_F(OverlayManagerTest, AResizeDoesNotDismissADialog) {
   Answers answers;
   const uint32_t id =

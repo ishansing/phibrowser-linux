@@ -612,6 +612,17 @@ class FakeShellHost : public phi_framework::PhiLinuxShellHost {
     return static_cast<int64_t>(stored_favicons_asked.size());
   }
   std::vector<std::string> stored_favicons_asked;
+  // Header rule 66: nothing for a dead shell.
+  void SetShellContentCover(phi_framework::ShellId shell,
+                            int32_t left,
+                            int32_t duration_ms) override {
+    if (CountIfDead(shell)) {
+      return;
+    }
+    content_covers.push_back({shell, left, duration_ms});
+  }
+  // The {shell, left, duration_ms} of SetShellContentCover, in order.
+  std::vector<std::array<int64_t, 3>> content_covers;
   int metrics_reads = 0;
   bool PostToOverlay(phi_framework::ShellId shell,
                      const char* json_utf8) override {

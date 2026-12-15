@@ -727,6 +727,34 @@ TEST(StateMessageTest, UrlIsEscapedLikeTheTitle) {
   EXPECT_EQ("q\"", *nav);
 }
 
+// ParseContentCover: both members, plain integers in range; else untouched.
+TEST(ContentCoverTest, TakesOnlyAWholeMessageInRange) {
+  const auto read = [](std::string_view json) {
+    ContentCover cover{7, 7};
+    const bool taken = ParseContentCover(json, &cover);
+    EXPECT_EQ(taken, cover.left != 7) << json;
+    return taken;
+  };
+  EXPECT_TRUE(
+      read(R"({"v":1,"type":"content_cover","left":0,"duration_ms":150})"));
+  EXPECT_TRUE(
+      read(R"({"v":1,"type":"content_cover","left":100000,"duration_ms":0})"));
+  for (const char* bad : {
+           R"({"v":1,"type":"content_cover","left":240})",
+           R"({"v":1,"type":"content_cover","duration_ms":0})",
+           R"({"v":1,"type":"content_cover","left":-1,"duration_ms":0})",
+           R"({"v":1,"type":"content_cover","left":1.5,"duration_ms":0})",
+           R"({"v":1,"type":"content_cover","left":100001,"duration_ms":0})",
+           R"({"v":1,"type":"content_cover","left":1,"duration_ms":"0"})",
+           R"({"v":2,"type":"content_cover","left":1,"duration_ms":0})",
+           R"({"v":1,"type":"content_rect","left":1,"duration_ms":0})",
+       }) {
+    EXPECT_FALSE(read(bad));
+  }
+  EXPECT_FALSE(ParseContentCover(
+      R"({"v":1,"type":"content_cover","left":0,"duration_ms":0})", nullptr));
+}
+
 // ParseContentRect: the page's "content_rect" report.
 class ContentRectTest : public testing::Test {
  protected:

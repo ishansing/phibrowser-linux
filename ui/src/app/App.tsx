@@ -26,6 +26,7 @@ import { NavigationButtons } from './NavigationButtons';
 import { islandColours, type IslandColours } from './island-colours';
 import { splitStyle, type SplitStyle } from './split-style';
 import { useSystemAppearance } from './system-appearance';
+import { useSidebarCover } from './use-sidebar-cover';
 import { WebHeader } from './WebHeader';
 import { WindowButtons } from './WindowButtons';
 import { findTheme, incognitoVariables, themeVariables } from './themes';
@@ -160,6 +161,8 @@ function prefersReducedMotion(): boolean {
 
 interface SidebarLook {
   readonly hidden: boolean;
+  /** Hidden, but shown over the web content: its width does not move when it is docked. */
+  readonly revealed: boolean;
   readonly balanced: boolean;
   /** The client has told the sidebar slice. */
   readonly known: boolean;
@@ -180,6 +183,7 @@ function useSidebarFlight(look: SidebarLook): [boolean, () => void] {
   const [flying, setFlying] = useState(false);
   if (
     seen.hidden !== look.hidden ||
+    seen.revealed !== look.revealed ||
     seen.balanced !== look.balanced ||
     seen.known !== look.known ||
     seen.fullscreen !== look.fullscreen
@@ -187,6 +191,7 @@ function useSidebarFlight(look: SidebarLook): [boolean, () => void] {
     setSeen(look);
     setFlying(
       seen.hidden !== look.hidden &&
+        !seen.revealed &&
         seen.balanced === look.balanced &&
         seen.known &&
         look.known &&
@@ -296,11 +301,21 @@ export function App({ client }: AppProps) {
   }, [client]);
 
   const contentFullscreen = state.content_fullscreen?.active === true;
-  // The sidebar hidden, in Balanced only (Performance always shows it).
   const balanced = state.layout_mode === 'balanced';
-  const sidebarHidden = balanced && state.sidebar?.hidden === true;
+  const sidebarHidden = state.sidebar?.hidden === true;
+  const [edgeDragged, setEdgeDragged] = useState(false);
+  // The hidden sidebar over the web content, not under a fullscreen page.
+  const sidebarRevealed = useSidebarCover({
+    client,
+    root,
+    possible: sidebarHidden && !contentFullscreen,
+    layout: balanced ? 'balanced' : 'performance',
+    busy: draft !== null || edgeDragged,
+  });
+  const sidebarAway = sidebarHidden && !sidebarRevealed;
   const [sidebarFlying, endSidebarFlight] = useSidebarFlight({
     hidden: sidebarHidden,
+    revealed: sidebarRevealed,
     balanced,
     known: state.sidebar !== undefined,
     fullscreen: contentFullscreen,
@@ -329,10 +344,10 @@ export function App({ client }: AppProps) {
   // What had the keyboard inside the sidebar goes back to the web page as it hides (the
   // sidebar is inert then). Read before the browser's focus fixup.
   useLayoutEffect(() => {
-    if (!sidebarHidden) return;
+    if (!sidebarAway) return;
     const aside = root.current?.querySelector('.sidebar');
     if (aside?.contains(document.activeElement)) client.send({ type: 'focus_content' });
-  }, [client, sidebarHidden]);
+  }, [client, sidebarAway]);
   // An empty bar above the web content (Mac
   // WebContentHeader), not while a page is fullscreen (like the sidebar).
   const webHeader = state.layout_mode === 'balanced' && !contentFullscreen;
@@ -380,7 +395,8 @@ export function App({ client }: AppProps) {
         data-placeholder={state.placeholder?.active === true ? 'on' : 'off'}
         data-content-fullscreen={contentFullscreen ? 'on' : 'off'}
         data-page-frame={state.frame !== undefined && !state.frame.system ? 'true' : 'false'}
-        data-sidebar-hidden={sidebarHidden ? '' : undefined}
+        data-sidebar-hidden={sidebarAway ? '' : undefined}
+        data-sidebar-revealed={sidebarRevealed ? '' : undefined}
         data-sidebar-toggling={sidebarFlying ? '' : undefined}
       >
         <Sidebar
@@ -405,7 +421,8 @@ export function App({ client }: AppProps) {
           iconsMoved={iconsMoved}
           addressRow={addressRow}
           footerDownloads={footerDownloads}
-          hidden={sidebarHidden}
+          hidden={sidebarAway}
+          onEdgeDrag={setEdgeDragged}
         />
         <div className="main">
           {webHeader && (

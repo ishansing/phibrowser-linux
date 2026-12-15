@@ -661,6 +661,9 @@ void ExtensionsUi::ShowMenu(phi_framework::ShellId shell,
   MenuOwners()[request] = this;
   state->menu = request;
   state->menu_browser = browser;
+  if (menu_changed_handler_) {
+    menu_changed_handler_(shell);
+  }
   host_.ShowExtensionContextMenu(shell, browser, id, x, y, request);
 }
 
@@ -699,14 +702,23 @@ void ExtensionsUi::OnMenuClosed(uint64_t request) {
 }
 
 void ExtensionsUi::ForgetMenu(uint64_t request) {
-  // Nothing else to undo: the page keeps no state of an open menu, and the
-  // menu takes no activation, so the keyboard is where it was.
+  // Nothing else to undo: the menu takes no activation, so the keyboard is
+  // where it was.
   for (auto& [shell, state] : windows_) {
     if (state.menu == request) {
       state.menu = 0;
       state.menu_browser = 0;
+      if (menu_changed_handler_) {
+        menu_changed_handler_(shell);
+      }
+      return;
     }
   }
+}
+
+bool ExtensionsUi::MenuOpen(phi_framework::ShellId shell) const {
+  const WindowExtensions* state = Peek(shell);
+  return state && state->menu != 0;
 }
 
 void ExtensionsUi::CloseChromiumUi(phi_framework::ShellId shell) {

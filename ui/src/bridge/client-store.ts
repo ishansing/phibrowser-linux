@@ -14,6 +14,8 @@ import type {
   AddressPanelStateMessage,
   AddressPanelClosedByPressMessage,
   ExtensionsPopupMessage,
+  OverlayOpenMessage,
+  PointerZoneMessage,
   SiteMenuOpenMessage,
   IconPickerStateMessage,
   PinIconPickerStateMessage,
@@ -32,6 +34,8 @@ export type ClientEvent =
   | IconPickerStateMessage
   | PinIconPickerStateMessage
   | ExtensionsPopupMessage
+  | OverlayOpenMessage
+  | PointerZoneMessage
   | SiteMenuOpenMessage
   | SpaceCreateResultMessage
   | OpenIconPickerMessage

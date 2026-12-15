@@ -57,7 +57,9 @@ describe('client -> page fixtures', () => {
       'open_pin_icon_picker',
       'open_profile_dialog',
       'open_theme_picker',
+      'overlay_open',
       'pin_icon_picker_state',
+      'pointer_zone',
       'site_menu_open',
       'space_create_result',
       'space_profile',
@@ -683,6 +685,29 @@ describe('client -> page fixtures', () => {
     expect(parseClientMessage('{"v":1,"type":"extensions_popup"}')).toBeNull();
   });
 
+  it('reads the overlay_open event and drops one without a boolean', () => {
+    expect(parseClientMessage(CLIENT_TO_PAGE.get('overlay_open')!)).toEqual({
+      type: 'overlay_open',
+      open: true,
+    });
+    expect(parseClientMessage('{"v":1,"type":"overlay_open","open":1}')).toBeNull();
+  });
+
+  it('reads the pointer_zone event in each zone and drops an unknown one', () => {
+    expect(parseClientMessage(CLIENT_TO_PAGE.get('pointer_zone')!)).toEqual({
+      type: 'pointer_zone',
+      zone: 'left_edge',
+    });
+    for (const zone of ['elsewhere', 'beside_cover', 'past_left']) {
+      expect(parseClientMessage(JSON.stringify({ v: 1, type: 'pointer_zone', zone }))).toEqual({
+        type: 'pointer_zone',
+        zone,
+      });
+    }
+    expect(parseClientMessage('{"v":1,"type":"pointer_zone","zone":"right_edge"}')).toBeNull();
+    expect(parseClientMessage('{"v":1,"type":"pointer_zone"}')).toBeNull();
+  });
+
   it('reads the site_menu_open event and drops one without a boolean', () => {
     expect(parseClientMessage(CLIENT_TO_PAGE.get('site_menu_open')!)).toEqual({
       type: 'site_menu_open',
@@ -1215,6 +1240,7 @@ describe('page -> client fixtures', () => {
     tab_set_muted: { type: 'tab_set_muted', id: 102, muted: true },
     tab_reopen: { type: 'tab_reopen' },
     toggle_sidebar: { type: 'toggle_sidebar' },
+    content_cover: { type: 'content_cover', left: 240, duration_ms: 0 },
     nav_back: { type: 'nav_back' },
     nav_forward: { type: 'nav_forward' },
     nav_reload: { type: 'nav_reload' },

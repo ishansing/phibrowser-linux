@@ -671,6 +671,20 @@ class ExtensionPressTest : public ExtensionsPopupTest {
             std::string(",\"extension\":\"") + extension + "\",\"x\":" +
                 std::to_string(x) + ",\"y\":" + std::to_string(y));
   }
+  // The overlay_open events posted to `shell` since the last call, as a string
+  // of 1 (open) and 0.
+  std::string OverlayOpens(ShellId shell) {
+    std::string opens;
+    for (const FakeShellHost::Post& post : host_.posts) {
+      if (post.shell == shell &&
+          post.json.find("\"overlay_open\"") != std::string::npos) {
+        opens +=
+            post.json.find("\"open\":true") != std::string::npos ? '1' : '0';
+      }
+    }
+    host_.posts.clear();
+    return opens;
+  }
   // The page's report of the extensions menu button's box.
   void ButtonAt(ShellId shell, int x = 228, int y = 52) {
     Page(shell,
@@ -842,6 +856,48 @@ TEST_F(ExtensionPressTest, ACellsMenuOpensAtThePointerAndThePopupStays) {
   EXPECT_EQ(2u, host_.extension_menus.size());
   EXPECT_TRUE(host_.extension_triggers.empty());
   EXPECT_TRUE(IsOpen(shell));
+}
+
+// The page keeps the sidebar it shows over the web content while the menu is
+// open, as it does for a menu of the overlay. The completion is all that is
+// told of the end: it is the same for a chosen row and for none.
+TEST_F(ExtensionPressTest, ThePageHearsWhenTheMenuOpensAndCloses) {
+  const ShellId shell = StartWithAlphaAndBeta();
+  host_.posts.clear();
+  RightPress(shell, kA, 180, 76);
+  EXPECT_EQ("1", OverlayOpens(shell));
+  ASSERT_EQ(1u, host_.menu_requests.size());
+  // A newer menu replaces it: one is open all along.
+  RightPress(shell, kB, 204, 76);
+  ASSERT_EQ(2u, host_.menu_requests.size());
+  host_.menu_requests[0].closed(host_.menu_requests[0].id);
+  EXPECT_EQ("", OverlayOpens(shell));
+  // A page that loads again starts with none open.
+  controller_.OnShellPageReady(shell);
+  EXPECT_EQ("1", OverlayOpens(shell));
+  host_.menu_requests[1].closed(host_.menu_requests[1].id);
+  EXPECT_EQ("0", OverlayOpens(shell));
+  controller_.OnShellPageReady(shell);
+  EXPECT_EQ("", OverlayOpens(shell));
+}
+
+TEST_F(ExtensionPressTest, AMenuThatClosesAtOnceLeavesThePageWithNoneOpen) {
+  const ShellId shell = StartWithAlphaAndBeta();
+  host_.posts.clear();
+  host_.close_menus_at_once = true;
+  RightPress(shell, kA, 180, 76);
+  EXPECT_EQ("10", OverlayOpens(shell));
+}
+
+TEST_F(ExtensionPressTest, TheOverlayOpeningOverTheMenuIsNoChangeForThePage) {
+  const ShellId shell = StartWithAlphaAndBeta();
+  host_.posts.clear();
+  RightPress(shell, kA, 180, 76);
+  ASSERT_EQ(1u, host_.menu_requests.size());
+  ClickButton(shell, 228, 52);
+  host_.menu_requests[0].closed(host_.menu_requests[0].id);
+  Overlay(shell, "dismiss", ",\"reason\":\"escape\"");
+  EXPECT_EQ("10", OverlayOpens(shell));
 }
 
 // Windows: phi_shell_window.cc:4621-4623, :6860-6874: Phi's

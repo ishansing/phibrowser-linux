@@ -7,8 +7,8 @@ import { MoreButton } from './MoreButton';
 import { NavigationButtons } from './NavigationButtons';
 
 /**
- * The head row's buttons in Performance: the app menu button at the row's
- * left end, then back, forward and reload.
+ * The head row's buttons in Performance after the sidebar toggle: the app
+ * menu button, then back, forward and reload.
  */
 export function NavButtons({
   client,

@@ -1169,6 +1169,10 @@ LinuxShellController::LinuxShellController(
           *host_) {
   base_state_.framework_abi = framework_abi;
   base_state_.shell_abi = shell_abi;
+  overlay_manager_.SetModalChangedHandler(
+      [this](phi_framework::ShellId shell, bool) { TellOverlayOpen(shell); });
+  extensions_ui_.SetMenuChangedHandler(
+      [this](phi_framework::ShellId shell) { TellOverlayOpen(shell); });
   reader_link_ = std::make_unique<ReaderLink>(this);
   reader_view_ = std::make_unique<ReaderView>(*reader_link_);
   reader_offer_link_ = std::make_unique<ReaderOfferLink>(this);
@@ -1292,6 +1296,13 @@ void LinuxShellController::OnProfileDownloadEvent(const char* profile_id,
                                                   int32_t event,
                                                   const char* item_json) {
   downloads_pages_->OnProfileDownloadEvent(profile_id, guid, event, item_json);
+}
+
+void LinuxShellController::OnShellPointerZone(phi_framework::ShellId shell,
+                                              int32_t zone) {
+  if (FindWindow(shell)) {
+    host_->PostToShellPage(shell, MakePointerZoneMessage(zone).c_str());
+  }
 }
 
 void LinuxShellController::OnStoredFaviconReply(int64_t request_id,
@@ -7166,6 +7177,23 @@ void LinuxShellController::OnShellPageReady(phi_framework::ShellId shell) {
   // The page is ready (and again after a reload): it gets everything,
   // placeholder state included.
   SendState(*window, StateSlices::kAll);
+  // The page starts with none open; an event, not state.
+  window->overlay_open_told = false;
+  TellOverlayOpen(shell);
+}
+
+void LinuxShellController::TellOverlayOpen(phi_framework::ShellId shell) {
+  Window* window = FindWindow(shell);
+  if (!window) {
+    return;
+  }
+  const bool open =
+      overlay_manager_.ModalOpen(shell) || extensions_ui_.MenuOpen(shell);
+  if (open == window->overlay_open_told) {
+    return;
+  }
+  window->overlay_open_told = open;
+  host_->PostToShellPage(shell, MakeOverlayOpenMessage(open).c_str());
 }
 
 void LinuxShellController::SendPlaceholderState(phi_framework::ShellId shell) {
@@ -7300,10 +7328,9 @@ void LinuxShellController::ToggleSidebar(phi_framework::ShellId shell) {
     return;
   }
   Window* window = FindWindow(shell);
-  // Mac BrowserState.swift:1562-1568: nothing in the traditional layout;
-  // the window keeps its state for Balanced.
-  if (!window || !window->state.has_layout_mode ||
-      window->state.layout_mode != LayoutMode::kBalanced) {
+  // Mac BrowserState.swift toggleSidebar: every layout but the traditional one
+  // (Comfortable), which Linux does not have.
+  if (!window || !window->state.has_layout_mode) {
     return;
   }
   const bool hidden = !window->state.sidebar_hidden;
@@ -7501,6 +7528,12 @@ void LinuxShellController::OnShellPageMessage(phi_framework::ShellId shell,
       host_->PostTask(&LinuxShellController::RunEmptiedWindowPanelTask,
                       new PostedEmptied{this, shell, laid_out->presented}, 0);
     }
+    return;
+  }
+  // The sidebar over the web content (shell header rule 66).
+  ContentCover cover;
+  if (ParseContentCover(json_utf8, &cover)) {
+    host_->SetShellContentCover(shell, cover.left, cover.duration_ms);
     return;
   }
   // The corner island's colours, for this window's

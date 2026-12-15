@@ -1013,6 +1013,7 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
                             const uint8_t* bgra,
                             int32_t width,
                             int32_t height) override;
+  void OnShellPointerZone(phi_framework::ShellId shell, int32_t zone) override;
   void OnPagePanelMessage(phi_framework::ShellId shell,
                           int32_t panel,
                           const char* json_utf8) override;
@@ -1076,6 +1077,8 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
     // last sent to the page (what actions are checked against).
     TabModel tabs;
     ShellState state;
+    // The page was last told that something is open (overlay_open).
+    bool overlay_open_told = false;
     // Space instances the framework attached to this shell (we answered
     // OnBrowserNeedsShell for them) and whose Browser has not closed.
     std::set<int64_t> instances;
@@ -1297,6 +1300,9 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
   // Every window's tabs, pinned and bookmark slices again, after a record
   // changed (ShellFeatureHost::RefreshAllTabs).
   void RefreshTabsStates();
+  // Tells `shell`'s page when its overlay or an extension's context menu
+  // opened, and when neither is open any more.
+  void TellOverlayOpen(phi_framework::ShellId shell);
   // A page action on the shell's presented instance (ignored without one).
   void HandleAction(phi_framework::ShellId shell, const PageAction& action);
   // The completion of an extension's context menu (rule 49): `request` is
@@ -2732,9 +2738,8 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
   bool ClosePeekOrReaderForBackForward(const Window& window, int64_t target);
   // The menu row and Ctrl+Alt+R on `window`'s focused tab.
   void ToggleReaderView(Window& window);
-  // Ctrl+S, the "..." row and the page's buttons: hides or
-  // shows the sidebar of the Phi window `shell` in Balanced; nothing in
-  // Performance.
+  // Ctrl+S, the "..." row and the page's buttons: hides or shows the sidebar
+  // of the Phi window `shell`.
   void ToggleSidebar(phi_framework::ShellId shell);
   // The Reader View target for `tab` of `window`'s presented instance.
   ReaderTarget ReaderTargetOf(const Window& window, int32_t tab) const;

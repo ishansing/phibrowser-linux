@@ -130,7 +130,7 @@ describe('layout', () => {
         .getAllByRole('button')
         .map((b) => b.getAttribute('aria-label')),
       // Mac: the button's name is "Refresh" (WebContentHeaderView.swift:329-333).
-    ).toEqual(['More', 'Back', 'Forward', 'Refresh']);
+    ).toEqual(['Toggle Sidebar', 'More', 'Back', 'Forward', 'Refresh']);
     expect(
       within(screen.getByRole('group', { name: 'Address bar' })).getByRole('button', {
         name: 'Address',

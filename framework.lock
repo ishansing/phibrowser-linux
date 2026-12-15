@@ -1,7 +1,7 @@
 {
   "comment": "The framework this client is built for. abi_version and linux_shell_abi_version are kPhiFrameworkAbiVersion of phi_framework_api.h and kPhiLinuxShellAbiVersion of phi_linux_shell_api.h (the Linux shell interface); build-client.py refuses a framework whose headers say otherwise. release names the prebuilt framework kit, as published on GitHub: tools/fetch-framework.py fetches https://github.com/<repository>/releases/download/<tag>/<name> into out/framework-<arch> and checks its sha256, and build-client.py builds against it. An empty tag or sha256 means no kit is published yet (fetch-framework.py --tarball takes a local kit). A checkout of the framework's source is described outside this file (tools/framework_base.py says where).",
   "abi_version": 14,
-  "linux_shell_abi_version": 32,
+  "linux_shell_abi_version": 33,
   "release": {
     "repository": "phibrowser/phibrowser-framework",
     "tag": "linux-v0.1.5.4",

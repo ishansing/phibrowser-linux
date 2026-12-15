@@ -196,16 +196,16 @@ describe("the sidebar's head row in Balanced", () => {
 });
 
 describe('Performance keeps its head row', () => {
-  it('has "...", back, forward, reload in the head row, no Search Tabs and no web header', () => {
+  it('has the sidebar toggle, "...", back, forward, reload in the head row, no Search Tabs and no web header', () => {
     const { headRow, header, names } = setup({ layout_mode: 'performance', nav: NAV });
-    expect(names(headRow())).toEqual(['More', 'Back', 'Forward', 'Refresh']);
+    expect(names(headRow())).toEqual(['Toggle Sidebar', 'More', 'Back', 'Forward', 'Refresh']);
     expect(header()).toBeNull();
   });
 
   it('goes back to it when the mode changes', () => {
     const { emit, headRow, header, names } = setup({ layout_mode: 'balanced', nav: NAV });
     emit({ layout_mode: 'performance' });
-    expect(names(headRow())).toEqual(['More', 'Back', 'Forward', 'Refresh']);
+    expect(names(headRow())).toEqual(['Toggle Sidebar', 'More', 'Back', 'Forward', 'Refresh']);
     expect(header()).toBeNull();
   });
 });

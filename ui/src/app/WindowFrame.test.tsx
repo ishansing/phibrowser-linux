@@ -110,7 +110,7 @@ describe('the window buttons', () => {
     expect(screen.queryByRole('button', { name: /Close|Minimize|Maximize|Restore/ })).toBeNull();
   });
 
-  it('on the left are in the sidebar head row before the "..." button', () => {
+  it('on the left are first in the sidebar head row (three leave the toggle no room at 240)', () => {
     setup({ leading: ['close', 'minimize', 'maximize'], trailing: [] });
     const row = screen.getByRole('group', { name: 'Navigation' });
     expect(names(row)).toEqual([
@@ -126,16 +126,25 @@ describe('the window buttons', () => {
   });
 
   it.each([['close'], ['close', 'minimize'], ['close', 'minimize', 'maximize']] as const)(
-    'on the left (%s): the row is the buttons, "...", then back, forward, reload; none on the right',
+    'on the left (%s): the row is the buttons, the sidebar toggle, "...", then back, forward, reload; none on the right',
     (...leading) => {
       setup({ leading, trailing: [] });
       const row = screen.getByRole('group', { name: 'Navigation' });
       const label = (name: string) =>
         ({ close: 'Close', minimize: 'Minimize', maximize: 'Maximize' })[name];
-      expect(names(row)).toEqual([...leading.map(label), 'More', 'Back', 'Forward', 'Refresh']);
-      // They sit in one group right before "..." (the 10 between is the group's margin and the row's gap: shell-css.test.ts).
+      // Three leave no room for the toggle at the default width (head-row.ts).
+      const toggle = leading.length < 3 ? ['Toggle Sidebar'] : [];
+      expect(names(row)).toEqual([
+        ...leading.map(label),
+        ...toggle,
+        'More',
+        'Back',
+        'Forward',
+        'Refresh',
+      ]);
+      // They sit in one group right before the next button (the 10 between is the group's margin and the row's gap: shell-css.test.ts).
       const group = row.querySelector('.window-buttons');
-      expect(group?.nextElementSibling?.getAttribute('aria-label')).toBe('More');
+      expect(group?.nextElementSibling?.getAttribute('aria-label')).toBe(toggle[0] ?? 'More');
     },
   );
 
@@ -144,6 +153,7 @@ describe('the window buttons', () => {
     expect(names(screen.getByRole('group', { name: 'Navigation' }))).toEqual([
       'Close',
       'Minimize',
+      'Toggle Sidebar',
       'More',
       'Back',
       'Forward',

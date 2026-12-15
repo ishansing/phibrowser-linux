@@ -9,6 +9,7 @@
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
@@ -63,6 +64,11 @@ TEST(PhiClientMainTest, ExportsWireTheDelegateToTheShell) {
   ASSERT_EQ(1u, host.shows.size());
 
   shell->OnShellPageReady(host.shows[0]);
+  // The dialog this start opens (its store has no account rows) is told to the
+  // page as an event of its own.
+  std::erase_if(host.posts, [](const auto& post) {
+    return post.json.find("\"overlay_open\"") != std::string::npos;
+  });
   ASSERT_EQ(1u, host.posts.size());
   EXPECT_TRUE(phi_client::JsonEq(
       std::string(R"({"v":1,"type":"state","state":{"versions":)") +

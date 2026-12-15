@@ -101,6 +101,17 @@ inline constexpr int32_t kMaxContentRectValue = 100000;
 // `*rect` untouched.
 bool ParseContentRect(std::string_view json, ContentRect* rect);
 
+// How much of the web content the shell page shows through, from the left, in
+// DIPs, and how long the edge of it takes to get there.
+struct ContentCover {
+  int32_t left = 0;
+  int32_t duration_ms = 0;
+};
+
+// As ParseContentRect, for type "content_cover" and its members "left" and
+// "duration_ms".
+bool ParseContentCover(std::string_view json, ContentCover* cover);
+
 // As ParseContentRect, for type "set_sidebar_width" and its member "width"
 // (an integer in [0, kMaxContentRectValue]; the caller clamps it).
 bool ParseSetSidebarWidth(std::string_view json, int32_t* width);
@@ -1081,7 +1092,7 @@ struct ShellState {
   WindowMode mode = WindowMode::kNormal;
   int32_t sidebar_width = kDefaultSidebarWidth;
   // "sidebar": {"hidden": true} while the window's sidebar is hidden;
-  // left out while it is shown. The page hides it in Balanced only.
+  // left out while it is shown. The layouts share it.
   bool sidebar_hidden = false;
   // The presented instance is in placeholder mode: the framework shows its
   // placeholder page in the content area (Mac: windowDidEnterPlaceholderMode).
@@ -1223,6 +1234,14 @@ std::string MakeExtensionsPopupMessage(bool open);
 // {"v":1,"type":"site_menu_open","open":...}: an event, the Balanced
 // address bar's site menu opened or closed.
 std::string MakeSiteMenuOpenMessage(bool open);
+// {"v":1,"type":"overlay_open","open":...}: an event: a menu, panel or dialog
+// of the overlay or an extension's context menu is open over the window, or the
+// last one closed.
+std::string MakeOverlayOpenMessage(bool open);
+// {"v":1,"type":"pointer_zone","zone":...}: an event: where the pointer is
+// now, for a kShellPointer... constant: "left_edge", "beside_cover",
+// "past_left", and "elsewhere" for any other.
+std::string MakePointerZoneMessage(int32_t zone);
 // {"v":1,"type":"open_downloads"}: an event; the page answers with the
 // `downloads` action carrying the "..." button's anchor.
 std::string MakeOpenDownloadsMessage();

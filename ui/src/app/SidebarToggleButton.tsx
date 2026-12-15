@@ -7,9 +7,8 @@ import { SidebarToggleIcon } from './icons';
 import { keepPageKeyboard } from './press-keyboard';
 
 /**
- * The sidebar toggle of the Balanced layout: at the head row's
- * left while the sidebar is shown, first in the web header
- * while it is hidden (Mac WebContentHeader.swift:549, WebContentHeaderView.
+ * The sidebar toggle: at the head row's left, after the leading window
+ * buttons; in Balanced, while the sidebar is hidden, first in the web header (Mac WebContentHeader.swift:549, WebContentHeaderView.
  * swift:206-237). 24 square, named "Toggle Sidebar" (Mac :221-228; the
  * tooltip is Linux's). A click asks the client to toggle this
  * window's sidebar (Mac :248-249, :635-637); the press does not take the

@@ -44,7 +44,7 @@ class Sink : public phi_framework::PhiStringSink {
   std::string text;
 };
 
-// A host that opens one shell and keeps the last message posted to its page.
+// A host that opens one shell and keeps the last state posted to its page.
 class RecordingHost : public phi_framework::PhiLinuxShellHost {
  public:
   phi_framework::ShellId CreateShell(int32_t, int32_t) override {
@@ -140,7 +140,10 @@ class RecordingHost : public phi_framework::PhiLinuxShellHost {
     close_requested = shell;
   }
   bool PostToShellPage(phi_framework::ShellId, const char* json) override {
-    std::snprintf(posted, sizeof(posted), "%s", json);
+    // Events follow the state: a dialog this start opens is told as one.
+    if (std::strstr(json, "\"type\":\"state\"")) {
+      std::snprintf(posted, sizeof(posted), "%s", json);
+    }
     return true;
   }
   void SetReservedKeys(const phi_framework::PhiShellChord*, size_t) override {}
@@ -168,6 +171,8 @@ class RecordingHost : public phi_framework::PhiLinuxShellHost {
     return false;
   }
   int64_t QueryStoredFavicon(int64_t, const char*) override { return 0; }
+  void SetShellContentCover(phi_framework::ShellId, int32_t, int32_t) override {
+  }
   bool ShowOverlayWithRegions(phi_framework::ShellId,
                               const phi_framework::PhiOverlayPlacement*,
                               const phi_framework::PhiShellRect*,

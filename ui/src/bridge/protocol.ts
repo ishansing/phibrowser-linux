@@ -628,8 +628,30 @@ export interface BookmarkEditMessage {
   readonly type: 'bookmark_edit';
   readonly guid: string;
 }
+/**
+ * Where the pointer is while it is over the web content or past the window's left edge, which
+ * the page cannot see itself: at the window's left edge, just right of the covered strip, out
+ * of the window past its left edge, or none of them (also while it is over the page).
+ */
+export const POINTER_ZONES = ['elsewhere', 'left_edge', 'beside_cover', 'past_left'] as const;
+export type PointerZone = (typeof POINTER_ZONES)[number];
+/** Client -> page: the pointer's zone changed. An event. */
+export interface PointerZoneMessage {
+  readonly type: 'pointer_zone';
+  readonly zone: PointerZone;
+}
+/**
+ * Client -> page: a menu, a panel or a dialog of the overlay opened over the window, or the
+ * last one closed: the sidebar shown over the web content stays while one is open. An event.
+ */
+export interface OverlayOpenMessage {
+  readonly type: 'overlay_open';
+  readonly open: boolean;
+}
 export type ClientMessage =
   | StateMessage
+  | PointerZoneMessage
+  | OverlayOpenMessage
   | FocusAddressBarMessage
   | OpenDownloadsMessage
   | AddressPanelStateMessage
@@ -1171,6 +1193,16 @@ export interface BmEditEndMessage {
   readonly type: 'bm_edit_end';
 }
 
+/**
+ * Page -> client: the shell page shows through the leftmost `left` DIPs of the web content,
+ * which is not laid out again; 0: none. The strip's edge moves there in `duration_ms`.
+ */
+export interface ContentCoverMessage {
+  readonly type: 'content_cover';
+  readonly left: number;
+  readonly duration_ms: number;
+}
+
 /** Page -> client: the sidebar toggle of the head row or the web header. */
 export interface ToggleSidebarMessage {
   readonly type: 'toggle_sidebar';
@@ -1238,6 +1270,7 @@ export type PageMessage =
   | TabReopenMessage
   | NavBackMessage
   | ToggleSidebarMessage
+  | ContentCoverMessage
   | NavForwardMessage
   | NavReloadMessage
   | ReaderToggleMessage
@@ -2001,6 +2034,14 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
   if (value['type'] === 'site_menu_open') {
     const open = value['open'];
     return typeof open === 'boolean' ? { type: 'site_menu_open', open } : null;
+  }
+  if (value['type'] === 'overlay_open') {
+    const open = value['open'];
+    return typeof open === 'boolean' ? { type: 'overlay_open', open } : null;
+  }
+  if (value['type'] === 'pointer_zone') {
+    const zone = POINTER_ZONES.find((known) => known === value['zone']);
+    return zone ? { type: 'pointer_zone', zone } : null;
   }
   if (value['type'] === 'extensions_popup') {
     const open = value['open'];

@@ -219,10 +219,10 @@ TEST(AppMenuTest, RootAndSubmenusAreTheDecidedOnes) {
 // Mac's View row "Toggle Sidebar" (AppController+Menu.swift:553-560,
 // key app.viewMenu.toggleSidebar, Cmd+S as Ctrl+S) right after the layout
 // rows (Mac's View order :508-560), no tick (Mac has
-// none). Enabled in Balanced, also in an empty window (Mac :3584-3611 does
-// not list it); greyed in Performance (Windows: phi_app_menu.cc:500-501).
+// none). Enabled in both layouts, also in an empty window (Mac :3584-3611 does
+// not list it).
 // It runs what Ctrl+S runs.
-TEST(AppMenuTest, SidebarToggleRowFollowsLayoutModeAndGreysInPerformance) {
+TEST(AppMenuTest, SidebarToggleRowFollowsLayoutModeAndIsEnabledInBoth) {
   FakeCommandHost host;
   for (LayoutMode mode : {LayoutMode::kBalanced, LayoutMode::kPerformance}) {
     for (int64_t window : {int64_t{0}, int64_t{100}}) {
@@ -235,7 +235,7 @@ TEST(AppMenuTest, SidebarToggleRowFollowsLayoutModeAndGreysInPerformance) {
         EXPECT_EQ("Toggle Sidebar", row->label);
         EXPECT_EQ("Ctrl+S", row->shortcut);
         EXPECT_FALSE(row->checked);
-        EXPECT_EQ(mode == LayoutMode::kBalanced, row->enabled);
+        EXPECT_TRUE(row->enabled);
         for (size_t i = 0; i < menu.items.size(); ++i) {
           if (menu.items[i].id == app_menu_id::kToggleSidebar) {
             ASSERT_GT(i, 0u);

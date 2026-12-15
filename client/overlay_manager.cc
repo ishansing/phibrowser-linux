@@ -707,6 +707,18 @@ void OverlayManager::NotifyModalOpening(phi_framework::ShellId shell) {
   }
 }
 
+void OverlayManager::NotifyModalChanged(phi_framework::ShellId shell) {
+  const auto it = shells_.find(shell);
+  if (it == shells_.end() || it->second.modal_told == it->second.has_modal) {
+    return;
+  }
+  const bool open = it->second.has_modal;
+  it->second.modal_told = open;
+  if (modal_changed_handler_) {
+    modal_changed_handler_(shell, open);
+  }
+}
+
 void OverlayManager::CloseExtensions(phi_framework::ShellId shell) {
   const auto it = shells_.find(shell);
   if (it == shells_.end() || !it->second.has_modal ||
@@ -1987,6 +1999,7 @@ void OverlayManager::Finish(phi_framework::ShellId shell,
     const phi_framework::ShellId next = *dirty_.begin();
     dirty_.erase(dirty_.begin());
     Present(next);
+    NotifyModalChanged(next);
   }
 }
 

@@ -8,6 +8,7 @@ import { CreateSpaceForm } from './CreateSpaceForm';
 import { ExtensionShelf } from './ExtensionShelf';
 import { useFocusRing } from './focus-ring';
 import type { CreateDraft } from './create-draft';
+import { toggleFits } from './head-row';
 import { MenuProfileDialog } from './MenuProfileDialog';
 import { NavButtons } from './NavButtons';
 import { SearchTabsButton } from './SearchTabsButton';
@@ -39,6 +40,8 @@ function clampWidth(width: number, minWidth: number, maxWidth: number): number {
 }
 
 interface ResizeEdgeProps {
+  /** The width a drag gives the sidebar, from its press on; null: the drag ended. */
+  readonly onDrag: (width: number | null) => void;
   readonly client: ClientStore;
   readonly root: React.RefObject<HTMLElement | null>;
   readonly width: number;
@@ -59,7 +62,7 @@ interface ResizeEdgeProps {
  * for the client) and tells the client the final width when it ends. The
  * keyboard goes through the client like any other intent.
  */
-function ResizeEdge({ client, root, width, minWidth, maxWidth, inert }: ResizeEdgeProps) {
+function ResizeEdge({ client, root, width, minWidth, maxWidth, inert, onDrag }: ResizeEdgeProps) {
   const dragging = useRef(false);
 
   const onPointerDown = (event: React.PointerEvent) => {
@@ -69,14 +72,17 @@ function ResizeEdge({ client, root, width, minWidth, maxWidth, inert }: ResizeEd
     dragging.current = true;
     const left = shell.getBoundingClientRect().left;
     let latest = width;
+    onDrag(latest);
     const move = (moved: PointerEvent) => {
       latest = clampWidth(moved.clientX - left, minWidth, maxWidth);
       shell.style.setProperty('--sidebar-width', `${String(latest)}px`);
+      onDrag(latest);
     };
     const up = () => {
       document.removeEventListener('pointermove', move);
       document.removeEventListener('pointerup', up);
       dragging.current = false;
+      onDrag(null);
       if (latest !== width) client.send({ type: 'set_sidebar_width', width: latest });
     };
     document.addEventListener('pointermove', move);
@@ -137,7 +143,7 @@ function ClientLinkStatus({
   );
 }
 
-interface SidebarProps extends ResizeEdgeProps {
+interface SidebarProps extends Omit<ResizeEdgeProps, 'onDrag'> {
   readonly versions: Versions | undefined;
   readonly placeholder: PlaceholderState | undefined;
   /** The create form's draft; null while the form is closed. */
@@ -176,11 +182,13 @@ interface SidebarProps extends ResizeEdgeProps {
    */
   readonly footerDownloads: RefObject<HTMLButtonElement | null>;
   /**
-   * Balanced only: the sidebar is hidden, 0 wide (shell.css). It takes no pointer
+   * The sidebar is hidden, 0 wide (shell.css). It takes no pointer
    * and no keyboard, has no resize edge, and its leading window buttons and its footer's
    * downloads button are not the window's (the web header has the buttons and "..." the popup).
    */
   readonly hidden?: boolean;
+  /** A drag of the sidebar's edge began or ended. */
+  readonly onEdgeDrag?: (dragging: boolean) => void;
 }
 
 /**
@@ -210,6 +218,7 @@ export function Sidebar({
   addressRow,
   footerDownloads,
   hidden = false,
+  onEdgeDrag,
 }: SidebarProps) {
   // The form covers the sidebar from just under the Space strip.
   const spacesRow = useRef<HTMLDivElement>(null);
@@ -254,6 +263,14 @@ export function Sidebar({
     const row = spacesRow.current;
     if (open && row) setFormTop(row.offsetTop + row.offsetHeight + SPACE_ROW_GAP);
   }, [open, width]);
+  // While its edge is dragged the sidebar's width is not in `width` yet.
+  const windowButtons = frame && !frame.system && !frame.fullscreen ? frame.leading.length : 0;
+  const [dragFits, setDragFits] = useState<boolean | null>(null);
+  const toggleShown = dragFits ?? toggleFits(width, windowButtons);
+  const onDrag = (dragged: number | null) => {
+    setDragFits(dragged === null ? null : toggleFits(dragged, windowButtons));
+    onEdgeDrag?.(dragged !== null);
+  };
   return (
     <aside className="sidebar" aria-label={t('linux.app.sidebar.regionName')} inert={hidden}>
       <section
@@ -266,7 +283,9 @@ export function Sidebar({
           role="group"
           aria-label={t('linux.app.sidebar.navigationRegionName')}
         >
-          {frame && !hidden && <WindowButtons client={client} frame={frame} side="leading" />}
+          {frame && !(hidden && balanced) && (
+            <WindowButtons client={client} frame={frame} side="leading" />
+          )}
           {balanced ? (
             // "..." is at the web header's right end in Balanced; the sidebar toggle
             // leads the row.
@@ -275,7 +294,10 @@ export function Sidebar({
               <SearchTabsButton client={client} />
             </>
           ) : (
-            <NavButtons client={client} footerDownloads={footerDownloads} />
+            <>
+              {toggleShown && <SidebarToggleButton client={client} />}
+              <NavButtons client={client} footerDownloads={footerDownloads} />
+            </>
           )}
         </div>
         {inSpaces && (
@@ -341,6 +363,7 @@ export function Sidebar({
           minWidth={minWidth}
           maxWidth={maxWidth}
           inert={open}
+          onDrag={onDrag}
         />
       )}
     </aside>

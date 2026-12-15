@@ -236,9 +236,8 @@ const Row kRows[] = {
               Client(Command::kSetLayoutPerformance)),
     // Mac's View row (AppController+Menu.swift:553-560, Cmd+S as
     // Ctrl+S), right after the layout rows as in Mac's View menu.
-    // Mac does not grey it in an empty window (:3584-3611); greyed in
-    // Performance (BuildLevel), as Windows greys it where it cannot act
-    // (phi_app_menu.cc:500-501).
+    // Mac does not grey it in an empty window (:3584-3611), nor in either of
+    // the two layouts Linux has (it greys it in Comfortable).
     Item(app_menu_id::kToggleSidebar,
          "app.viewMenu.toggleSidebar",
          "Ctrl+S",
@@ -632,10 +631,6 @@ std::vector<MenuItem> BuildLevel(CommandHost& host,
     }
     if (std::string(row.id) == app_menu_id::kLayoutPerformance) {
       item.checked = data.layout_mode == LayoutMode::kPerformance;
-    }
-    if (std::string(row.id) == app_menu_id::kToggleSidebar) {
-      // The sidebar hides in Balanced only.
-      item.enabled = data.layout_mode == LayoutMode::kBalanced;
     }
     if (std::string(row.id) == app_menu_id::kToggleReaderView) {
       item.checked = data.reader_on;  // Mac :3749-3756.

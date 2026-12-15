@@ -1,13 +1,13 @@
 // Copyright 2026 Phinomenon Inc.
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
-// Hide and show the sidebar in Balanced. Shown, the head row's
+// Hide and show the sidebar, in Balanced first. Shown, the head row's
 // first button after the leading window buttons is the toggle;
 // hidden (slice `sidebar.hidden`), the sidebar is 0 wide, inert,
 // without its resize edge, and the web header's first control after the
 // leading window buttons is the same toggle (Mac WebContentHeader.swift:549,
 // WebContentHeaderView.swift:233-237), with nothing else of the sidebar.
-// Performance always shows the sidebar and has no toggle.
+// Performance has the same toggle in its head row, and no web header.
 // The width changes by a CSS transition only for a toggle (
 // Mac PhiSplitView.swift:88-92).
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -172,12 +172,85 @@ describe('the sidebar, hidden (Balanced)', () => {
 });
 
 describe('Performance', () => {
-  it('shows the sidebar and no toggle whatever the slice says', () => {
+  const performance = (sidebar: Record<string, unknown>) => ({
+    layout_mode: 'performance',
+    sidebar: { width: 260, ...sidebar },
+  });
+  const left = (...leading: FrameState['leading']): FrameState => ({ ...LEFT, leading });
+  const toggleIn = (element: Element | null) =>
+    element?.querySelector('.nav-sidebar-toggle') !== null;
+
+  // Mac hides its Update button for want of room (SidebarHeaderView.swift
+  // hasRoomForUpgradeButton); its toggle always has room: no "..." in the row there.
+  it.each([
+    [2, 223],
+    [3, 255],
+  ])('draws no toggle where %i window buttons on the left leave no room: from %i on', (n, from) => {
+    const { emit, headRow } = setup();
+    const frame = left(...(['close', 'minimize', 'maximize'] as const).slice(0, n));
+    emit({ ...performance({ width: from - 1, min_width: 198 }), frame });
+    expect(toggleIn(headRow())).toBe(false);
+    emit({ sidebar: { width: from, min_width: 198 } });
+    expect(toggleIn(headRow())).toBe(true);
+  });
+
+  it.each([
+    [
+      'on the right',
+      { ...LEFT, leading: [], trailing: ['close', 'minimize', 'maximize'] as const },
+    ],
+    ['one on the left', { ...LEFT, leading: ['close'] as const }],
+  ])('draws it at the narrowest width with the window buttons %s', (_name, frame) => {
+    const { emit, headRow } = setup();
+    emit({ ...performance({ width: 193 }), frame });
+    expect(toggleIn(headRow())).toBe(true);
+  });
+
+  it('comes and goes while the edge is dragged, not only after it', () => {
+    const { emit, headRow } = setup();
+    emit({ ...performance({ width: 300, min_width: 198 }), frame: LEFT });
+    const move = (clientX: number) => {
+      act(() => {
+        document.dispatchEvent(new MouseEvent('pointermove', { clientX }));
+      });
+    };
+    fireEvent.pointerDown(document.querySelector('.resize-edge')!, { button: 0 });
+    move(222);
+    expect(toggleIn(headRow())).toBe(false);
+    move(223);
+    expect(toggleIn(headRow())).toBe(true);
+    fireEvent.pointerUp(document);
+  });
+
+  it('has the toggle first in the head row, after the leading window buttons', () => {
+    // Mac: SidebarHeaderView.swift updateLayoutVisibility (the button after the window's).
+    const { emit, headRow, names } = setup();
+    emit(performance({}));
+    expect(names(headRow())[0]).toBe('Toggle Sidebar');
+    emit({ ...performance({}), frame: LEFT });
+    expect(names(headRow()).slice(0, 3)).toEqual(['Close', 'Minimize', 'Toggle Sidebar']);
+  });
+
+  it('sends toggle_sidebar from the head row', () => {
+    const { bridge, emit, headRow } = setup();
+    emit(performance({}));
+    fireEvent.click(within(headRow()!).getByRole('button', { name: 'Toggle Sidebar' }));
+    expect(bridge.sent).toContainEqual({ type: 'toggle_sidebar' });
+  });
+
+  it('hides the sidebar, inert, without its resize edge', () => {
     const { emit, shell, aside } = setup();
-    emit({ layout_mode: 'performance', sidebar: { width: 260, hidden: true } });
-    expect(shell()?.hasAttribute('data-sidebar-hidden')).toBe(false);
-    expect(aside()?.hasAttribute('inert')).toBe(false);
-    expect(screen.queryByRole('button', { name: 'Toggle Sidebar' })).toBeNull();
+    emit(performance({ hidden: true }));
+    expect(shell()?.hasAttribute('data-sidebar-hidden')).toBe(true);
+    expect(aside()?.hasAttribute('inert')).toBe(true);
+    expect(document.querySelector('.resize-edge')).toBeNull();
+  });
+
+  it('keeps the leading window buttons in the hidden head row: no header takes them', () => {
+    const { emit, header, headRow, names } = setup();
+    emit({ ...performance({ hidden: true }), frame: LEFT });
+    expect(header()).toBeNull();
+    expect(names(headRow()).slice(0, 3)).toEqual(['Close', 'Minimize', 'Toggle Sidebar']);
   });
 });
 

@@ -5,10 +5,12 @@
 #define CLIENT_EXTENSIONS_UI_H_
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
@@ -45,6 +47,15 @@ class ExtensionsUi {
   ~ExtensionsUi();
   ExtensionsUi(const ExtensionsUi&) = delete;
   ExtensionsUi& operator=(const ExtensionsUi&) = delete;
+
+  // Called when a context menu of an extension opened over the window, and
+  // when its last one closed; not for a window that went.
+  using MenuChangedHandler = std::function<void(phi_framework::ShellId)>;
+  void SetMenuChangedHandler(MenuChangedHandler handler) {
+    menu_changed_handler_ = std::move(handler);
+  }
+  // Whether one is open over `shell`.
+  bool MenuOpen(phi_framework::ShellId shell) const;
 
   // --- The list (the page's slice) ---
 
@@ -226,6 +237,7 @@ class ExtensionsUi {
 
   ShellFeatureHost& host_;
   std::map<phi_framework::ShellId, WindowExtensions> windows_;
+  MenuChangedHandler menu_changed_handler_;
   // Sync is running; the shells to read again after it.
   bool busy_ = false;
   std::set<phi_framework::ShellId> again_;

@@ -5,7 +5,7 @@
 // contract is Mac's data-core branch (MACDC = phibrowser-mac
 // origin/integration/phi-data-core 84ad0715): "FLOW:N" =
 // Sources/DataCore/DataCoreSyncSetup.swift; and the data core's
-// phi_host.proto (pin 823f8e2, "proto:N").
+// phi_host.proto (at 823f8e2, "proto:N").
 
 #include <map>
 #include <optional>

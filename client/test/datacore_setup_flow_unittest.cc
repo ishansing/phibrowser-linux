@@ -3,7 +3,7 @@
 
 // The setup flow of datacore/ over a scripted core. The
 // contract is the data core's phi_host.proto and phi_core.h (the lock's
-// source, pin 823f8e2: "proto:N", "h:N") and Mac's data-core branch
+// source, at 823f8e2: "proto:N", "h:N") and Mac's data-core branch
 // (MACDC = phibrowser-mac origin/integration/phi-data-core 84ad0715):
 // "FLOW:N" = Sources/DataCore/DataCoreSyncSetup.swift, "VIEW:N" =
 // Sources/UserInterface/Preferences/Devices/DataCoreSetupView.swift,

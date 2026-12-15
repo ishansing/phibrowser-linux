@@ -634,7 +634,7 @@ std::vector<DefaultAnswer> DefaultAnswers() {
       .outcome = host_v1::SpaceHideOutcome::kUnknown;
   e.kind.emplace<Effect::kReadDeviceKey>();
   row("read_device_key", e)
-      .result.emplace<EffectCompletion::kDeviceKeyMissing>();
+      .result.emplace<EffectCompletion::kDeviceKeyUnavailable>();
   e.kind.emplace<Effect::kHttp>().path = "/p";
   row("http", e)
       .result.emplace<EffectCompletion::kHttp>()
@@ -645,7 +645,7 @@ std::vector<DefaultAnswer> DefaultAnswers() {
       .kind.emplace<host_v1::NativeProfileList::kUnavailable>();
   e.kind.emplace<Effect::kCreateDeviceKey>();
   row("create_device_key", e)
-      .result.emplace<EffectCompletion::kDeviceKeyMissing>();
+      .result.emplace<EffectCompletion::kDeviceKeyUnavailable>();
   e.kind.emplace<Effect::kCheckProfileNames>().excluding = "x";
   row("check_profile_names", e)
       .result.emplace<EffectCompletion::kProfileNames>()

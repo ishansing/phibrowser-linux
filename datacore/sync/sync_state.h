@@ -38,7 +38,7 @@ namespace phi_datacore::sync {
 namespace host_v1 = phi_datacore::host_v1;
 
 // Where the core's unlock stands (DataCoreSyncState): kNotStarted before
-// the first status of the mount and after its end, the core's eight
+// the first status of the mount and after its end, then Mac's eight
 // statuses one to one.
 enum class SyncState {
   kNotStarted,

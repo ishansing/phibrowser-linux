@@ -350,11 +350,12 @@ class GenHostCodecTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         counted = dict(line.split() for line in result.stdout.splitlines())
         self.assertEqual({k: str(v) for k, v in expected.items()}, counted)
-        # The numbers of the pinned proto (823f8e2: two fields more than
-        # 580d488, keep_palette and mac_json).
-        if hashlib.sha256(text.encode()).hexdigest().startswith("9519cb61"):
-            self.assertEqual({"messages": 338, "enums": 79, "oneofs": 47,
-                              "fields": 1270}, expected)
+        # The numbers of the pinned proto (a64c90f: one message, two enums
+        # and six fields more than 823f8e2, the detail of a refused import
+        # and device_key_unavailable).
+        if hashlib.sha256(text.encode()).hexdigest().startswith("8b8e17bf"):
+            self.assertEqual({"messages": 339, "enums": 81, "oneofs": 47,
+                              "fields": 1276}, expected)
 
 
 if __name__ == "__main__":

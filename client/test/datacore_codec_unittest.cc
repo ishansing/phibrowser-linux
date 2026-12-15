@@ -480,8 +480,8 @@ TEST(DatacoreCodecTest, CoreInfo) {
   // core_info.txt
   const auto info = DecodeCase<host::CoreInfo>("core_info");
   EXPECT_EQ(1u, info.abi_major);
-  EXPECT_EQ(66u, info.abi_minor);
-  EXPECT_EQ("0.5.0", info.core_version);
+  EXPECT_EQ(69u, info.abi_minor);
+  EXPECT_EQ("0.6.0", info.core_version);
   EXPECT_EQ(1u, info.host_schema);
   EXPECT_EQ(13u, info.data_schema);
   EXPECT_EQ(16777216u, info.max_message_bytes);

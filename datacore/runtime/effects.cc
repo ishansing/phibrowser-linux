@@ -74,7 +74,9 @@ EffectCompletion Declined(const Effect& effect) {
       break;
     case Effect::kReadDeviceKey:
     case Effect::kCreateDeviceKey:
-      result.emplace<EffectCompletion::kDeviceKeyMissing>();
+      // Nobody read the secret store: "missing" would prove to the core that
+      // the key is gone, and it would enable a new one over it.
+      result.emplace<EffectCompletion::kDeviceKeyUnavailable>();
       break;
     case Effect::kHttp:
       result.emplace<EffectCompletion::kHttp>()

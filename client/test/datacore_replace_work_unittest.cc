@@ -6,7 +6,7 @@
 // data-core branch (MACDC = phibrowser-mac origin/integration/phi-data-core
 // 84ad0715): "REPL:N" = Sources/DataCore/DataCoreReplace.swift, "ADC:N" =
 // Sources/DataCore/AccountDataCore.swift; the data core's phi_host.proto
-// (pin 823f8e2, "proto:N").
+// (at 823f8e2, "proto:N").
 
 #include <cstdint>
 #include <optional>

@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
 // The Sync pane's work of datacore/ over a scripted submit
-// function. The contract is the data core's phi_host.proto (DC = the lock's
+// function. The contract is the data core's phi_host.proto (DC = the core's
 // source 823f8e2, include/phi_host.proto, "proto:N": ListAccountDevices
 // 161-168, ListJoinRequests 337-345, ApproveJoinRequest 347-361,
 // DenyJoinRequest 363-369, start_over_notice 1817-1824, AccountDevices

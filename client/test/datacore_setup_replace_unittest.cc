@@ -3,7 +3,7 @@
 
 // "Use your account's data" in the setup flow of datacore/ over a scripted
 // core and a scripted record. The contract is the data
-// core's phi_host.proto (pin 823f8e2) and Mac's data-core branch (MACDC =
+// core's phi_host.proto (at 823f8e2) and Mac's data-core branch (MACDC =
 // phibrowser-mac origin/integration/phi-data-core 84ad0715): "FLOW:N" =
 // Sources/DataCore/DataCoreSyncSetup.swift, "REPL:N" =
 // Sources/DataCore/DataCoreReplace.swift, "VIEW:N" =

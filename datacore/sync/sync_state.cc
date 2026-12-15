@@ -50,8 +50,10 @@ const char* AnswerName(const host_v1::Completed& completed) {
   }
 }
 
-// MACDC DataCoreSyncStatus.swift:28-40: the eight statuses one to one,
-// UNSPECIFIED (and a value the codec does not know) is kNotStarted.
+// MACDC DataCoreSyncStatus.swift:28-40: its eight statuses one to one,
+// UNSPECIFIED is kNotStarted. So is DEVICE_KEY_UNAVAILABLE, which the core
+// reports only after a device_key_unavailable answer: KeyEffects keeps the
+// effect open instead (key_effects.h).
 SyncState StateOf(host_v1::SyncStatus status) {
   switch (status) {
     case host_v1::SyncStatus::kUnlocking:
@@ -76,7 +78,7 @@ SyncState StateOf(host_v1::SyncStatus status) {
 }
 
 // MACDC DataCoreSyncReport.swift:47-82: NONE and UNSPECIFIED are no
-// problem.
+// problem; DEVICE_KEY_UNAVAILABLE does not come (StateOf).
 ReportProblem ProblemOf(host_v1::SyncProblem problem) {
   switch (problem) {
     case host_v1::SyncProblem::kOffline:

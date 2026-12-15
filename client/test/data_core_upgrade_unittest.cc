@@ -261,6 +261,7 @@ class UpgradeCore {
  public:
   std::unique_ptr<SpaceSource> Open(const std::string& user_data_dir) {
     DataCoreHost host;
+    host.user_data_dir = user_data_dir;
     host.list_profiles_json = [this] { return profiles_json_; };
     host.delete_native_profile = [this](const std::string& /*id*/) {
       profiles_json_ = kProfilesAfter;
@@ -336,6 +337,17 @@ base::DictValue NodeValue(const BookmarkNode& node) {
   value.Set("title", node.title);
   value.Set("url", node.url);
   value.Set("folder", node.folder);
+  if (!node.panes.empty()) {
+    base::ListValue panes;
+    for (const SplitPane& pane : node.panes) {
+      base::DictValue p;
+      p.Set("url", pane.url);
+      p.Set("title", pane.title);
+      panes.Append(std::move(p));
+    }
+    value.Set("panes", std::move(panes));
+    value.Set("layout", node.layout);
+  }
   return value;
 }
 
@@ -375,6 +387,9 @@ base::DictValue Describe(SpaceSource& source, TappedCoreApi& api) {
         p.Set("saturation", palette->saturation);
         p.Set("brightness", palette->brightness);
         p.Set("harmony", static_cast<int>(palette->harmony));
+        if (palette->mac_json) {
+          p.Set("mac_json", *palette->mac_json);
+        }
         value.Set("palette", std::move(p));
       }
       appearances.Set(row.id, std::move(value));
@@ -638,10 +653,9 @@ TEST_F(DataCoreUpgradeTest, TheDefaultsThemesOfAnOlderBuildAreShown) {
 
 // Writes a fixture with the core linked into the tests (run by hand, see
 // the head of the file). Every write goes through the client's source
-// except the theme and the palette, which the client does not send
-// (spaces_source.cc SetSpaceTheme keeps the theme in the account defaults):
-// those are the core's SetSpaceTheme and SetSpacePresentation, submitted
-// beside the source on the mount it opened.
+// except the palette, which the client does not send, and the theme: those
+// are the core's SetSpacePresentation and SetSpaceTheme, submitted beside
+// the source on the mount it opened.
 TEST_F(DataCoreUpgradeTest, DISABLED_WriteFixture) {
   const char* out = ::getenv("PHI_DATACORE_FIXTURE_OUT");
   ASSERT_NE(nullptr, out) << "PHI_DATACORE_FIXTURE_OUT is not set";
@@ -649,6 +663,11 @@ TEST_F(DataCoreUpgradeTest, DISABLED_WriteFixture) {
   ASSERT_TRUE(fs::is_directory(target) && fs::is_empty(target))
       << target << " is not an empty directory";
   const fs::path user_data = root_ / "write";
+  // The record of the profiles' incarnations reads the identity of each
+  // profile's directory; without one the deletion below is refused.
+  for (const char* profile : {"Default", "Work", "Profile 9"}) {
+    fs::create_directories(user_data / profile);
+  }
   core_.set_profiles(kProfilesBefore);
   base::DictValue manifest;
   {
@@ -695,6 +714,9 @@ TEST_F(DataCoreUpgradeTest, DISABLED_WriteFixture) {
       palette.saturation = 0.5;
       palette.brightness = 0.75;
       palette.harmony = host_v1::PaletteHarmony::kAnalogous;
+      palette.mac_json =
+          R"({"version":7,"hue":0.625,"saturation":0.5,"brightness":0.75,)"
+          R"("harmony":"analogous","colorCount":3,"opacity":0.5})";
       ASSERT_TRUE(IsChanged(core_.api().Execute(std::move(command))));
     }
 
@@ -720,6 +742,15 @@ TEST_F(DataCoreUpgradeTest, DISABLED_WriteFixture) {
                      ->CreateBookmark("Default", alpha_id, "",
                                       "http://127.0.0.1:8123/a/top", "Top",
                                       nullptr)
+                     .empty());
+    BookmarkNode split;
+    split.title = "Four panes";
+    split.url = "http://127.0.0.1:8123/a/pane-one";
+    split.panes = {{"http://127.0.0.1:8123/a/pane-two", "Pane two"},
+                   {"http://127.0.0.1:8123/a/pane-three", "Pane three"},
+                   {"http://127.0.0.1:8123/a/pane-four", "Pane four"}};
+    split.layout = "horizontal";
+    ASSERT_FALSE(marks->CreateSplitBookmark("Default", alpha_id, split, nullptr)
                      .empty());
     const std::string tools = marks->CreateFolder("Work", beta_id, "", "Tools");
     ASSERT_FALSE(tools.empty());

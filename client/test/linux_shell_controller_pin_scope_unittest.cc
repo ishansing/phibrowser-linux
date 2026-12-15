@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
@@ -499,6 +500,163 @@ TEST_F(OpenPinsTest, TheIconPickerClosesAtAChange) {
                  .c_str());
   host_.RunTasks();
   EXPECT_EQ(source_.pins.calls, std::vector<std::string>{});
+}
+
+// A live pinned split of three (tabs 2, 4 and 5; Mac rebindPinIdentifiers,
+// BrowserState+PinnedTabScope.swift:89-100): each pane is re-marked with the
+// copy the store's map of the change names, never with the copy of the
+// same pin in another unit of the same pages, and none is left an orphan.
+TEST_F(OpenPinsTest, ALiveSplitOfThreeFollowsTheMapsCopies) {
+  const auto unit = [](const std::vector<std::string>& guids) {
+    std::vector<PinRecord> records;
+    for (const std::string& guid : guids) {
+      PinRecord record = Rec(guid.c_str(), "https://same/");
+      record.unit = guids;
+      record.layout = "horizontal";
+      records.push_back(record);
+    }
+    return records;
+  };
+  source_.pins.records = unit({"A", "B", "C"});
+  TabsSnapshot snapshot = ThreeTabs();
+  for (int32_t id = 4; id <= 5; ++id) {
+    TabItem tab;
+    tab.id = id;
+    tab.url = "https://same/";
+    snapshot.items.push_back(tab);
+  }
+  TabSplit split;
+  split.id = "s1";
+  const std::vector<std::pair<int32_t, const char*>> panes{
+      {2, "A"}, {4, "B"}, {5, "C"}};
+  for (const auto& [id, guid] : panes) {
+    for (TabItem& tab : snapshot.items) {
+      if (tab.id == id) {
+        tab.split_id = "s1";
+        tab.tag = guid;
+        tab.url = "https://same/";
+      }
+    }
+    split.tabs.push_back(id);
+  }
+  snapshot.splits = {split};
+  tabs_.windows[100] = snapshot;
+  const ShellId shell = Start();
+  // After the change the owner lists another unit of the same pins first
+  // (its copies carry the same lineages), then the unit's own copies.
+  std::vector<PinRecord> next = unit({"X", "Y", "Z"});
+  for (const PinRecord& record : unit({"NA", "NB", "NC"})) {
+    next.push_back(record);
+  }
+  MigrateTo(next, {{"A", "A"},
+                   {"B", "B"},
+                   {"C", "C"},
+                   {"X", "A"},
+                   {"Y", "B"},
+                   {"Z", "C"},
+                   {"NA", "A"},
+                   {"NB", "B"},
+                   {"NC", "C"}});
+  source_.pins.keeps_id_changes = true;
+  source_.pins.id_changes["Default|default-space"] = {
+      {"A", "NA"}, {"B", "NB"}, {"C", "NC"}};
+  tabs_.calls.clear();
+  ASSERT_EQ(controller_.ChangePinScopeForSettings(PinnedTabScope::kProfile, ""),
+            PinScopeChange::kChanged);
+  host_.RunTasks();
+  EXPECT_EQ(TagOf(tabs_, 100, 2), "NA");
+  EXPECT_EQ(TagOf(tabs_, 100, 4), "NB");
+  EXPECT_EQ(TagOf(tabs_, 100, 5), "NC");
+  for (const char* verb : {"inplace", "open", "close", "unkeep"}) {
+    EXPECT_EQ(tabs_.CountCalls(verb), 0) << verb;
+  }
+  const std::string pinned = LastPage(shell, "\"pinned\"");
+  for (const char* tab : {"\"tab\":2", "\"tab\":4", "\"tab\":5"}) {
+    EXPECT_NE(pinned.find(tab), std::string::npos) << tab << pinned;
+  }
+}
+
+// A change the store held back or did not write re-marks nothing, also with
+// a map kept from an earlier change.
+TEST_F(OpenPinsTest, AChangeNotWrittenReMarksNothing) {
+  source_.pins.records = {Rec("OLD", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "OLD");
+  Start();
+  source_.pins.keeps_id_changes = true;
+  source_.pins.id_changes["Default|default-space"] = {{"OLD", "NEW"}};
+  for (const PinScopeChange result :
+       {PinScopeChange::kBlocked, PinScopeChange::kFailed}) {
+    source_.pins.change_result = result;
+    tabs_.calls.clear();
+    EXPECT_EQ(controller_.ChangePinScopeForSettings(PinnedTabScope::kApp, ""),
+              result);
+    host_.RunTasks();
+    EXPECT_EQ(tabs_.CountCalls("tag"), 0);
+    EXPECT_EQ(TagOf(tabs_, 100, 2), "OLD");
+  }
+}
+
+// A partly open pinned split of three (B closed, tabs 2 and 4 open): the
+// open panes are re-marked with their copies by the map, the closed pane
+// stays closed (no tab is opened) and its record is the unit's copy.
+TEST_F(OpenPinsTest, APartlyOpenSplitOfThreeKeepsItsClosedPaneClosed) {
+  const auto unit = [](const std::vector<std::string>& guids) {
+    std::vector<PinRecord> records;
+    for (const std::string& guid : guids) {
+      PinRecord record = Rec(guid.c_str(), "https://same/");
+      record.unit = guids;
+      record.layout = "vertical";
+      records.push_back(record);
+    }
+    return records;
+  };
+  source_.pins.records = unit({"A", "B", "C"});
+  TabsSnapshot snapshot = ThreeTabs();
+  TabItem fourth;
+  fourth.id = 4;
+  fourth.url = "https://same/";
+  snapshot.items.push_back(fourth);
+  TabSplit split;
+  split.id = "s1";
+  for (const auto& [id, guid] :
+       std::vector<std::pair<int32_t, const char*>>{{2, "A"}, {4, "C"}}) {
+    for (TabItem& tab : snapshot.items) {
+      if (tab.id == id) {
+        tab.split_id = "s1";
+        tab.tag = guid;
+        tab.url = "https://same/";
+      }
+    }
+    split.tabs.push_back(id);
+  }
+  snapshot.splits = {split};
+  tabs_.windows[100] = snapshot;
+  const ShellId shell = Start();
+  std::vector<PinRecord> next = unit({"X", "Y", "Z"});
+  for (const PinRecord& record : unit({"NA", "NB", "NC"})) {
+    next.push_back(record);
+  }
+  MigrateTo(next, {{"X", "A"},
+                   {"Y", "B"},
+                   {"Z", "C"},
+                   {"NA", "A"},
+                   {"NB", "B"},
+                   {"NC", "C"}});
+  source_.pins.keeps_id_changes = true;
+  source_.pins.id_changes["Default|default-space"] = {
+      {"A", "NA"}, {"B", "NB"}, {"C", "NC"}};
+  tabs_.calls.clear();
+  ASSERT_EQ(controller_.ChangePinScopeForSettings(PinnedTabScope::kProfile, ""),
+            PinScopeChange::kChanged);
+  host_.RunTasks();
+  EXPECT_EQ(TagOf(tabs_, 100, 2), "NA");
+  EXPECT_EQ(TagOf(tabs_, 100, 4), "NC");
+  for (const char* verb : {"inplace", "open", "close", "unkeep"}) {
+    EXPECT_EQ(tabs_.CountCalls(verb), 0) << verb;
+  }
+  const std::string pinned = LastPage(shell, "\"pinned\"");
+  EXPECT_NE(pinned.find("\"guid\":\"NB\""), std::string::npos) << pinned;
 }
 
 }  // namespace

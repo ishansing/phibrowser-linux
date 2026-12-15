@@ -163,6 +163,18 @@ class PinStore {
   virtual std::string ResolvePin(const std::string& guid,
                                  const std::string& profile_id,
                                  const std::string& space_id) = 0;
+  // The old guid -> new guid of the records of (profile, space) that the
+  // last change of scope replaced, as the store recorded the change (the
+  // data core's PinIdChanges of the owner (profile, space) has under the
+  // scope now); a record the change did not replace is not in it. What a
+  // change of scope pairs the open tabs by (PairAfterScopeChange). nullopt
+  // only for a store that keeps no such map (the old store): its records are
+  // then paired by Variants. The data core answers an empty map when it could
+  // not read the change's map, so that the open tabs of replaced records are
+  // left unresolved.
+  virtual std::optional<std::map<std::string, std::string>> ScopeIdChanges(
+      const std::string& profile_id,
+      const std::string& space_id) = 0;
   // The record `guid` when it is one of the current scope's collections
   // (Mac isPinnedTabInActiveScope, LocalStore+PinnedTabScope.swift:282-292;
   // a backup row a change of scope left is not), with its owner, which

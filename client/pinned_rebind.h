@@ -5,6 +5,7 @@
 #define CLIENT_PINNED_REBIND_H_
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,21 @@ struct PinVariant {
 std::map<std::string, std::string> PairAcrossScopeChange(
     const std::vector<PinVariant>& before,
     const std::vector<PinVariant>& after);
+
+// Pairs them by the map of old guid -> new guid that the store keeps of the
+// change (pin_store.h ScopeIdChanges), as Mac rebinds by the answer of the
+// scope application, "never by a guess" (rebindPinIdentifiers,
+// BrowserState+PinnedTabScope.swift:89-100): each guid of `before` with the
+// guid the map names for it, else with itself when `after` still lists it.
+// A guid whose answer `after` does not list is left unpaired. Without a map
+// (nullopt: a store that keeps none) the records are paired by their
+// variants (PairAcrossScopeChange). The variants alone cannot tell apart
+// two copies of one pin the change kept apart in a split of three or four
+// (one a member of four panes, the other of three): the map can.
+std::map<std::string, std::string> PairAfterScopeChange(
+    const std::vector<PinVariant>& before,
+    const std::vector<PinVariant>& after,
+    const std::optional<std::map<std::string, std::string>>& id_changes);
 
 }  // namespace phi_client
 

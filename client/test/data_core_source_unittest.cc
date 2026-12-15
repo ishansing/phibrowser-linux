@@ -4947,6 +4947,11 @@ TEST_F(DataCoreWriteTest, AFailedIdReadStillChangesTheScope) {
       log);
   EXPECT_EQ(PinnedTabScope::kApp, h.source->Pins()->Scope());
   EXPECT_EQ("", h.source->Pins()->ResolvePin("p1", "Default", "s2"));
+  // The map the open tabs are paired by is empty, not missing: they are
+  // left unresolved, never paired by a guess on their variants.
+  using IdMap = std::map<std::string, std::string>;
+  EXPECT_EQ(std::optional<IdMap>(IdMap()),
+            h.source->Pins()->ScopeIdChanges("Default", "s2"));
 }
 
 // pin_store.h ResolvePin: "the copy of its pin a change of scope made":

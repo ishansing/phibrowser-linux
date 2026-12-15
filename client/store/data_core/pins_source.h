@@ -94,6 +94,9 @@ class PinsSource final : public PinStore {
   std::string ResolvePin(const std::string& guid,
                          const std::string& profile_id,
                          const std::string& space_id) override;
+  std::optional<std::map<std::string, std::string>> ScopeIdChanges(
+      const std::string& profile_id,
+      const std::string& space_id) override;
   std::optional<ActivePinRecord> ActivePin(const std::string& guid) override;
 
   // The read of the ids a conversion under |operation| changed

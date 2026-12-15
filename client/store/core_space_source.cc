@@ -371,6 +371,13 @@ class CoreSpaceSource final : public SpaceSource,
                          : nullptr;
     return row ? row->guid : std::string();
   }
+  // The old store keeps no map of a change: its records are paired by
+  // Variants (pinned_rebind.h PairAfterScopeChange).
+  std::optional<std::map<std::string, std::string>> ScopeIdChanges(
+      const std::string& /*profile_id*/,
+      const std::string& /*space_id*/) override {
+    return std::nullopt;
+  }
 
   // BookmarkStore. The tree of a Space is read from the store's hidden root
   // down; parents come before their children.

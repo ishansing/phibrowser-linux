@@ -7,6 +7,7 @@
 #include "client/pinned_rebind.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -120,6 +121,48 @@ TEST(PinnedRebindTest, OtherLineagesNeverPair) {
                 {V("g1", "L", "https://a/"), V("g2", "L", "https://a/")},
                 {V("n1", "L", "https://a/")}),
             (Pairs{{"g1", "n1"}}));
+}
+
+// ---- By the store's map of the change (PairAfterScopeChange) ----
+
+// A member of a split of four and its copy in a split of three: one
+// lineage, one page, so their variants are equal here. The map pairs each
+// with its own copy, whatever the order after.
+TEST(PinnedRebindTest, TheMapPairsAMemberWithItsOwnCopy) {
+  const std::vector<PinVariant> four{V("f0", "L", "https://a/"),
+                                     V("f3", "L3", "https://d/")};
+  const std::vector<PinVariant> three{V("g0", "L", "https://a/")};
+  const std::vector<PinVariant> after{V("n3", "L", "https://a/"),
+                                      V("n4", "L", "https://a/"),
+                                      V("n5", "L3", "https://d/")};
+  EXPECT_EQ(
+      PairAfterScopeChange(four, after, Pairs{{"f0", "n4"}, {"f3", "n5"}}),
+      (Pairs{{"f0", "n4"}, {"f3", "n5"}}));
+  EXPECT_EQ(PairAfterScopeChange(three, after, Pairs{{"g0", "n3"}}),
+            (Pairs{{"g0", "n3"}}));
+  // The variants alone give the four's member the first copy listed.
+  EXPECT_EQ(PairAfterScopeChange(four, after, std::nullopt).at("f0"), "n3");
+}
+
+// A record the map does not name keeps its guid while it is listed; one
+// whose answer is not listed is left unpaired, as is one that is gone.
+TEST(PinnedRebindTest, WithAMapAnUnnamedRecordIsItselfOrUnpaired) {
+  const std::vector<PinVariant> before{V("A", "L1", "https://a/"),
+                                       V("B", "L2", "https://b/"),
+                                       V("C", "L3", "https://c/")};
+  const std::vector<PinVariant> after{V("A", "L1", "https://a/"),
+                                      V("N", "L3", "https://c/")};
+  EXPECT_EQ(PairAfterScopeChange(before, after, Pairs{{"B", "GONE"}}),
+            (Pairs{{"A", "A"}}));
+}
+
+// Several old guids to one new one (a widening that merged equal copies).
+TEST(PinnedRebindTest, TheMapPairsMergedCopiesWithTheOne) {
+  const std::vector<PinVariant> after{V("M", "L", "https://a/")};
+  EXPECT_EQ(PairAfterScopeChange(
+                {V("A", "A", "https://a/"), V("B", "B", "https://a/")}, after,
+                Pairs{{"A", "M"}, {"B", "M"}}),
+            (Pairs{{"A", "M"}, {"B", "M"}}));
 }
 
 }  // namespace

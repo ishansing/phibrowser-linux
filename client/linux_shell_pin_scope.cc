@@ -100,14 +100,19 @@ PinScopeChange LinuxShellController::ChangePinScopeForSettings(
   // pinned tab is pointed at its record's copy before any view is worked
   // out, the page untouched (Mac setBinding(newGuid), :175-177): a view in
   // between would take it for an orphan, and the old guid may not resolve
-  // later (after X -> Y -> X its row is gone).
+  // later (after X -> Y -> X its row is gone). The copy is the one the
+  // store's map of the change names, when it keeps one (Mac
+  // handlePinnedTabsChanged rebinds by the scope application's answer first,
+  // BrowserState.swift:1103-1107), so that the panes of a split of three or
+  // four stay with their own unit; else the one the variants pair.
   std::map<std::string, std::map<std::string, std::string>> pairs;
   std::set<std::string> unpaired;
   for (const OwnedInstance& instance : owned) {
     const std::string key = OwnerKey(instance);
     if (!pairs.count(key)) {
-      pairs[key] = PairAcrossScopeChange(
-          before[key], pins->Variants(instance.profile_id, instance.space_id));
+      pairs[key] = PairAfterScopeChange(
+          before[key], pins->Variants(instance.profile_id, instance.space_id),
+          pins->ScopeIdChanges(instance.profile_id, instance.space_id));
       for (const PinVariant& record : before[key]) {
         if (!pairs[key].count(record.guid)) {
           unpaired.insert(record.guid);

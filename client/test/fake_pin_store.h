@@ -261,6 +261,18 @@ class FakePinStore : public PinStore {
     const auto it = resolves.find(guid);
     return it == resolves.end() ? std::string() : it->second;
   }
+  // `id_changes["profile|space"]` (an owner not in it: no id changed); none
+  // while `keeps_id_changes` is false, as the old store.
+  std::optional<std::map<std::string, std::string>> ScopeIdChanges(
+      const std::string& profile,
+      const std::string& space) override {
+    if (!keeps_id_changes) {
+      return std::nullopt;
+    }
+    const auto it = id_changes.find(profile + "|" + space);
+    return it == id_changes.end() ? std::map<std::string, std::string>()
+                                  : it->second;
+  }
 
   // A record of `records` (or of an owner's list) unless its guid is in
   // `out_of_scope`, with the owner `active_owners` names (else "Default",
@@ -292,6 +304,10 @@ class FakePinStore : public PinStore {
   std::map<std::string, std::vector<PinRecord>> by_owner;
   std::map<std::string, std::string> lineage;   // guid -> lineage.
   std::map<std::string, std::string> resolves;  // old guid -> guid.
+  // What ScopeIdChanges answers (old guid -> new guid by "profile|space"),
+  // when `keeps_id_changes`.
+  bool keeps_id_changes = false;
+  std::map<std::string, std::map<std::string, std::string>> id_changes;
   std::map<std::string, FaviconBitmap> favicons;
   bool succeed = true;
   // CreatePinUnit alone refuses.

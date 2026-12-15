@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -80,6 +81,29 @@ std::map<std::string, std::string> PairAcrossScopeChange(
     }
     if (olds.size() == 1 && news.size() == 1) {
       pair(olds[0], news[0]);
+    }
+  }
+  return pairs;
+}
+
+std::map<std::string, std::string> PairAfterScopeChange(
+    const std::vector<PinVariant>& before,
+    const std::vector<PinVariant>& after,
+    const std::optional<std::map<std::string, std::string>>& id_changes) {
+  if (!id_changes) {
+    return PairAcrossScopeChange(before, after);
+  }
+  std::set<std::string> listed;
+  for (const PinVariant& record : after) {
+    listed.insert(record.guid);
+  }
+  std::map<std::string, std::string> pairs;
+  for (const PinVariant& record : before) {
+    const auto changed = id_changes->find(record.guid);
+    const std::string& copy =
+        changed == id_changes->end() ? record.guid : changed->second;
+    if (listed.count(copy)) {
+      pairs[record.guid] = copy;
     }
   }
   return pairs;

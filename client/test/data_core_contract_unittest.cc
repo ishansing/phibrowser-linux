@@ -37,6 +37,7 @@
 #include "client/edited_url.h"
 #include "client/linux_shell_controller.h"
 #include "client/pin_store.h"
+#include "client/pinned_rebind.h"
 #include "client/pinned_tabs.h"
 #include "client/space_host.h"
 #include "client/space_model.h"
@@ -2752,6 +2753,258 @@ TEST_F(DataCoreSourceTest, TheRuleWriteTimesAreMeasured) {
   report("ApplyEdits create", creates);
   report("ApplyEdits edit", edits);
   EXPECT_EQ(static_cast<size_t>(kWrites), rules->Rules().size());
+}
+
+// --- A change of scope with units of three and four (Mac
+// handlePinnedTabsChanged, BrowserState.swift:1097-1142) ---
+
+std::vector<PinStore::PinPane> PanesOf(const char* prefix, int count) {
+  std::vector<PinStore::PinPane> list;
+  for (int i = 0; i < count; ++i) {
+    const std::string name = prefix + std::to_string(i);
+    list.push_back({"http://127.0.0.1/" + name, name});
+  }
+  return list;
+}
+
+// What one Space instance saw before a change: its records and their
+// variants.
+struct SeenBefore {
+  std::string profile;
+  std::string space;
+  std::vector<PinRecord> records;
+  std::vector<PinVariant> variants;
+};
+
+SeenBefore See(PinStore* pins,
+               const std::string& profile,
+               const std::string& space) {
+  return {profile, space, pins->Pins(profile, space),
+          pins->Variants(profile, space)};
+}
+
+// The old guid -> new guid a change gives what |seen| saw, as the
+// controller works it out (linux_shell_pin_scope.cc).
+std::map<std::string, std::string> PairsAfter(PinStore* pins,
+                                              const SeenBefore& seen) {
+  return PairAfterScopeChange(seen.variants,
+                              pins->Variants(seen.profile, seen.space),
+                              pins->ScopeIdChanges(seen.profile, seen.space));
+}
+
+// Every record |seen| saw has a copy, every unit's members pair with the
+// members of ONE unit, in pane order, with the same layout, and a pin alone
+// with a pin alone.
+void ExpectEachPairsWithItsOwn(PinStore* pins, const SeenBefore& seen) {
+  SCOPED_TRACE(seen.space);
+  const std::map<std::string, std::string> pairs = PairsAfter(pins, seen);
+  const std::vector<PinRecord> after = pins->Pins(seen.profile, seen.space);
+  const auto listed = [&after](const std::string& guid) -> const PinRecord* {
+    for (const PinRecord& record : after) {
+      if (record.guid == guid) {
+        return &record;
+      }
+    }
+    return nullptr;
+  };
+  for (const PinRecord& record : seen.records) {
+    const auto pair = pairs.find(record.guid);
+    ASSERT_NE(pair, pairs.end()) << record.url;
+    const PinRecord* copy = listed(pair->second);
+    ASSERT_NE(nullptr, copy) << record.url;
+    EXPECT_EQ(record.url, copy->url);
+    std::vector<std::string> members;
+    for (const std::string& member : record.unit) {
+      const auto paired = pairs.find(member);
+      members.push_back(paired == pairs.end() ? "-" : paired->second);
+    }
+    EXPECT_EQ(members, copy->unit) << record.url;
+    EXPECT_EQ(record.layout, copy->layout) << record.url;
+  }
+}
+
+// A unit of three and one of four, and a pin alone, through every change
+// the settings offer and back: in each Space each record pairs with its
+// copy, each unit stays one unit with its layout.
+TEST_F(DataCoreSourceTest, UnitsOfThreeAndFourPairWithTheirCopiesBothWays) {
+  std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
+  ASSERT_EQ(StoreOpenFailure::kNone, source->OpenFailure());
+  SpaceInfo named = NewSpace("Named");
+  named.profile_id = "Default";
+  const std::string space = source->CreateSpace(named, "");
+  ASSERT_FALSE(space.empty());
+  PinStore* pins = source->Pins();
+  ASSERT_FALSE(
+      pins->CreatePin("Default", "default-space", "http://127.0.0.1/s", "S")
+          .empty());
+  ASSERT_EQ(3u, pins->CreatePinUnit("Default", "default-space", PanesOf("t", 3),
+                                    "horizontal", std::nullopt)
+                    .size());
+  ASSERT_EQ(4u, pins->CreatePinUnit("Default", "default-space", PanesOf("f", 4),
+                                    "vertical", std::nullopt)
+                    .size());
+  for (const PinnedTabScope scope :
+       {PinnedTabScope::kSpace, PinnedTabScope::kProfile, PinnedTabScope::kApp,
+        PinnedTabScope::kProfile, PinnedTabScope::kSpace, PinnedTabScope::kApp,
+        PinnedTabScope::kSpace}) {
+    SCOPED_TRACE(static_cast<int>(scope));
+    const SeenBefore home = See(pins, "Default", "default-space");
+    const SeenBefore other = See(pins, "Default", space);
+    ASSERT_EQ(8u, home.records.size());
+    ASSERT_EQ(PinScopeChange::kChanged,
+              pins->ChangeScope(scope, "Default", "default-space"));
+    ExpectEachPairsWithItsOwn(pins, home);
+    ExpectEachPairsWithItsOwn(pins, other);
+  }
+  // After the last change (to Space) each Space still has the pin alone,
+  // ONE unit of three and ONE of four, with their layouts.
+  for (const std::string& in : {std::string("default-space"), space}) {
+    SCOPED_TRACE(in);
+    const std::vector<PinRecord> last = pins->Pins("Default", in);
+    ASSERT_EQ(8u, last.size());
+    EXPECT_TRUE(last[0].unit.empty());
+    EXPECT_EQ(
+        std::vector<std::string>({last[1].guid, last[2].guid, last[3].guid}),
+        last[1].unit);
+    EXPECT_EQ("horizontal", last[1].layout);
+    EXPECT_EQ(std::vector<std::string>(
+                  {last[4].guid, last[5].guid, last[6].guid, last[7].guid}),
+              last[4].unit);
+    EXPECT_EQ("vertical", last[4].layout);
+  }
+}
+
+// A member of a unit and a pin alone of ONE lineage and one page: a unit of
+// three narrowed into two Spaces, and in one of them its copy closed pane by
+// pane down to its first pin alone. A widening keeps the unit and the pin
+// apart (their units differ); their variants are equal for Linux (a member
+// of three carries no partner), so only the core's map tells them apart.
+TEST_F(DataCoreSourceTest, AUnitMemberAndAPinAloneOfOneLineageKeepTheirOwn) {
+  for (const bool named_preferred : {false, true}) {
+    SCOPED_TRACE(named_preferred);
+    const fs::path root = root_ / (named_preferred ? "named" : "home");
+    fs::create_directories(root);
+    std::unique_ptr<SpaceSource> source = kDataCore.Open(root.string(), "");
+    ASSERT_EQ(StoreOpenFailure::kNone, source->OpenFailure());
+    SpaceInfo named = NewSpace("Named");
+    named.profile_id = "Default";
+    const std::string space = source->CreateSpace(named, "");
+    PinStore* pins = source->Pins();
+    ASSERT_EQ(3u, pins->CreatePinUnit("Default", "default-space",
+                                      PanesOf("t", 3), "vertical", std::nullopt)
+                      .size());
+    ASSERT_EQ(PinScopeChange::kChanged,
+              pins->ChangeScope(PinnedTabScope::kSpace, "Default", space));
+    const std::vector<PinRecord> in_named = pins->Pins("Default", space);
+    ASSERT_EQ(3u, in_named.size());
+    ASSERT_TRUE(pins->RemovePin(in_named[2].guid, "Default", space));
+    ASSERT_TRUE(pins->RemovePin(in_named[1].guid, "Default", space));
+    const SeenBefore home = See(pins, "Default", "default-space");
+    const SeenBefore other = See(pins, "Default", space);
+    ASSERT_EQ(1u, other.records.size());
+    ASSERT_TRUE(other.records[0].unit.empty());
+    ASSERT_EQ(home.variants[0].lineage, other.variants[0].lineage);
+    ASSERT_EQ(PinScopeChange::kChanged,
+              pins->ChangeScope(PinnedTabScope::kProfile, "Default",
+                                named_preferred ? space : "default-space"));
+    ASSERT_EQ(4u, pins->Pins("Default", space).size());
+    ExpectEachPairsWithItsOwn(pins, home);
+    ExpectEachPairsWithItsOwn(pins, other);
+    source.reset();
+    kDataCore.Settle();
+  }
+}
+
+// Under Space scope a unit of three in the default Space and, in another,
+// a pin alone of the unit's first page: a widening keeps them apart
+// (phi_host.proto OwnerPinIdChanges), and each pairs with its own.
+TEST_F(DataCoreSourceTest, AUnitAndAPinAloneOfOnePageKeepTheirOwnCopies) {
+  std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
+  ASSERT_EQ(StoreOpenFailure::kNone, source->OpenFailure());
+  SpaceInfo named = NewSpace("Named");
+  named.profile_id = "Default";
+  const std::string space = source->CreateSpace(named, "");
+  PinStore* pins = source->Pins();
+  ASSERT_EQ(PinScopeChange::kChanged,
+            pins->ChangeScope(PinnedTabScope::kSpace, "Default", space));
+  ASSERT_EQ(3u, pins->CreatePinUnit("Default", "default-space", PanesOf("t", 3),
+                                    "vertical", std::nullopt)
+                    .size());
+  ASSERT_FALSE(
+      pins->CreatePin("Default", space, "http://127.0.0.1/t0", "t0").empty());
+  const SeenBefore home = See(pins, "Default", "default-space");
+  const SeenBefore other = See(pins, "Default", space);
+  ASSERT_EQ(PinScopeChange::kChanged,
+            pins->ChangeScope(PinnedTabScope::kProfile, "Default", space));
+  EXPECT_EQ(4u, pins->Pins("Default", space).size());
+  ExpectEachPairsWithItsOwn(pins, home);
+  ExpectEachPairsWithItsOwn(pins, other);
+}
+
+// Two Spaces' units equal in members and layout merge in a widening
+// ("several old IDs map to one new ID"): both old sets pair with the one
+// copy.
+TEST_F(DataCoreSourceTest, TwoEqualUnitsMergeAndBothPairWithTheOneCopy) {
+  std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
+  ASSERT_EQ(StoreOpenFailure::kNone, source->OpenFailure());
+  SpaceInfo named = NewSpace("Named");
+  named.profile_id = "Default";
+  const std::string space = source->CreateSpace(named, "");
+  PinStore* pins = source->Pins();
+  ASSERT_EQ(4u, pins->CreatePinUnit("Default", "default-space", PanesOf("f", 4),
+                                    "vertical", std::nullopt)
+                    .size());
+  ASSERT_EQ(PinScopeChange::kChanged,
+            pins->ChangeScope(PinnedTabScope::kSpace, "Default", space));
+  const SeenBefore home = See(pins, "Default", "default-space");
+  const SeenBefore other = See(pins, "Default", space);
+  ASSERT_EQ(4u, other.records.size());
+  ASSERT_EQ(PinScopeChange::kChanged,
+            pins->ChangeScope(PinnedTabScope::kProfile, "Default", space));
+  ASSERT_EQ(4u, pins->Pins("Default", space).size());
+  ExpectEachPairsWithItsOwn(pins, home);
+  ExpectEachPairsWithItsOwn(pins, other);
+  EXPECT_EQ(PairsAfter(pins, home).at(home.records[0].guid),
+            PairsAfter(pins, other).at(other.records[0].guid));
+}
+
+// The copies of one unit of four kept apart: in one Space a pane was
+// closed (a unit of three is left), so a widening keeps the four and the
+// three apart. The first three members of both are copies of the same pins
+// with the same pages: each Space's records still pair with their own
+// unit.
+TEST_F(DataCoreSourceTest, AUnitOfFourAndItsCopyOfThreeKeepTheirOwnCopies) {
+  for (const bool named_preferred : {false, true}) {
+    SCOPED_TRACE(named_preferred);
+    const fs::path root = root_ / (named_preferred ? "named" : "home");
+    fs::create_directories(root);
+    std::unique_ptr<SpaceSource> source = kDataCore.Open(root.string(), "");
+    ASSERT_EQ(StoreOpenFailure::kNone, source->OpenFailure());
+    SpaceInfo named = NewSpace("Named");
+    named.profile_id = "Default";
+    const std::string space = source->CreateSpace(named, "");
+    PinStore* pins = source->Pins();
+    ASSERT_EQ(4u, pins->CreatePinUnit("Default", "default-space",
+                                      PanesOf("f", 4), "vertical", std::nullopt)
+                      .size());
+    ASSERT_EQ(PinScopeChange::kChanged,
+              pins->ChangeScope(PinnedTabScope::kSpace, "Default", space));
+    const std::vector<PinRecord> in_named = pins->Pins("Default", space);
+    ASSERT_EQ(4u, in_named.size());
+    ASSERT_TRUE(pins->RemovePin(in_named[3].guid, "Default", space));
+    const SeenBefore home = See(pins, "Default", "default-space");
+    const SeenBefore other = See(pins, "Default", space);
+    ASSERT_EQ(3u, other.records.size());
+    ASSERT_EQ(3u, other.records[0].unit.size());
+    ASSERT_EQ(PinScopeChange::kChanged,
+              pins->ChangeScope(PinnedTabScope::kProfile, "Default",
+                                named_preferred ? space : "default-space"));
+    ASSERT_EQ(7u, pins->Pins("Default", space).size());
+    ExpectEachPairsWithItsOwn(pins, home);
+    ExpectEachPairsWithItsOwn(pins, other);
+    source.reset();
+    kDataCore.Settle();
+  }
 }
 
 }  // namespace

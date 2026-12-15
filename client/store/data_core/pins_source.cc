@@ -998,11 +998,12 @@ bool PinsSource::ForgetProfile(const std::string& /*profile_id*/) {
   return false;
 }
 
-// What a change of scope pairs records by (linux_shell_pin_scope.cc,
-// pinned_rebind.h PairAcrossScopeChange), from the kept map: each Pin of
-// (profile, Space) once per lineage it carries (LineagesOf), with the fields of
-// the old store's merge signature (core_space_source.cc Variants); a partner's
-// lineage is its first.
+// pin_store.h Variants, from the kept map: each Pin of (profile, Space) once
+// per lineage it carries (LineagesOf), with the fields of the old store's merge
+// signature (core_space_source.cc Variants); a partner's lineage is its first.
+// A change of scope on the data core reads only the guids of these (its open
+// tabs are paired by ScopeIdChanges, which always answers here); the lineages
+// and the other fields keep the store contract the old store shares.
 std::vector<PinVariant> PinsSource::Variants(const std::string& profile_id,
                                              const std::string& space_id) {
   std::vector<PinVariant> result;
@@ -1013,7 +1014,7 @@ std::vector<PinVariant> PinsSource::Variants(const std::string& profile_id,
   for (const model::PinView& pin :
        view->Of(OwnerUnder(ScopeOf(view->scope), profile_id, space_id))) {
     // A pair only: a split of three or four carries no partner and no layout
-    // across a change of scope here.
+    // here.
     PinVariant variant;
     variant.guid = pin.id;
     variant.url = pin.url;
@@ -1063,6 +1064,26 @@ std::string PinsSource::ResolvePin(const std::string& guid,
   const auto copy = copies->second.find(guid);
   return copy != copies->second.end() && listed(copy->second) ? copy->second
                                                               : std::string();
+}
+
+// pin_store.h ScopeIdChanges: the kept map of the owner (profile, Space)
+// has now (phi_host.proto OwnerPinIdChanges: "Every Pin of the new scope
+// that the conversion wrote is listed with each Pin it came from"; its
+// members keep their unit in pane order). An owner the map does not list
+// had no id changed. A map that could not be read is an empty one: the open
+// tabs of replaced records are then left unresolved (ChangeScope), never
+// paired by a guess on their variants.
+std::optional<std::map<std::string, std::string>> PinsSource::ScopeIdChanges(
+    const std::string& profile_id,
+    const std::string& space_id) {
+  const std::shared_ptr<const model::PinsView> view = View();
+  if (!view) {
+    return std::nullopt;
+  }
+  const auto copies =
+      copies_.find(OwnerUnder(ScopeOf(view->scope), profile_id, space_id));
+  return copies == copies_.end() ? std::map<std::string, std::string>()
+                                 : copies->second;
 }
 
 // The snapshot lists only the Pins of the actual scope (phi_host.proto

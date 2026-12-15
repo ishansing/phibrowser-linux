@@ -98,6 +98,16 @@ AllowedProperties() {
 // (Mac Account.swift:196-198).
 constexpr char kMetricsClientIdProperty[] = "chromium_metrics_client_id";
 
+// `text` with A-Z in lower case.
+std::string LowerAscii(std::string text) {
+  for (char& c : text) {
+    if (c >= 'A' && c <= 'Z') {
+      c = static_cast<char>(c - 'A' + 'a');
+    }
+  }
+  return text;
+}
+
 int64_t ClockMs(clockid_t clock) {
   struct timespec now = {};
   clock_gettime(clock, &now);
@@ -193,6 +203,15 @@ void Telemetry::Start(const std::string& config_path,
   options.consent_mode = telemetry::ConsentMode::kGatesIdentity;
   options.allowed = AllowedProperties();
   options.identity_set_keys = {kMetricsClientIdProperty};
+  // One id per event, kept in the spool and sent with every retry, so that
+  // the service drops the copy of an event sent again after an exit. A v4
+  // UUID: the client's base library has no UUIDv7, which the service prefers.
+  // In lower case, the form RFC 9562 writes and every parser reads (the
+  // ports' ids are upper case; the identity keeps those). The ports outlive
+  // the kernel (both belong to this object's owner and this object).
+  options.new_event_id = [&ports = ports_] {
+    return LowerAscii(ports.NewId());
+  };
   const int64_t now = ports_.NowMonotonicMs();
   kernel_ = std::make_unique<telemetry::Kernel>(
       std::move(*config), std::move(options), std::move(sender_properties),

@@ -52,7 +52,7 @@ class TelemetryPorts {
   // A monotonic clock and the wall clock, in milliseconds.
   virtual int64_t NowMonotonicMs() = 0;
   virtual int64_t NowUnixMs() = 0;
-  // A fresh random id (UUID text).
+  // A fresh random id (UUID text): the identity's ids and each event's id.
   virtual std::string NewId() = 0;
   // One line for the log. Never given the configuration's values or a path.
   virtual void Log(const std::string& line) = 0;

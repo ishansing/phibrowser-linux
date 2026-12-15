@@ -55,7 +55,13 @@ class FakePorts : public TelemetryPorts {
   }
   int64_t NowMonotonicMs() override { return monotonic_ms; }
   int64_t NowUnixMs() override { return unix_ms; }
-  std::string NewId() override { return "ID-" + std::to_string(++ids); }
+  // Shaped and cased as the process's ids (upper-case UUID text).
+  std::string NewId() override { return Id(++ids); }
+  static std::string Id(int n) {
+    const std::string digits = std::to_string(n);
+    return "AAAAAAAA-0000-4000-8000-" + std::string(12 - digits.size(), '0') +
+           digits;
+  }
   void Log(const std::string& line) override { logs.push_back(line); }
 
   // Runs the posted tasks that have not run, in post order, including the
@@ -653,6 +659,126 @@ TEST_F(TelemetryUploaderTest, AnEventAtExitPostsNothingAndIsInTheSpool) {
   ASSERT_EQ(http_.requests.size(), 1u);
   EXPECT_EQ(Names(http_.requests[0]),
             std::vector<std::string>({"oobe_interrupted"}));
+}
+
+// The analytics service drops a copy of an event with the same uuid, name,
+// distinct id and day, and asks for one id per event that a retry reuses
+// (PostHog's documentation, "Events": event deduplication). Each capture
+// gets a fresh id from the ports, sent as the row's top-level "uuid".
+TEST_F(TelemetryUploaderTest, EachCaptureHasItsOwnId) {
+  WriteConfig();
+  http_.Answer(FakeHttp::Ok("{}"));
+  auto telemetry = Started();
+  const int ids_before = ports_.ids;
+  Capture(*telemetry, "A");
+  Capture(*telemetry, "B");
+  ports_.RunWakes();
+  ASSERT_EQ(http_.requests.size(), 1u);
+  const std::vector<base::DictValue> events = Events(0);
+  ASSERT_EQ(events.size(), 2u);
+  // The fake ports' ids, in lower case.
+  EXPECT_EQ(
+      Text(events[0], "uuid"),
+      "aaaaaaaa-0000-4000-8000-" + FakePorts::Id(ids_before + 1).substr(24));
+  EXPECT_EQ(
+      Text(events[1], "uuid"),
+      "aaaaaaaa-0000-4000-8000-" + FakePorts::Id(ids_before + 2).substr(24));
+}
+
+// The id an event goes out with is the process's random UUID in the
+// canonical form: lower case (RFC 9562 section 4: written in lower case, read
+// in either), 36 characters with dashes at 8, 13, 18 and 23, version 4 (the
+// client's base library makes no version 7).
+TEST_F(TelemetryUploaderTest, AnEventIdIsALowerCaseVersion4Uuid) {
+  WriteConfig();
+  http_.Answer(FakeHttp::Ok("{}"));
+  std::vector<std::function<void()>> tasks;
+  TelemetryProcessPorts ports([&tasks](int, std::function<void()> task) {
+    tasks.push_back(std::move(task));
+  });
+  Telemetry telemetry(ports, http_, preferences_);
+  telemetry.Start(
+      config_, spool_, base::DictValue(), [] { return false; },
+      /*report=*/true);
+  telemetry.Capture("app", "A", base::DictValue());
+  ASSERT_FALSE(tasks.empty());
+  auto wake = tasks.front();  // The start's pass; it takes the capture.
+  wake();
+  ASSERT_EQ(http_.requests.size(), 1u);
+  const std::vector<base::DictValue> events = Events(0);
+  ASSERT_EQ(events.size(), 1u);
+  const std::string id = Text(events[0], "uuid");
+  ASSERT_EQ(id.size(), 36u) << id;
+  for (size_t i = 0; i < id.size(); ++i) {
+    const char c = id[i];
+    if (i == 8 || i == 13 || i == 18 || i == 23) {
+      EXPECT_EQ(c, '-') << id;
+    } else {
+      EXPECT_TRUE((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) << id;
+    }
+  }
+  EXPECT_EQ(id[14], '4') << id;
+}
+
+// An event captured at exit has its id already in the spool, and the next
+// start sends it under that id.
+TEST_F(TelemetryUploaderTest, AnEventAtExitKeepsItsIdIntoTheNextStart) {
+  WriteConfig();
+  http_.Answer(FakeHttp::Ok("{}"));
+  std::string id;
+  {
+    auto telemetry = Started();
+    ports_.RunWakes();
+    telemetry->CaptureAtExit("oobe", "oobe_interrupted", base::DictValue());
+    telemetry->WriteSpoolAtExit();
+    const base::DictValue spool =
+        base::JSONReader::ReadDict(ReadSpool()).value_or(base::DictValue());
+    const base::ListValue* rows = spool.FindList("batch");
+    ASSERT_TRUE(rows && rows->size() == 1u && rows->front().is_dict());
+    id = Text(rows->front().GetDict(), "uuid");
+    EXPECT_FALSE(id.empty());
+  }
+  http_.requests.clear();
+  auto telemetry = Started();
+  ports_.RunAll(4);  // The wake and the kernel's idle wait.
+  ASSERT_EQ(http_.requests.size(), 1u);
+  const std::vector<base::DictValue> events = Events(0);
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(Text(events[0], "uuid"), id);
+}
+
+// A batch that is out when the browser exits stays in the spool and goes
+// again at the next start: with the same ids, so that the service keeps one
+// copy of each event.
+TEST_F(TelemetryUploaderTest, ABatchCutOffAtExitIsSentAgainWithItsIds) {
+  WriteConfig();
+  http_.hold = true;
+  std::vector<std::string> first;
+  {
+    auto telemetry = Started();
+    Capture(*telemetry, "E1");
+    Capture(*telemetry, "E2");
+    ports_.RunWakes();
+    ASSERT_EQ(http_.held.size(), 1u);
+    for (const base::DictValue& event : Events(0)) {
+      first.push_back(Text(event, "uuid"));
+    }
+    telemetry->WriteSpoolAtExit();
+  }
+  ASSERT_EQ(first.size(), 2u);
+  EXPECT_FALSE(first[0].empty());
+  EXPECT_NE(first[0], first[1]);
+  http_.hold = false;
+  http_.requests.clear();
+  http_.Answer(FakeHttp::Ok("{}"));
+  auto telemetry = Started();
+  ports_.RunAll(4);  // The wake and the kernel's idle wait.
+  ASSERT_EQ(http_.requests.size(), 1u);
+  std::vector<std::string> again;
+  for (const base::DictValue& event : Events(0)) {
+    again.push_back(Text(event, "uuid"));
+  }
+  EXPECT_EQ(again, first);
 }
 
 // Unconfigured, an event at exit is nothing, as every call.

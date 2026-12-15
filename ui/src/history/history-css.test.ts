@@ -15,6 +15,13 @@ describe('history.css', () => {
   });
 });
 
+describe('history.css Visits Around This', () => {
+  it('fills a hovered row that is not selected (NativeHistoryView.swift:727-732)', () => {
+    const hover = /\.around-row:not\(\[aria-selected='true'\]\):hover\s*\{([^}]*)\}/.exec(css)?.[1];
+    expect(hover).toMatch(/(?:^|;)\s*background:\s*var\(--fill\)\s*;/);
+  });
+});
+
 // The History page's push buttons, primary buttons and pop-up selects
 // take the settings page's look (settings.css `.button`, `.button.primary`,
 // `.popup`: the Linux drawing of Mac's default SwiftUI controls).

@@ -299,6 +299,26 @@ function scrollToRow(element: Element | null | undefined, block: ScrollLogicalPo
   if (typeof element?.scrollIntoView === 'function') element.scrollIntoView({ block });
 }
 
+/** "Visits Around This" (NativeHistoryView.swift:738) and its distance from the window's edges. */
+const AROUND_WIDTH = 360;
+const AROUND_HEIGHT = 420;
+const AROUND_MARGIN = 8;
+
+/**
+ * Where the popover goes: right of the pressed point, else left of it, level
+ * with the pressed row, and inside the window (Mac's popover,
+ * HistoryListView.swift:645-659).
+ */
+function aroundPlace(at: { readonly x: number; readonly y: number }) {
+  const within = (value: number, size: number, edge: number) =>
+    Math.max(AROUND_MARGIN, Math.min(value, edge - size - AROUND_MARGIN));
+  const fits = at.x + AROUND_WIDTH <= window.innerWidth - AROUND_MARGIN;
+  return {
+    left: within(fits ? at.x : at.x - AROUND_WIDTH, AROUND_WIDTH, window.innerWidth),
+    top: within(at.y - AROUND_HEIGHT / 2, AROUND_HEIGHT, window.innerHeight),
+  };
+}
+
 /** Mac HistoryContextView (NativeHistoryView.swift:640-742). */
 function AroundPopover({
   model,
@@ -364,6 +384,14 @@ function AroundPopover({
   // NativeHistoryView.swift:681-683, :691-693).
   const openInNewTab = (visit: HistoryVisit) => {
     model.openInNewTabs([visit]);
+    // Mac's popover goes with the History view when the new tab is selected
+    // (BrowserState.swift:6753-6757, NativeHistoryView.swift:81), and the
+    // keyboard goes back to the list. A page that cannot be opened leaves
+    // the popover.
+    if (canMutate(state) && historyUrlIsSafe(visit.url)) {
+      model.closeContext();
+      document.querySelector<HTMLElement>('.list:not(.archive-list)')?.focus();
+    }
   };
   const row = (visit: HistoryVisit) => (
     <div
@@ -420,7 +448,7 @@ function AroundPopover({
       className="around"
       role="dialog"
       aria-label={t('history.context.title')}
-      style={{ left: `${String(at.x)}px`, top: `${String(at.y)}px` }}
+      style={aroundPlace(at)}
     >
       <h2>{t('history.context.title')}</h2>
       <p className="around-subtitle">{t('history.context.subtitle')}</p>
@@ -743,7 +771,9 @@ export function HistoryApp({
       } else if (event.key === 'a' && plainCtrl) {
         if (document.activeElement instanceof HTMLInputElement) return;
         event.preventDefault();
-        shown.selectAll();
+        // Mac's popover is its own window: the page's Select All does not
+        // reach the list behind it (NativeHistoryView.swift:1274-1281).
+        if (popup?.kind !== 'around') shown.selectAll();
       } else if (event.key === 'Escape' && !event.defaultPrevented && popup) {
         if (popup.kind === 'around') model.closeContext();
         event.preventDefault();
@@ -973,6 +1003,7 @@ export function HistoryApp({
         model={model}
         state={state}
         jump={jump}
+        menuKey={popup?.kind === 'row' ? popup.request.row.key : null}
         onMenu={(request) => {
           setPopup({ kind: 'row', request });
         }}
@@ -1026,6 +1057,7 @@ export function HistoryApp({
         key={`${String(archiveState.profileSerial)}-${String(archiveState.filterSerial)}`}
         model={archive}
         state={archiveState}
+        menuId={popup?.kind === 'archiveRow' ? popup.request.item.id : null}
         onMenu={(request) => {
           setPopup({ kind: 'archiveRow', request });
         }}

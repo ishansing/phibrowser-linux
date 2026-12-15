@@ -38,10 +38,13 @@ export function ArchiveList({
   model,
   state,
   onMenu,
+  menuId,
 }: {
   readonly model: ArchiveModel;
   readonly state: ArchiveState;
   readonly onMenu: (request: ArchiveMenuRequest) => void;
+  /** The record whose menu is open: its row is ringed, as in the Visits list. */
+  readonly menuId: string | null;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -140,12 +143,18 @@ export function ArchiveList({
         // Mac isHighlighted (HistoryListView.swift:456-460).
         aria-selected={state.selecting ? state.selected.includes(item.id) : item.id === focused?.id}
         onMouseDown={(event) => {
-          setFocusedId(item.id);
-          // A right press opens the menu over the selection as it is.
+          // A right press opens the menu and leaves the highlight and the
+          // selection as they are (HistoryListView.swift:561-566).
           if (event.button !== 0) return;
-          // Ctrl toggles, Shift extends (Mac's Cmd is Ctrl here).
-          if (event.ctrlKey) model.toggle(item.id);
-          else if (event.shiftKey) model.extend(item.id);
+          // Ctrl toggles, Shift extends (Mac's Cmd is Ctrl here). The
+          // pressed row may be the one taken out: the model says where the
+          // highlight goes.
+          if (event.ctrlKey) {
+            setFocusedId(model.toggle(item.id));
+            return;
+          }
+          setFocusedId(item.id);
+          if (event.shiftKey) model.extend(item.id);
           else model.focus(item.id);
         }}
         onDoubleClick={() => {
@@ -153,11 +162,10 @@ export function ArchiveList({
         }}
         onContextMenu={(event) => {
           event.preventDefault();
-          setFocusedId(item.id);
           onMenu({ item, x: event.clientX, y: event.clientY });
         }}
         aria-label={title}
-        className="item archive"
+        className={item.id === menuId ? 'item archive menu-target' : 'item archive'}
         title={item.members.map((member) => member.url).join('\n')}
       >
         {item.members.length > 1 ? (
@@ -185,7 +193,9 @@ export function ArchiveList({
       tabIndex={0}
       onScroll={nearEnd}
       onKeyDown={onKeyDown}
-      onFocus={() => {
+      onFocus={(event) => {
+        // The list itself takes the keyboard, not a pressed row inside it.
+        if (event.target !== event.currentTarget) return;
         const first = state.archives[0];
         if (!focused && first) setFocusedId(first.id);
       }}

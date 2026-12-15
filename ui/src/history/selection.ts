@@ -50,16 +50,24 @@ export class ListSelection {
     if (selecting || selected.length > 0) this.list.set({ selecting: false, selected: [] });
   }
 
-  /** Ctrl+click: adds the row to what the list selects, or takes it away. */
-  toggle(id: string): void {
+  /**
+   * Ctrl+click: adds the row to what the list selects, or takes it away.
+   * Answers the row the highlight and the keyboard are on afterwards: the
+   * added row, after a removal the last one still selected, else none (Mac
+   * takes the table's selected row, HistoryListView.swift:391-404).
+   */
+  toggle(id: string): string | null {
     if (!this.list.multiple()) {
       this.focus(id);
-      return;
+      return id;
     }
     const current = this.tableSelection();
-    const ids = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
-    this.anchor = id;
-    this.setSelection(ids, id);
+    const removing = current.includes(id);
+    const ids = removing ? current.filter((item) => item !== id) : [...current, id];
+    const stays = removing ? (ids.at(-1) ?? null) : id;
+    this.anchor = stays;
+    this.setSelection(ids, stays);
+    return stays;
   }
 
   /** Shift+click: the rows from the anchor to this one join the selection. */
@@ -105,14 +113,12 @@ export class ListSelection {
   }
 
   /**
-   * Mac setSelection (:402-413): more than one is selecting, at most 500. The
-   * clicked row is then the one that stays when the selection ends, as Mac's
-   * focused row follows the table's selected one
-   * (HistoryListView.swift:391-404).
+   * Mac setSelection (:402-413): more than one is selecting, at most 500.
+   * `focused` is then the row that stays when the selection ends.
    */
-  private setSelection(ids: readonly string[], clicked: string): void {
+  private setSelection(ids: readonly string[], focused: string | null): void {
     if (ids.length > 1) {
-      this.single = clicked;
+      this.single = focused;
       if (ids.length > MAX_SELECTION) this.list.message(t('history.error.tooMany'));
       this.list.set({ selecting: true, selected: ids.slice(0, MAX_SELECTION) });
       return;

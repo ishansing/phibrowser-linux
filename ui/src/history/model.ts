@@ -486,8 +486,8 @@ export class HistoryModel {
   }
 
   /** Ctrl+click. */
-  toggle(id: string): void {
-    this.selection.toggle(id);
+  toggle(id: string): string | null {
+    return this.selection.toggle(id);
   }
 
   /** Shift+click. */

@@ -484,6 +484,48 @@ describe('deleting archived tabs', () => {
     expect(confirms(bridge).at(-1)).toMatchObject({ count: 2 });
   });
 
+  const highlighted = () =>
+    ['Alpha', 'Beta', 'Gamma'].filter((name) => row(name).getAttribute('aria-selected') === 'true');
+
+  it('Ctrl+click that leaves one row highlights the remaining row (HistoryListView.swift:391-404)', () => {
+    openArchived(ABC());
+    press(row('Alpha'));
+    press(row('Beta'), { ctrlKey: true });
+    press(row('Beta'), { ctrlKey: true });
+    expect(highlighted()).toEqual(['Alpha']);
+    press(row('Gamma'), { ctrlKey: true });
+    expect(highlighted()).toEqual(['Alpha', 'Gamma']);
+  });
+
+  it('Ctrl+click on the only selected row leaves no row highlighted (HistoryListView.swift:180, :391-404)', () => {
+    openArchived(ABC());
+    press(row('Beta'));
+    press(row('Beta'), { ctrlKey: true });
+    act(() => {
+      row('Beta').focus();
+    });
+    expect(highlighted()).toEqual([]);
+  });
+
+  it('the row whose menu is open is ringed (HistoryListView.swift:561-566)', () => {
+    openArchived(ABC());
+    fireEvent.contextMenu(row('Gamma'));
+    expect(row('Gamma').classList.contains('menu-target')).toBe(true);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(row('Gamma').classList.contains('menu-target')).toBe(false);
+  });
+
+  it('a right press changes neither the highlight nor the selection (HistoryListView.swift:561-566)', () => {
+    openArchived(ABC());
+    press(row('Alpha'));
+    fireEvent.mouseDown(row('Gamma'), { button: 2 });
+    fireEvent.contextMenu(row('Gamma'));
+    expect(highlighted()).toEqual(['Alpha']);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    press(row('Beta'), { ctrlKey: true });
+    expect(highlighted()).toEqual(['Alpha', 'Beta']);
+  });
+
   it('deletes by Delete or Backspace on the focused row or the selection', () => {
     const { bridge } = openArchived(ABC());
     press(row('Beta'));

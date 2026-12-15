@@ -351,8 +351,8 @@ export class ArchiveModel {
     this.selection.focus(id);
   }
   /** Ctrl+click. */
-  toggle(id: string): void {
-    this.selection.toggle(id);
+  toggle(id: string): string | null {
+    return this.selection.toggle(id);
   }
   /** Shift+click. */
   extend(id: string): void {

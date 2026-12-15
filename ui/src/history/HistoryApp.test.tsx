@@ -485,6 +485,73 @@ describe('selecting and deleting on the History page', () => {
     expect(within(bar()!).getByText('3 Selected')).toBeTruthy();
   });
 
+  const highlighted = () =>
+    screen
+      .getAllByRole('option')
+      .filter((item) => item.getAttribute('aria-selected') === 'true')
+      .map((item) => item.getAttribute('aria-label'));
+
+  it('Ctrl+click that leaves one row highlights the remaining row, not the one taken out (HistoryListView.swift:391-404)', () => {
+    openWith([visit('a'), visit('b', 1), visit('c', 2)]);
+    press(row('Page a'));
+    press(row('Page b'), { ctrlKey: true });
+    press(row('Page b'), { ctrlKey: true });
+    expect(bar()).toBeNull();
+    expect(highlighted()).toEqual(['Page a']);
+    press(row('Page c'), { ctrlKey: true });
+    expect(highlighted()).toEqual(['Page a', 'Page c']);
+  });
+
+  it('the row whose menu is open is ringed, and only while it is (NSTableView clickedRow, HistoryListView.swift:561-566)', () => {
+    openWith([visit('a'), visit('b', 1)]);
+    press(row('Page a'));
+    fireEvent.contextMenu(row('Page b'));
+    expect(row('Page b').classList.contains('menu-target')).toBe(true);
+    expect(row('Page a').classList.contains('menu-target')).toBe(false);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(row('Page b').classList.contains('menu-target')).toBe(false);
+  });
+
+  it('a Shift+click after a row was taken out starts from the remaining row (NativeHistoryModel.swift:412)', () => {
+    openWith([visit('a'), visit('b', 1), visit('c', 2), visit('d', 3)]);
+    press(row('Page a'));
+    press(row('Page d'), { ctrlKey: true });
+    press(row('Page d'), { ctrlKey: true });
+    press(row('Page c'), { shiftKey: true });
+    expect(highlighted()).toEqual(['Page a', 'Page b', 'Page c']);
+  });
+
+  it('Ctrl+click on the only selected row leaves no row highlighted, even as it takes the keyboard (HistoryListView.swift:180, :391-404)', () => {
+    openWith([visit('a'), visit('b', 1)]);
+    press(row('Page b'));
+    press(row('Page b'), { ctrlKey: true });
+    // The browser then gives the pressed row the keyboard.
+    act(() => {
+      row('Page b').focus();
+    });
+    expect(highlighted()).toEqual([]);
+    press(row('Page a'), { ctrlKey: true });
+    expect(highlighted()).toEqual(['Page a']);
+  });
+
+  it('a right press changes neither the highlight nor the selection (HistoryListView.swift:561-566)', () => {
+    const { bridge } = openWith([visit('a'), visit('b', 1), visit('c', 2)]);
+    press(row('Page a'));
+    fireEvent.mouseDown(row('Page c'), { button: 2 });
+    fireEvent.contextMenu(row('Page c'));
+    expect(highlighted()).toEqual(['Page a']);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.keyDown(row('Page a'), { key: 'Delete' });
+    expect(confirms(bridge).at(-1)).toMatchObject({ count: 1 });
+    reply(bridge, {
+      type: 'history_confirmed',
+      id: confirms(bridge).at(-1)!.id,
+      confirmed: false,
+    });
+    press(row('Page b'), { ctrlKey: true });
+    expect(highlighted()).toEqual(['Page a', 'Page b']);
+  });
+
   it('the bar says "Select items" and cannot delete when nothing is selected', () => {
     const { model } = openWith([visit('a'), visit('b', 1)]);
     fireEvent.keyDown(document, { key: 'a', ctrlKey: true });
@@ -1015,9 +1082,14 @@ describe('opening in a new window from the History page', () => {
  * The page with "Visits Around This" open on `anchor`: one older and one
  * newer visit answered, more older ones to ask for.
  */
-function openAround(anchor = visit('b', 1), older = visit('o', 5), newer = visit('n', -5)) {
+function openAround(
+  anchor = visit('b', 1),
+  older = visit('o', 5),
+  newer = visit('n', -5),
+  at = { clientX: 100, clientY: 300 },
+) {
   const page = openWith([visit('a'), anchor]);
-  fireEvent.contextMenu(row(anchor.title));
+  fireEvent.contextMenu(row(anchor.title), at);
   fireEvent.click(screen.getByRole('menuitem', { name: 'Show Visits Around This' }));
   const [before, after] = sentOf(page.bridge, 'history_around').slice(-2);
   if (!before || !after) throw new Error('two requests');
@@ -1119,23 +1191,24 @@ describe('the Visits Around This list', () => {
       openMenu();
       fireEvent.click(screen.getByRole('menuitem', { name }));
       expect(screen.queryByRole('menu')).toBeNull();
-      // The list stays, with the keyboard.
-      expect(document.activeElement).toBe(aroundList());
     };
     openMenu();
     expect(menuItems()).toEqual(['Open in New Tab', 'Open in New Window', 'Copy Link']);
     expect(screen.getAllByRole('menuitem').map((item) => item.className)).toEqual(['', '', '']);
     expect(aroundSelected()).toEqual(['Page b']);
-    choose('Open in New Tab');
-    expect(sentOf(bridge, 'history_open_tabs').at(-1)?.pages).toEqual([
-      { url: 'http://127.0.0.1:8000/A%20b?q=1#x', title: 'Page o' },
-    ]);
     choose('Open in New Window');
     expect(sentOf(bridge, 'history_open_window').at(-1)?.urls).toEqual([
       'http://127.0.0.1:8000/A%20b?q=1#x',
     ]);
+    // The list stays, with the keyboard.
+    expect(document.activeElement).toBe(aroundList());
     choose('Copy Link');
     expect(writeText).toHaveBeenCalledWith('http://127.0.0.1:8000/A%20b?q=1#x');
+    expect(document.activeElement).toBe(aroundList());
+    choose('Open in New Tab');
+    expect(sentOf(bridge, 'history_open_tabs').at(-1)?.pages).toEqual([
+      { url: 'http://127.0.0.1:8000/A%20b?q=1#x', title: 'Page o' },
+    ]);
   });
 
   it('only Open in New Window is disabled for an unsafe address (:684-685)', () => {
@@ -1196,11 +1269,9 @@ describe('the Visits Around This list', () => {
       fireEvent.keyDown(aroundList(), { key: 'Enter', [modifier]: true });
     }
     expect(sentOf(bridge, 'history_open_tabs')).toHaveLength(0);
-    fireEvent.keyDown(aroundList(), { key: 'Enter' });
     fireEvent.keyDown(aroundList(), { key: 'ArrowDown' });
     fireEvent.keyDown(aroundList(), { key: 'Enter' });
     expect(sentOf(bridge, 'history_open_tabs').map((message) => message.pages[0]?.url)).toEqual([
-      'http://127.0.0.1/b',
       'http://127.0.0.1/n',
     ]);
   });
@@ -1242,5 +1313,72 @@ describe('the Visits Around This list', () => {
       badHost: false,
     });
     press('Try Again');
+  });
+
+  it.each([
+    [
+      'its menu',
+      () => {
+        fireEvent.contextMenu(aroundRow('Page o'));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Open in New Tab' }));
+      },
+    ],
+    [
+      'a double click',
+      () => {
+        fireEvent.doubleClick(aroundRow('Page o'));
+      },
+    ],
+    [
+      'Return',
+      () => {
+        fireEvent.keyDown(aroundList(), { key: 'Enter' });
+      },
+    ],
+  ])(
+    'goes when %s opens a new tab (BrowserState.swift:6753-6757, NativeHistoryView.swift:81)',
+    (_, open) => {
+      const { bridge } = openAround();
+      open();
+      expect(sentOf(bridge, 'history_open_tabs')).toHaveLength(1);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      // The keyboard goes back to the list the popover came from.
+      expect(document.activeElement).toBe(list());
+    },
+  );
+
+  // Mac shows it beside the pressed place, level with the row, and the system
+  // keeps it on the screen (HistoryListView.swift:645-659). 360 by 420.
+  it.each([
+    ['right of the press, level with it', { clientX: 100, clientY: 300 }, '100px', '90px'],
+    ['left of a press near the right edge', { clientX: 900, clientY: 300 }, '540px', '90px'],
+    ['not above the window', { clientX: 100, clientY: 40 }, '100px', '8px'],
+    ['not below the window', { clientX: 100, clientY: 750 }, '100px', '340px'],
+  ])('sits %s', (_, at, left, top) => {
+    vi.stubGlobal('innerWidth', 1024);
+    vi.stubGlobal('innerHeight', 768);
+    try {
+      openAround(undefined, undefined, undefined, at);
+      expect(around().style.left).toBe(left);
+      expect(around().style.top).toBe(top);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps Ctrl+A from the list behind it (NativeHistoryView.swift:1274-1281)', () => {
+    openAround();
+    const event = new KeyboardEvent('keydown', {
+      key: 'a',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      aroundList().dispatchEvent(event);
+    });
+    expect(bar()).toBeNull();
+    expect(event.defaultPrevented).toBe(true);
+    expect(around()).toBeTruthy();
   });
 });

@@ -41,6 +41,8 @@ interface Props {
   readonly onMenu: (request: RowMenuRequest) => void;
   /** True the first time it is asked: the list takes the keyboard only once per page. */
   readonly claimFocus: () => boolean;
+  /** The row whose menu is open: it is ringed, as AppKit rings a table's clicked row. */
+  readonly menuKey: string | null;
 }
 
 function rowVisit(row: HistoryRow): HistoryVisit | null {
@@ -85,7 +87,7 @@ function Status({
  * footer that pages. Only the rows near the visible part are drawn; every
  * row has a fixed height (Mac's metrics), so positions are computed.
  */
-export function HistoryList({ model, state, jump, onMenu, claimFocus }: Props) {
+export function HistoryList({ model, state, jump, onMenu, claimFocus, menuKey }: Props) {
   const rows = useMemo(() => buildRows(state), [state]);
   const offsets = useMemo(() => {
     const result: number[] = [];
@@ -154,6 +156,14 @@ export function HistoryList({ model, state, jump, onMenu, claimFocus }: Props) {
     if (top < viewTop) element.scrollTop = Math.max(0, top - 46);
     else if (bottom > viewBottom) element.scrollTop = bottom - (viewBottom - element.scrollTop);
     measure();
+  };
+
+  // The highlight goes where the selection says: the pressed row may be the
+  // one taken out of it.
+  const toggleRow = (row: Extract<HistoryRow, { kind: 'group' } | { kind: 'visit' }>) => {
+    const stays = model.toggle(selectionId(row));
+    const other = () => items.find((item) => selectionId(item) === stays)?.key ?? null;
+    setFocusedKey(stays === selectionId(row) ? row.key : other());
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -313,17 +323,23 @@ export function HistoryList({ model, state, jump, onMenu, claimFocus }: Props) {
           state.selecting ? state.selected.includes(selectionId(row)) : row.key === focusedKey
         }
         aria-label={label}
-        className={nested ? 'item nested' : 'item'}
+        className={['item', nested && 'nested', row.key === menuKey && 'menu-target']
+          .filter(Boolean)
+          .join(' ')}
         title={visit.url}
         onMouseDown={(event) => {
-          setFocusedKey(row.key);
-          // A right press opens the menu over the selection as it is
-          // (HistoryListView.swift:577-593 reads clickedRow only).
+          // A right press opens the menu and leaves the highlight and the
+          // selection as they are (HistoryListView.swift:561-566 reads
+          // clickedRow only).
           if (event.button !== 0) return;
           // Ctrl toggles, Shift extends from the anchor (Windows
           // phi_history_page.cc:1670-1700; Mac's Cmd is Ctrl here).
-          if (event.ctrlKey) model.toggle(selectionId(row));
-          else if (event.shiftKey) model.extend(selectionId(row));
+          if (event.ctrlKey) {
+            toggleRow(row);
+            return;
+          }
+          setFocusedKey(row.key);
+          if (event.shiftKey) model.extend(selectionId(row));
           else model.focus(selectionId(row));
         }}
         onDoubleClick={() => {
@@ -332,7 +348,6 @@ export function HistoryList({ model, state, jump, onMenu, claimFocus }: Props) {
         }}
         onContextMenu={(event) => {
           event.preventDefault();
-          setFocusedKey(row.key);
           openMenuFor(row, { x: event.clientX, y: event.clientY });
         }}
       >
@@ -377,7 +392,9 @@ export function HistoryList({ model, state, jump, onMenu, claimFocus }: Props) {
       tabIndex={0}
       onScroll={measure}
       onKeyDown={onKeyDown}
-      onFocus={() => {
+      onFocus={(event) => {
+        // The list itself takes the keyboard, not a pressed row inside it.
+        if (event.target !== event.currentTarget) return;
         if (!focused && items[0]) setFocusedKey(items[0].key);
       }}
     >

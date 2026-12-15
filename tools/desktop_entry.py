@@ -26,8 +26,8 @@ Chromium's template gives them; each
 Exec is the main one without %U plus the switch that makes a second start
 do what the Dock item does (--new-window, --incognito).
 
-icons(channel) lists the icon files: their source in the framework checkout
-and their path under an icon theme directory (hicolor/...), the same path
+icons(channel) lists the icon files: their source under the repository
+(tools/icons/) and their path under an icon theme directory (hicolor/...), the same path
 in the package (under desktop/) and under ~/.local/share/icons.
 """
 
@@ -40,9 +40,10 @@ MENU_NAMES = {"canary": "Phi Canary", "release": "Phi"}
 LAUNCHER_PLACEHOLDER = "@@PHI_LAUNCHER@@"
 # The package's directory of the entry and the icons.
 PACKAGE_DIR = "desktop"
-# The framework's Phi icon (chrome/app/theme/phi/), every size it has.
-ICON_SOURCE_DIR = "chrome/app/theme/phi"
-ICON_SIZES = (16, 24, 64, 128, 256)
+# The Phi icon files of the package, under the repository: one PNG per
+# size and the scalable SVG. The package copies them as they are.
+ICON_SOURCE_DIR = "tools/icons"
+ICON_SIZES = (16, 24, 48, 64, 128, 256)
 
 ENTRY = """\
 [Desktop Entry]
@@ -86,7 +87,7 @@ def entry_text(channel):
 
 
 def icons(channel):
-    """[(source under the framework checkout, path under an icon theme
+    """[(source under the repository, path under an icon theme
     directory)], the PNG sizes first, then the SVG."""
     base = base_name(channel)
     found = [("%s/product_logo_%d.png" % (ICON_SOURCE_DIR, size),

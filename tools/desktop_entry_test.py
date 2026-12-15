@@ -45,8 +45,10 @@ Where each expectation comes from:
   the Dock items do with each).
 """
 
+import hashlib
 import os
 import re
+import struct
 import sys
 import unittest
 
@@ -258,19 +260,21 @@ class EntryTest(unittest.TestCase):
 
 
 class IconTest(unittest.TestCase):
-    def test_six_icons_from_the_framework_and_where_they_go(self):
+    def test_seven_icons_from_the_repository_and_where_they_go(self):
         self.assertEqual([
-            ("chrome/app/theme/phi/product_logo_16.png",
+            ("tools/icons/product_logo_16.png",
              "hicolor/16x16/apps/phi-browser.png"),
-            ("chrome/app/theme/phi/product_logo_24.png",
+            ("tools/icons/product_logo_24.png",
              "hicolor/24x24/apps/phi-browser.png"),
-            ("chrome/app/theme/phi/product_logo_64.png",
+            ("tools/icons/product_logo_48.png",
+             "hicolor/48x48/apps/phi-browser.png"),
+            ("tools/icons/product_logo_64.png",
              "hicolor/64x64/apps/phi-browser.png"),
-            ("chrome/app/theme/phi/product_logo_128.png",
+            ("tools/icons/product_logo_128.png",
              "hicolor/128x128/apps/phi-browser.png"),
-            ("chrome/app/theme/phi/product_logo_256.png",
+            ("tools/icons/product_logo_256.png",
              "hicolor/256x256/apps/phi-browser.png"),
-            ("chrome/app/theme/phi/product_logo.svg",
+            ("tools/icons/product_logo.svg",
              "hicolor/scalable/apps/phi-browser.svg"),
         ], desktop_entry.icons("release"))
 
@@ -280,6 +284,44 @@ class IconTest(unittest.TestCase):
         self.assertEqual([s for s, _ in release], [s for s, _ in canary])
         self.assertEqual([t.replace("phi-browser.", "phi-browser-canary.")
                           for _, t in release], [t for _, t in canary])
+
+
+class IconFilesTest(unittest.TestCase):
+    """The files the package copies, as they are committed."""
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def path(self, source):
+        return os.path.join(self.ROOT, source)
+
+    def test_every_icon_file_is_in_the_repository(self):
+        for source, _ in desktop_entry.icons("release"):
+            self.assertTrue(os.path.isfile(self.path(source)), source)
+
+    def test_each_png_has_the_size_its_name_says(self):
+        for source, rel in desktop_entry.icons("release"):
+            if not source.endswith(".png"):
+                continue
+            size = int(rel.split("/")[1].split("x")[0])
+            with open(self.path(source), "rb") as f:
+                head = f.read(24)
+            self.assertEqual(b"\x89PNG\r\n\x1a\n", head[:8], source)
+            self.assertEqual((size, size),
+                             struct.unpack(">II", head[16:24]), source)
+
+    def test_the_48_pixel_picture_is_the_one_that_was_chosen(self):
+        # A deliberate pin: a different picture is a decision, not a drift.
+        with open(self.path("tools/icons/product_logo_48.png"), "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        self.assertEqual(
+            "bf2c8c45bd5b647bb722fc48fc0f15f511de6f2dcbc23b45c9041ce0e185a169",
+            digest)
+
+    def test_the_svg_has_no_pixel_snapping_shape_rendering(self):
+        with open(self.path("tools/icons/product_logo.svg")) as f:
+            text = f.read()
+        self.assertNotIn("crispEdges", text)
+        self.assertIn("<svg", text)
 
 
 if __name__ == "__main__":

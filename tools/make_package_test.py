@@ -40,11 +40,11 @@ needs_source = unittest.skipIf(
     framework_base.needs_framework_source("tools/make_package.py"))
 
 
-def fake_icons(chromium_src):
-    """Writes the framework's six icon files, each holding its own path,
-    under |chromium_src|."""
+def fake_icons(icon_root):
+    """Writes the seven icon files, each holding its own path, under
+    |icon_root| (standing in for the repository)."""
     for source, _ in desktop_entry.icons("release"):
-        path = os.path.join(chromium_src, source)
+        path = os.path.join(icon_root, source)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
             f.write(source)
@@ -431,6 +431,9 @@ class MainFixture(unittest.TestCase):
         self.tarballs = os.path.join(self.dir, "tarballs")
         self.count = "4321"
         fake_icons(self.dir)
+        self.addCleanup(setattr, make_package, "ICON_ROOT",
+                        make_package.ICON_ROOT)
+        make_package.ICON_ROOT = self.dir
 
     def commit_count(self, repo):
         if self.count is None:
@@ -522,10 +525,10 @@ class MainTest(MainFixture):
         for rel in ("VERSION", "SHA256SUMS", "CHANNEL", "chrome",
                     "chrome-sandbox", "libphi_client.so", "phi-browser"):
             self.assertIn(f"{v}/" + rel, names)
-        # Choice: the entry and six icons, checksummed.
+        # Choice: the entry and seven icons, checksummed.
         desktop = sorted(n for n in names if n.startswith(f"{v}/desktop/")
                          and "." in os.path.basename(n))
-        self.assertEqual(7, len(desktop), desktop)
+        self.assertEqual(8, len(desktop), desktop)
         self.assertIn(f"{v}/desktop/phi-browser-canary.desktop", desktop)
         listed = [line.split("  ")[1] for line in self.lines("SHA256SUMS")]
         self.assertEqual(sorted(n[len(f"{v}/"):] for n in desktop),
@@ -534,11 +537,11 @@ class MainTest(MainFixture):
 
     # Choice: a missing icon fails the package.
     def test_a_missing_icon_stops_the_package(self):
-        os.remove(os.path.join(self.dir, "chrome/app/theme/phi/"
-                               "product_logo.svg"))
+        os.remove(os.path.join(self.dir, "tools/icons/product_logo.svg"))
         with self.assertRaises(SystemExit) as raised:
             self.run_main()
         self.assertIn("product_logo.svg", str(raised.exception))
+        self.assertIn("tools/icons", str(raised.exception))
         self.assertFalse(os.path.exists(self.out))
 
 
@@ -1182,8 +1185,8 @@ class StripTest(MainFixture):
 
 
 class DesktopTest(unittest.TestCase):
-    # Choice: the entry with its placeholder and the framework's six icon
-    # files, per channel.
+    # Choice: the entry with its placeholder and the repository's seven
+    # icon files, per channel.
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="make_package_test.")
         self.addCleanup(shutil.rmtree, self.dir)
@@ -1191,18 +1194,22 @@ class DesktopTest(unittest.TestCase):
         self.out = os.path.join(self.dir, "out")
         os.makedirs(self.out)
         fake_icons(self.src)
+        self.addCleanup(setattr, make_package, "ICON_ROOT",
+                        make_package.ICON_ROOT)
+        make_package.ICON_ROOT = self.src
 
     def read(self, rel):
         with open(os.path.join(self.out, rel)) as f:
             return f.read()
 
-    def test_the_entry_and_six_icons_go_under_desktop(self):
-        listed = make_package.add_desktop(self.out, self.src, "release")
+    def test_the_entry_and_seven_icons_go_under_desktop(self):
+        listed = make_package.add_desktop(self.out, "release")
         self.assertEqual([
             "desktop/hicolor/128x128/apps/phi-browser.png",
             "desktop/hicolor/16x16/apps/phi-browser.png",
             "desktop/hicolor/24x24/apps/phi-browser.png",
             "desktop/hicolor/256x256/apps/phi-browser.png",
+            "desktop/hicolor/48x48/apps/phi-browser.png",
             "desktop/hicolor/64x64/apps/phi-browser.png",
             "desktop/hicolor/scalable/apps/phi-browser.svg",
             "desktop/phi-browser.desktop"], listed)
@@ -1210,18 +1217,26 @@ class DesktopTest(unittest.TestCase):
                          self.read("desktop/phi-browser.desktop"))
         self.assertIn("Exec=@@PHI_LAUNCHER@@ %U", self.read(
             "desktop/phi-browser.desktop"))
-        self.assertEqual("chrome/app/theme/phi/product_logo_16.png",
+        self.assertEqual("tools/icons/product_logo_16.png",
                          self.read("desktop/hicolor/16x16/apps/"
                                    "phi-browser.png"))
-        self.assertEqual("chrome/app/theme/phi/product_logo.svg",
+        self.assertEqual("tools/icons/product_logo.svg",
                          self.read("desktop/hicolor/scalable/apps/"
                                    "phi-browser.svg"))
         for rel in listed:
             self.assertEqual(0o644, os.stat(os.path.join(
                 self.out, rel)).st_mode & 0o777, rel)
 
+    def test_the_packaged_svg_has_no_pixel_snapping(self):
+        # The repository's own files, not the fakes.
+        make_package.ICON_ROOT = make_package.REPO_ROOT
+        make_package.add_desktop(self.out, "release")
+        with open(os.path.join(self.out, "desktop/hicolor/scalable/apps/"
+                               "phi-browser.svg")) as f:
+            self.assertNotIn("crispEdges", f.read())
+
     def test_the_canary_package_carries_the_canary_names(self):
-        listed = make_package.add_desktop(self.out, self.src, "canary")
+        listed = make_package.add_desktop(self.out, "canary")
         self.assertIn("desktop/phi-browser-canary.desktop", listed)
         self.assertIn("desktop/hicolor/64x64/apps/phi-browser-canary.png",
                       listed)
@@ -1231,15 +1246,15 @@ class DesktopTest(unittest.TestCase):
             "desktop/phi-browser-canary.desktop"))
 
     def test_a_missing_icon_fails_naming_it(self):
-        os.remove(os.path.join(self.src, "chrome/app/theme/phi/"
+        os.remove(os.path.join(self.src, "tools/icons/"
                                "product_logo_64.png"))
         with self.assertRaises(SystemExit) as raised:
-            make_package.add_desktop(self.out, self.src, "release")
+            make_package.add_desktop(self.out, "release")
         self.assertIn("product_logo_64.png", str(raised.exception))
         self.assertIn("icon", str(raised.exception))
 
     def test_the_desktop_files_are_never_stripped(self):
-        listed = make_package.add_desktop(self.out, self.src, "release")
+        listed = make_package.add_desktop(self.out, "release")
         self.assertEqual([], make_package.strip_candidates(listed))
 
     def test_the_launcher_names_the_entry_the_package_carries(self):

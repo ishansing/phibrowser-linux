@@ -43,7 +43,7 @@ tools/upload_symbols.py uploads the symbols of, or the package is refused.
 tools/phi-browser-skill/ (with its
 SOURCE.json and LINUX-CHANGES.md) is copied to phi-browser-skill/ beside
 chrome, as it is: listed, checksummed, never stripped. desktop/ holds the
-channel's desktop entry and the Phi icons read from --chromium-src
+channel's desktop entry and the Phi icons read from tools/icons/
 (tools/desktop_entry.py); a missing icon fails the package; install.sh puts
 them under ~/.local/share/applications and ~/.local/share/icons.
 install.sh is the checkout's tools/install.sh, unchanged, mode 0755, listed
@@ -137,6 +137,8 @@ VM_TEST_FILE = "VM_TEST"
 # release build's whole ELF list, does not name it).
 COMPONENT_LIBRARY = "libbase.so"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# What desktop_entry.icons() paths are relative to (tests point it elsewhere).
+ICON_ROOT = REPO_ROOT
 VERSION_HEADER = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "client", "phi_version.h")
@@ -552,27 +554,27 @@ def add_install_script(out):
     return INSTALL_SCRIPT_NAME
 
 
-def icon_sources(chromium_src, channel):
-    """[(source path, theme path)] of the channel's icons; fails on a
-    missing icon file."""
+def icon_sources(channel):
+    """[(source path, theme path)] of the channel's icons, read from the
+    repository's icon directory; fails on a missing icon file."""
     found = []
     for source, rel in desktop_entry.icons(channel):
-        full = os.path.join(chromium_src, source)
+        full = os.path.join(ICON_ROOT, source)
         if not os.path.isfile(full):
-            fail("no icon %s in %s (the framework checkout of "
-                 "--chromium-src)" % (source, chromium_src))
+            fail("no icon %s in %s (the repository's icon directory)"
+                 % (source, ICON_ROOT))
         found.append((full, rel))
     return found
 
 
-def add_desktop(out, chromium_src, channel):
+def add_desktop(out, channel):
     """Writes the channel's desktop entry (Exec still holding the
-    placeholder install.sh fills in) and copies the framework's icons into
+    placeholder install.sh fills in) and copies the repository's icons into
     <out>/desktop/, all mode 0644; returns their package paths, sorted.
     Fails on a missing icon file."""
     top = os.path.join(out, desktop_entry.PACKAGE_DIR)
     written = []
-    for full, rel in icon_sources(chromium_src, channel):
+    for full, rel in icon_sources(channel):
         target = os.path.join(top, rel)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(full, target)
@@ -661,7 +663,9 @@ def write_checksums(out, files):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--build-dir", required=True)
-    parser.add_argument("--chromium-src", required=True)
+    parser.add_argument("--chromium-src", required=True,
+                        help="the framework checkout (gn, llvm-strip); "
+                        "the icons come from tools/icons/")
     parser.add_argument("--client", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--channel", required=True,
@@ -715,7 +719,7 @@ def main():
     if listing.returncode:
         fail("gn desc failed: " + listing.stderr.strip())
     files = select_files(listing.stdout.splitlines(), build)
-    icon_sources(args.chromium_src, args.channel)  # a missing icon fails here
+    icon_sources(args.channel)  # a missing icon fails here
     commits = None
     if args.vm_test:
         check_component_build(build, files)
@@ -747,7 +751,7 @@ def main():
     files.append(write_launcher(args.out, args.channel))
     files.append(add_install_script(args.out))
     files += add_skill(args.out, SKILL_DIR)
-    files += add_desktop(args.out, args.chromium_src, args.channel)
+    files += add_desktop(args.out, args.channel)
     stripped = 0
     if not args.no_strip:
         for rel in strip_candidates(files):

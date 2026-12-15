@@ -94,8 +94,8 @@ class Server:
         self.thread.join(WAIT_LIMIT)
 
 
-def fake_framework(tag):
-    """A directory with the framework's icon files, each holding |tag| and
+def fake_icon_root(tag):
+    """A directory with the repository's icon files, each holding |tag| and
     its own path; returns it (the caller removes it)."""
     src = tempfile.mkdtemp(prefix="install_test_src.")
     for source, _ in desktop_entry.icons("release"):
@@ -120,10 +120,13 @@ def tarball(version, arch="x86_64", channel="release", top=None, extra=None,
     try:
         make_package.write_launcher(pkg, channel)
         if desktop:
-            src = fake_framework(icon_tag)
+            src = fake_icon_root(icon_tag)
+            saved = make_package.ICON_ROOT
+            make_package.ICON_ROOT = src
             try:
-                make_package.add_desktop(pkg, src, channel)
+                make_package.add_desktop(pkg, channel)
             finally:
+                make_package.ICON_ROOT = saved
                 shutil.rmtree(src)
         with open(os.path.join(pkg, "VERSION"), "w") as f:
             f.write((version_text or version) + "\n")
@@ -1785,6 +1788,36 @@ class DesktopTest(InstallTestBase):
             self.refreshed())
         self.assertNotIn("default", out.stdout)
 
+    def test_the_48_pixel_icon_is_installed_and_removed(self):
+        self.install("0.1.0")
+        self.assertIn("hicolor/48x48/apps/phi-browser.png",
+                      [rel for rel in self.ICONS])
+        self.assertTrue(os.path.isfile(self.icon(
+            "hicolor/48x48/apps/phi-browser.png")))
+        self.ok(["--uninstall"])
+        self.assertFalse(os.path.lexists(self.icon(
+            "hicolor/48x48/apps/phi-browser.png")))
+
+    def test_an_update_from_a_version_without_it_adds_the_48_pixel_icon(self):
+        old = "desktop/hicolor/48x48/apps/phi-browser.png"
+        self.publish("0.1.0", drop=(old,))
+        self.ok()
+        icon = self.icon("hicolor/48x48/apps/phi-browser.png")
+        self.assertFalse(os.path.lexists(icon))
+        self.publish("0.2.0", icon_tag="icon-2")
+        self.ok()
+        self.assert_desktop(tag="icon-2")
+        self.assertTrue(os.path.isfile(icon))
+
+    def test_uninstall_of_a_version_without_the_48_pixel_icon(self):
+        old = "desktop/hicolor/48x48/apps/phi-browser.png"
+        self.publish("0.1.0", drop=(old,))
+        self.ok()
+        self.ok(["--uninstall"])
+        for rel in self.ICONS:
+            self.assertFalse(os.path.lexists(self.icon(rel)), rel)
+        self.assertFalse(os.path.lexists(self.entry))
+
     def test_purge_removes_them_too(self):
         self.install("0.1.0")
         self.ok(["--uninstall", "--purge"])
@@ -1827,7 +1860,7 @@ class DesktopTest(InstallTestBase):
 
     def test_release_install_and_uninstall_leave_the_canary_files(self):
         before = self.canary_files()
-        self.assertEqual(7, len(before))
+        self.assertEqual(8, len(before))
         self.install("0.1.0")
         self.assert_desktop()
         self.assertEqual(before, self.canary_tree())

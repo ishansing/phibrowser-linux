@@ -4,6 +4,7 @@
 #include "client/onboarding_window.h"
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -243,14 +244,27 @@ void OnboardingWindow::OnPageMessage(phi_framework::ShellId shell,
 }
 
 void OnboardingWindow::OnCloseRequested(phi_framework::ShellId shell) {
+  // The framework closes the windows only after the quit was asked for, so a
+  // close then is the quit's (on Mac the quit's applicationWillTerminate
+  // comes before any close observer, AppController.swift:392-403).
+  CloseByUser(shell, quit_under_way_ && quit_under_way_()
+                         ? OobeAnalyticsSession::Interruption::kAppTerminated
+                         : OobeAnalyticsSession::Interruption::kWindowClosed);
+}
+
+void OnboardingWindow::OnQuitRequested(phi_framework::ShellId shell) {
+  CloseByUser(shell, OobeAnalyticsSession::Interruption::kAppTerminated);
+}
+
+void OnboardingWindow::CloseByUser(phi_framework::ShellId shell,
+                                   OobeAnalyticsSession::Interruption reason) {
   if (!Owns(shell)) {
     return;
   }
   // Mac's close observer (LoginController.swift:200-209), before the access
   // side acts: a guest's sign-in is then closed by the client.
   if (oobe_) {
-    oobe_->Interrupt(OobeAnalyticsSession::Interruption::kWindowClosed,
-                     OobeUptimeSeconds());
+    oobe_->Interrupt(reason, OobeUptimeSeconds());
   }
   if (actions_) {
     actions_->ClosedByUser();
@@ -323,6 +337,10 @@ void OnboardingWindow::SetGuestOffered(bool offered) {
 
 void OnboardingWindow::SetOobeSink(OobeAnalyticsSession::Sink sink) {
   oobe_sink_ = std::move(sink);
+}
+
+void OnboardingWindow::SetQuitUnderWay(std::function<bool()> quit_under_way) {
+  quit_under_way_ = std::move(quit_under_way);
 }
 
 void OnboardingWindow::FinishOobe(bool guest) {

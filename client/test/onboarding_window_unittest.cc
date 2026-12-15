@@ -718,6 +718,41 @@ TEST_F(OnboardingOobeTest, TheAppsTerminationInterrupts) {
   EXPECT_EQ(std::string(events_.back().reason), "app_terminated");
 }
 
+// The quit chord in the onboarding window closes it as the user's close
+// does, and the session ends as app_terminated: on Mac Cmd+Q ends it in
+// applicationWillTerminate (AppController.swift:392-403, OW:247-249), the
+// window's close observer never runs first.
+TEST_F(OnboardingOobeTest, TheQuitChordInterruptsAsAppTerminated) {
+  const ShellId shell = Up();
+  window_.Show(OnboardingPage::kSetName);
+  window_.OnQuitRequested(shell);
+  ASSERT_GE(actions_.calls.size(), 2u);
+  EXPECT_EQ(actions_.calls[actions_.calls.size() - 2],
+            "oobe:oobe_interrupted:set_name");
+  EXPECT_EQ(actions_.calls.back(), "closed_by_user");
+  EXPECT_EQ(std::string(events_.back().reason), "app_terminated");
+  const size_t count = events_.size();
+  window_.RecordAppTermination();
+  EXPECT_EQ(events_.size(), count);
+}
+
+// A close that comes while a quit is under way (the shell closes the window
+// when the last Phi window of the quit goes) is the quit's: app_terminated.
+// Without a quit the same close stays window_closed.
+TEST_F(OnboardingOobeTest, ACloseDuringAQuitIsAppTerminated) {
+  bool quitting = false;
+  window_.SetQuitUnderWay([&quitting] { return quitting; });
+  ShellId shell = Up();
+  window_.OnCloseRequested(shell);
+  EXPECT_EQ(std::string(events_.back().reason), "window_closed");
+  window_.OnShellClosed(shell);
+  quitting = true;
+  window_.Show(OnboardingPage::kLogin);
+  shell = Up();
+  window_.OnCloseRequested(shell);
+  EXPECT_EQ(std::string(events_.back().reason), "app_terminated");
+}
+
 // After the finish nothing more: neither the close nor the exit (Mac
 // OOBEAnalyticsSession.swift:98, :113, :147-151).
 TEST_F(OnboardingOobeTest, NothingAfterTheFinish) {

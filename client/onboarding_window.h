@@ -5,6 +5,7 @@
 #define CLIENT_ONBOARDING_WINDOW_H_
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -102,7 +103,14 @@ class OnboardingWindow final : public OnboardingPresenter {
   // The shell's events, forwarded by LinuxShellController.
   void OnPageReady(phi_framework::ShellId shell);
   void OnPageMessage(phi_framework::ShellId shell, const char* json);
+  // The user's close (the frame's button, the page's, a close by the client
+  // as if the user closed it). The usage session ends as window_closed, or
+  // as app_terminated while a quit of the application is under way.
   void OnCloseRequested(phi_framework::ShellId shell);
+  // The quit chord pressed in this window: the same close, and the session
+  // ends as app_terminated (Mac's Cmd+Q ends it in applicationWillTerminate,
+  // AppController.swift:392-403).
+  void OnQuitRequested(phi_framework::ShellId shell);
   // The window's frame (OnShellFrame): where the page draws its close button.
   void OnFrame(phi_framework::ShellId shell, const WindowFrame& frame);
   void OnShellClosed(phi_framework::ShellId shell);
@@ -121,6 +129,10 @@ class OnboardingWindow final : public OnboardingPresenter {
   // The onboarding's usage events: every event of the
   // window's session goes to `sink`, also those of a session under way.
   void SetOobeSink(OobeAnalyticsSession::Sink sink);
+  // Whether a quit of the application is under way (the shell controller
+  // knows it from the quit request on, before the framework closes the
+  // windows).
+  void SetQuitUnderWay(std::function<bool()> quit_under_way);
   // Access was granted from the onboarding (Mac completeAuthenticatedOOBE,
   // completeGuestOOBE: OnboardingWindowController.swift:233-241).
   void FinishOobe(bool guest);
@@ -131,6 +143,9 @@ class OnboardingWindow final : public OnboardingPresenter {
   void Open();
   void Send();
   void CloseNow();
+  // The user's close; the usage session ends with `reason`.
+  void CloseByUser(phi_framework::ShellId shell,
+                   OobeAnalyticsSession::Interruption reason);
 
   phi_framework::PhiLinuxShellHost* const host_;
   OnboardingActions* actions_ = nullptr;
@@ -150,6 +165,7 @@ class OnboardingWindow final : public OnboardingPresenter {
   // window is shown after the last one ended.
   std::unique_ptr<OobeAnalyticsSession> oobe_;
   OobeAnalyticsSession::Sink oobe_sink_;
+  std::function<bool()> quit_under_way_;
 };
 
 }  // namespace phi_client

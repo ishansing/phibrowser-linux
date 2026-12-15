@@ -2529,6 +2529,9 @@ void ClientDelegate::OnFrameworkReady(phi_framework::PhiFramework* framework,
             telemetry_->Capture("oobe", event.name, OobeEventProperties(event));
           }
         });
+        // A close of the window while a quit is under way is the quit's.
+        onboarding_->SetQuitUnderWay(
+            [this] { return shell_ && shell_->quitting(); });
       }
       if (settings_) {
         settings_->SetActions(account_.get());

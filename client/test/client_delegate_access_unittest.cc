@@ -6451,6 +6451,43 @@ TEST_F(OobeDelegateTest, TheExitMidOnboardingIsReportedWithoutATask) {
   EXPECT_EQ(spool[0].FindBoolByDottedPath("properties.is_guest"), true);
 }
 
+// Through the product: Ctrl+Q in the onboarding window quits behind the gate
+// and the interruption is app_terminated, once (Mac AppController.swift:
+// 392-403; OnboardingWindowController.swift:247-249).
+TEST_F(OobeDelegateTest, TheQuitChordInTheWindowIsAppTerminated) {
+  StartOnboarding();
+  Flush();
+  telemetry_http_.hold = true;  // Nothing more is answered.
+  bool handled = false;
+  shell_.OnShellKey(window_.shell(), 0, 0x51, phi_framework::kShellKeyCtrl,
+                    &handled);
+  EXPECT_TRUE(handled);
+  EXPECT_EQ(1, host_.quit_requests);
+  delegate_.WriteTelemetrySpoolAtExit();
+  const std::vector<base::DictValue> spool = SpoolOobe();
+  ASSERT_EQ(Names(spool), std::vector<std::string>({"oobe_interrupted:login"}));
+  EXPECT_EQ(*spool[0].FindStringByDottedPath("properties.reason"),
+            "app_terminated");
+}
+
+// Through the product: a guest's quit from the Phi window while the login
+// window is up (the app menu's Quit) closes the login window with the last
+// Phi window; that close is the quit's: app_terminated.
+TEST_F(OobeDelegateTest, AQuitFromThePhiWindowIsAppTerminated) {
+  const ShellId phi = StartAsGuest();
+  ChooseSignIn();
+  Flush();
+  telemetry_http_.hold = true;
+  shell_.RequestQuit();
+  EXPECT_EQ(1, host_.quit_requests);
+  shell_.OnShellClosed(phi);
+  delegate_.WriteTelemetrySpoolAtExit();
+  const std::vector<base::DictValue> spool = SpoolOobe();
+  ASSERT_EQ(Names(spool), std::vector<std::string>({"oobe_interrupted:login"}));
+  EXPECT_EQ(*spool[0].FindStringByDottedPath("properties.reason"),
+            "app_terminated");
+}
+
 // A guest's later sign-in (the avatar menu's "Sign in") opens the
 // window again: a new session, login viewed again (Mac LoginController.swift
 // :180-199).

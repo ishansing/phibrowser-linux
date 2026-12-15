@@ -4906,7 +4906,7 @@ void LinuxShellController::OnShellKey(phi_framework::ShellId shell,
     if (handled) {
       *handled = true;
       if (MapChord(vk, modifiers, &key) && key.command == Command::kQuit) {
-        onboarding_->OnCloseRequested(shell);
+        onboarding_->OnQuitRequested(shell);
       }
     }
     return;

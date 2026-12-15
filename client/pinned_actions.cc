@@ -10,6 +10,7 @@
 #include <optional>
 #include <set>
 #include <utility>
+#include "client/pin_store.h"
 #include "client/pinned_tabs.h"
 #include "client/space_model.h"
 #include "client/tab_backend.h"
@@ -1027,6 +1028,42 @@ void PinnedActions::OnFaviconReady() {
   }
 }
 
+bool PinnedActions::IsStored(const std::string& guid, uint32_t revision) const {
+  FaviconBitmap stored;
+  return store_->Favicon(guid, &stored) && Revision(stored) == revision;
+}
+
+bool PinnedActions::OnStoredFavicon(int64_t request,
+                                    const FaviconBitmap& bitmap) {
+  const auto it = request == 0
+                      ? icons_.end()
+                      : std::find_if(icons_.begin(), icons_.end(),
+                                     [request](const auto& entry) {
+                                       return entry.second.request == request;
+                                     });
+  if (it == icons_.end()) {
+    return false;  // The row needs no answer any more (ResolveIconsFor).
+  }
+  Icon& icon = it->second;
+  icon.request = 0;
+  if (!bitmap.Valid()) {
+    return false;
+  }
+  const uint32_t revision = Revision(bitmap);
+  const bool changed = icon.rev != revision;
+  icon.bitmap = bitmap;
+  icon.rev = revision;
+  // Last, and from copies: the store's notice may send the views from inside
+  // the write, which changes `icons_`. A refused write is not tried again, as
+  // on Mac.
+  const std::string guid = it->first;
+  if (store_ && !IsStored(guid, revision) &&
+      refresh_written_.insert(guid).second) {
+    store_->SetFavicon(guid, bitmap);
+  }
+  return changed;
+}
+
 void PinnedActions::ForgetInstance(int64_t instance) {
   bound_.erase(instance);
   kept_.erase(instance);
@@ -1084,6 +1121,10 @@ void PinnedActions::ResolveIcons(const Where& where, PinnedView* view) {
     // A chosen icon, then the open page's favicon come first.
     subject.shown_elsewhere =
         IsCustomIcon(cell.record.icon) || (cell.tab != 0 && cell.favicon != 0);
+    // A pin of the whole app belongs to no profile whose database could be
+    // asked (Mac allowsProfileScopedFaviconPersistence, Tab.swift:681, :1179).
+    subject.refresh = !subject.shown_elsewhere && cell.tab == 0 && store_ &&
+                      store_->Scope() != PinnedTabScope::kApp;
     subjects.push_back(std::move(subject));
   }
   ResolveIconsFor(where, "", &subjects);
@@ -1110,10 +1151,18 @@ void PinnedActions::ResolveIconsFor(const Where& where,
   for (IconSubject& subject : *subjects) {
     const std::string& guid = subject.guid;
     const std::string& url = subject.url;
+    auto cached = icons_.find(guid);
+    if (!subject.refresh && cached != icons_.end() &&
+        cached->second.request != 0 &&
+        cached->second.asked_by == where.instance) {
+      // The row opened or took another icon while the database was asked: that
+      // answer is void, and the row asks anew when it needs one again.
+      cached->second.request = 0;
+      cached->second.database_asked = false;
+    }
     if (subject.shown_elsewhere) {
       continue;
     }
-    auto cached = icons_.find(guid);
     if (cached == icons_.end() || cached->second.url != url) {
       // Then the record's own, read once (a miss is kept as a miss) ...
       Icon icon;
@@ -1133,6 +1182,14 @@ void PinnedActions::ResolveIconsFor(const Where& where,
           icon.bitmap.Valid()) {
         icon.rev = Revision(icon.bitmap);
       }
+    }
+    // A record's icon may be old: its page has been visited in other tabs
+    // since. Mac shows the stored one and then always asks the database
+    // (FaviconDataProvider.swift:139-197). OnStoredFavicon takes the answer.
+    if (subject.refresh && !icon.database_asked && where.instance != 0) {
+      icon.database_asked = true;
+      icon.asked_by = where.instance;
+      icon.request = backend_->QueryStoredFavicon(where.instance, url);
     }
     subject.stored = icon.rev;
   }
@@ -1190,11 +1247,9 @@ void PinnedActions::SaveFavicons(const Where& where,
     }
     // Only a change of pixels writes (another Browser may hold the record
     // with the same icon under its own tab revision).
-    FaviconBitmap stored;
     const uint32_t revision = Revision(bitmap);
-    const bool same =
-        store_->Favicon(row.guid, &stored) && Revision(stored) == revision;
-    if (!same && !store_->SetFavicon(row.guid, bitmap)) {
+    if (!IsStored(row.guid, revision) &&
+        !store_->SetFavicon(row.guid, bitmap)) {
       continue;  // Not marked as seen: the next send tries again.
     }
     seen_[key] = row.favicon;
@@ -1203,6 +1258,7 @@ void PinnedActions::SaveFavicons(const Where& where,
     icon.owner = where.profile_id + "|" + where.space_id + "|" + row.kind;
     icon.rev = revision;
     icon.bitmap = std::move(bitmap);
+    icon.database_asked = true;
     icons_.insert_or_assign(row.guid, std::move(icon));
   }
   for (auto it = seen_.begin(); it != seen_.end();) {

@@ -314,6 +314,10 @@ class FakeTabBackend : public TabBackend {
     *out = it->second;
     return true;
   }
+  int64_t QueryStoredFavicon(int64_t window, const std::string& url) override {
+    Record("dbfav " + std::to_string(window) + " " + url);
+    return answers_stored_favicons ? ++stored_favicon_request : 0;
+  }
   std::string SearchTabsJson(int64_t window) override {
     Record("searchtabs " + std::to_string(window));
     const auto it = search_json.find(window);
@@ -440,6 +444,9 @@ class FakeTabBackend : public TabBackend {
   std::map<int64_t, std::string> search_json;
   // The favicon the history has for a page URL; absent = none yet.
   std::map<std::string, FaviconBitmap> url_favicons;
+  // QueryStoredFavicon: the id of the last request; false: nothing is asked.
+  int64_t stored_favicon_request = 0;
+  bool answers_stored_favicons = true;
   // Whether the action methods report success.
   bool actions_succeed = true;
   bool moves_succeed = true;

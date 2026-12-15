@@ -602,6 +602,16 @@ class FakeShellHost : public phi_framework::PhiLinuxShellHost {
   }
   bool metrics_reporting = false;
   std::string metrics_client_id;
+  // Header rule 65: what was asked, "<window> <url>"; ids from 1, 0 for an
+  // empty address.
+  int64_t QueryStoredFavicon(int64_t window_id, const char* page_url) override {
+    if (!page_url || !*page_url) {
+      return 0;
+    }
+    stored_favicons_asked.push_back(std::to_string(window_id) + " " + page_url);
+    return static_cast<int64_t>(stored_favicons_asked.size());
+  }
+  std::vector<std::string> stored_favicons_asked;
   int metrics_reads = 0;
   bool PostToOverlay(phi_framework::ShellId shell,
                      const char* json_utf8) override {

@@ -1294,6 +1294,20 @@ void LinuxShellController::OnProfileDownloadEvent(const char* profile_id,
   downloads_pages_->OnProfileDownloadEvent(profile_id, guid, event, item_json);
 }
 
+void LinuxShellController::OnStoredFaviconReply(int64_t request_id,
+                                                const uint8_t* bgra,
+                                                int32_t width,
+                                                int32_t height) {
+  FaviconBitmap bitmap;
+  if (bgra && width > 0 && height > 0) {
+    bitmap.width = width;
+    bitmap.height = height;
+    bitmap.bgra.assign(bgra, bgra + static_cast<size_t>(width) *
+                                        static_cast<size_t>(height) * 4);
+  }
+  pinned_bookmarks_.OnStoredFavicon(request_id, bitmap);
+}
+
 void LinuxShellController::OnPagePanelReady(phi_framework::ShellId shell,
                                             int32_t panel) {
   peek_->OnPagePanelReady(shell, panel);

@@ -182,6 +182,9 @@ class PinnedActions {
     // The row shows a chosen icon or the open page's favicon: nothing to
     // resolve.
     bool shown_elsewhere = false;
+    // Compare the stored copy with the favicon database's: the row has no tab
+    // open, and its record keeps the icon of a page of one profile.
+    bool refresh = false;
     uint32_t stored = 0;  // Out: the revision, 0 for none.
   };
   // The icons of `subjects` of one kind of row ("" pinned cells, "bm"
@@ -237,6 +240,11 @@ class PinnedActions {
   // (OnWindowChanged, kFaviconReady): the records still without an icon ask
   // again, once each time and a few times in all.
   void OnFaviconReady();
+  // The answer to TabBackend::QueryStoredFavicon, not Valid() for none (Mac
+  // ProfileScopedFaviconRepository.loadFavicon, FaviconDataProvider.swift:
+  // 179-193). True when a row shows another icon now: the caller sends the
+  // views again.
+  bool OnStoredFavicon(int64_t request, const FaviconBitmap& bitmap);
   // A Browser closed: what is kept for it goes.
   void ForgetInstance(int64_t instance);
   // How many icons (and misses) are kept: a test's window on the bounds.
@@ -319,8 +327,16 @@ class PinnedActions {
     FaviconBitmap bitmap;
     uint32_t rev = 0;    // 0: none (a miss, kept so the store is read once).
     bool asked = false;  // Asked since the last event that may bring it.
+    // The favicon database was asked for this entry, or need not be: the open
+    // page's icon was just kept. `request`: the answer still to come, 0 none;
+    // `asked_by`: the Browser whose row it is for.
+    bool database_asked = false;
+    int64_t request = 0;
+    int64_t asked_by = 0;
   };
   void ResolveIcons(const Where& where, PinnedView* view);
+  // Whether the record's stored icon has the pixels of `revision`.
+  bool IsStored(const std::string& guid, uint32_t revision) const;
   void MoveToEnd(int64_t instance, int32_t tab);
   // The tab new tabs go before, 0 for the end of the strip (SetNewTabAnchor).
   int32_t NewTabAnchor(int64_t instance) const;
@@ -337,6 +353,9 @@ class PinnedActions {
                       const std::string& title,
                       int32_t anchor);
   std::map<std::string, Icon> icons_;  // By guid.
+  // The records whose icon OnStoredFavicon wrote in this run: never twice, so
+  // that no store and database that disagree for good make a write each time.
+  std::set<std::string> refresh_written_;
   // The tab favicon revision last looked at, by (Browser, tab).
   std::map<std::pair<int64_t, int32_t>, uint32_t> seen_;
   std::function<void(const std::string&)> problem_;

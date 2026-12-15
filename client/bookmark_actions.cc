@@ -279,6 +279,7 @@ BookmarkView BookmarkActions::View(const Where& where,
     subject.url = row.node.url;
     // The open page's favicon comes first.
     subject.shown_elsewhere = row.tab != 0 && row.favicon != 0;
+    subject.refresh = row.tab == 0;
     subjects.push_back(std::move(subject));
     owners.emplace_back(i, 0);
     // A split's other panes (Mac BookmarkCellView.swift:830-865): the

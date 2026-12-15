@@ -245,6 +245,7 @@ extern "C"
   delete g_shell;
   delete g_tab_backend;
   g_tab_backend = new phi_client::FrameworkTabBackend();
+  g_tab_backend->SetShellHost(host);
   g_shell = new phi_client::LinuxShellController(
       host, &phi_client::FindEmbeddedResource,
       phi_framework::kPhiFrameworkAbiVersion,

@@ -910,6 +910,30 @@ TEST(BookmarkActionsTest, ASplitRowGetsEachPanesIconByItsUrl) {
   EXPECT_TRUE(view.section.rows[1].pane_stored.empty());
 }
 
+// Mac BookmarkCellView.swift:781: a closed bookmark's stored icon is
+// compared with the favicon database's and replaced. A split's other panes
+// have no record to write to and are not asked for.
+TEST(BookmarkActionsTest, AClosedRowsStoredIconIsRefreshed) {
+  Fixture f;
+  BookmarkNode split = Mark("s", "", "https://a/");
+  split.panes = {{"https://b/", ""}};
+  f.store.Tree("S") = {split};
+  f.pins.favicons["s"] = SolidFavicon(16, 16, 9);
+  f.actions.View(At(), {}, "Space S");
+  EXPECT_EQ(f.backend.CountCalls("dbfav"), 1);
+  EXPECT_EQ(f.backend.CountCalls("dbfav 7 https://a/"), 1);
+  EXPECT_TRUE(f.pinned.OnStoredFavicon(1, SolidFavicon(32, 32, 50)));
+  EXPECT_EQ(f.pins.favicons["s"].bgra, SolidFavicon(32, 32, 50).bgra);
+}
+
+TEST(BookmarkActionsTest, AnOpenRowsStoredIconIsNotAskedFor) {
+  Fixture f;
+  f.store.Tree("S") = {Mark("a", "", "https://a/")};
+  f.pins.favicons["a"] = SolidFavicon(16, 16, 9);
+  f.actions.View(At(), {Tab(1, "https://a/", "a")}, "S");
+  EXPECT_EQ(f.backend.CountCalls("dbfav"), 0);
+}
+
 TEST(BookmarkActionsTest, AnOpenRowWithItsOwnFaviconNeedsNoStoredIcon) {
   Fixture f;
   f.store.Tree("S") = {Mark("a", "", "https://a/")};

@@ -427,6 +427,13 @@ void PinnedBookmarksUi::OnFaviconReady() {
   }
 }
 
+void PinnedBookmarksUi::OnStoredFavicon(int64_t request,
+                                        const FaviconBitmap& bitmap) {
+  if (pinned_ && pinned_->OnStoredFavicon(request, bitmap)) {
+    host_.RefreshAllTabs();
+  }
+}
+
 bool PinnedBookmarksUi::CloseSplitSavedInSidebar(phi_framework::ShellId shell,
                                                  int64_t instance,
                                                  int32_t tab) {

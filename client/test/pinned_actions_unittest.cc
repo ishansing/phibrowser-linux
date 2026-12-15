@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <set>
 #include <sstream>
+#include "client/pin_store.h"
 #include "client/pinned_tabs.h"
 #include "client/tab_backend.h"
 #include "client/tab_state.h"
@@ -1650,6 +1651,222 @@ TEST(PinnedIconTest, ComingBackToTheSavedUrlDoesNotKeepTheOtherPagesIcon) {
   f.backend.favicons[5] = SolidFavicon(16, 16, 71);
   f.actions.SaveFavicons(At(), f.actions.View(At(), {tab}));
   EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(16, 16, 71).bgra);
+}
+
+// --- A closed row's stored icon, refreshed from the favicon database ---------
+// Mac shows the stored copy, then always asks the database and takes an answer
+// that differs (FaviconDataProvider.swift:139-197,
+// PinnedTabItem.swift:648-663).
+
+TEST(StoredIconRefreshTest, AClosedCellShowsTheDatabasesIconWhenItDiffers) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  const uint32_t stored = f.actions.View(At(), {}).cells[0].stored;
+  EXPECT_NE(stored, 0u);  // The stored copy first.
+  EXPECT_EQ(f.backend.CountCalls("dbfav 7 https://a/"), 1);
+  EXPECT_TRUE(f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 50)));
+  EXPECT_NE(f.actions.View(At(), {}).cells[0].stored, stored);
+  EXPECT_EQ(f.actions.IconOf("A")->bgra, SolidFavicon(32, 32, 50).bgra);
+  EXPECT_EQ(f.backend.CountCalls("dbfav"), 1);   // Not per send.
+  EXPECT_EQ(f.backend.CountCalls("favurl"), 0);  // Nothing is downloaded.
+}
+
+TEST(StoredIconRefreshTest, AMissKeepsTheStoredCopyAndIsNotAskedAgain) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  const uint32_t stored = f.actions.View(At(), {}).cells[0].stored;
+  ASSERT_EQ(f.backend.CountCalls("dbfav"), 1);
+  EXPECT_FALSE(f.actions.OnStoredFavicon(1, FaviconBitmap()));
+  f.actions.OnFaviconReady();
+  EXPECT_EQ(f.actions.View(At(), {}).cells[0].stored, stored);
+  EXPECT_EQ(f.backend.CountCalls("dbfav"), 1);
+  EXPECT_EQ(f.backend.CountCalls("favurl"), 0);
+  EXPECT_EQ(Writes(f.store, "A"), 0);
+}
+
+// Mac updateTabFavicon after the show (FaviconDataProvider.swift:139-197).
+TEST(StoredIconRefreshTest, AnAnswerThatDiffersIsWrittenToTheRecord) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.actions.View(At(), {});
+  f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 50));
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(32, 32, 50).bgra);
+  EXPECT_EQ(Writes(f.store, "A"), 1);
+}
+
+TEST(StoredIconRefreshTest, TheSamePixelsChangeNothing) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(32, 32, 10);
+  const uint32_t stored = f.actions.View(At(), {}).cells[0].stored;
+  EXPECT_FALSE(f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 10)));
+  EXPECT_EQ(f.actions.View(At(), {}).cells[0].stored, stored);
+  EXPECT_EQ(Writes(f.store, "A"), 0);
+}
+
+// The record moves to another address and back: each address is asked for,
+// the record is written once in a run.
+TEST(StoredIconRefreshTest, ARecordIsWrittenOnceInARun) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.actions.View(At(), {});
+  f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 50));
+  f.store.records = {Rec("A", "https://b/")};
+  f.actions.View(At(), {});
+  ASSERT_EQ(f.backend.CountCalls("dbfav"), 2);
+  EXPECT_TRUE(f.actions.OnStoredFavicon(2, SolidFavicon(32, 32, 60)));
+  EXPECT_EQ(f.actions.IconOf("A")->bgra, SolidFavicon(32, 32, 60).bgra);
+  EXPECT_EQ(Writes(f.store, "A"), 1);
+}
+
+// Mac does not try a refused write again; the row shows the answer.
+TEST(StoredIconRefreshTest, ARefusedWriteStillShowsTheAnswer) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.store.succeed = false;
+  f.actions.View(At(), {});
+  EXPECT_TRUE(f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 50)));
+  EXPECT_EQ(f.actions.IconOf("A")->bgra, SolidFavicon(32, 32, 50).bgra);
+  f.actions.View(At(), {});
+  EXPECT_EQ(Writes(f.store, "A"), 1);
+}
+
+// Mac asks for a row with no stored icon too, and keeps what comes.
+TEST(StoredIconRefreshTest, ARowWithoutAStoredIconKeepsTheAnswer) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  EXPECT_EQ(f.actions.View(At(), {}).cells[0].stored, 0u);
+  EXPECT_TRUE(f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 50)));
+  EXPECT_NE(f.actions.View(At(), {}).cells[0].stored, 0u);
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(32, 32, 50).bgra);
+}
+
+// Mac allowsProfileScopedFaviconPersistence (Tab.swift:681, :1179): a pin every
+// profile shares is no one profile's to look up.
+TEST(StoredIconRefreshTest, APinOfTheWholeAppIsNotAskedFor) {
+  Fixture f;
+  f.store.scope = PinnedTabScope::kApp;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  EXPECT_NE(f.actions.View(At(), {}).cells[0].stored, 0u);
+  EXPECT_EQ(f.backend.CountCalls("dbfav"), 0);
+}
+
+TEST(StoredIconRefreshTest, AnOpenRowIsNotAskedFor) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  TabItem open = Tab(5, "https://a/", "A");  // No favicon yet: still open.
+  f.actions.View(At(), {open});
+  open.favicon = 4;
+  f.actions.View(At(), {open});
+  EXPECT_EQ(f.backend.CountCalls("dbfav"), 0);
+}
+
+// The answer comes after the row opened and its page's own icon was kept.
+TEST(StoredIconRefreshTest, TheOpenPagesIconWinsOverALateAnswer) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.actions.View(At(), {});
+  TabItem open = Tab(5, "https://a/", "A");
+  open.favicon = 4;
+  f.backend.favicons[5] = SolidFavicon(32, 32, 70);
+  f.actions.SaveFavicons(At(), f.actions.View(At(), {open}));
+  EXPECT_FALSE(f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 50)));
+  EXPECT_EQ(f.store.favicons["A"].bgra, SolidFavicon(32, 32, 70).bgra);
+  // Closed again: the copy just kept is this run's, nothing is asked.
+  f.actions.View(At(), {});
+  EXPECT_EQ(f.backend.CountCalls("dbfav"), 1);
+}
+
+// Mac cancels the load when the row is set up again (PinnedTabItem
+// .setupFavicon). Opened, and away from the saved page: nothing is kept, but
+// the question is void; closed again, the row asks anew.
+TEST(StoredIconRefreshTest, AnAnswerAfterTheRowOpenedIsDropped) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.actions.View(At(), {});
+  TabItem away = Tab(5, "https://elsewhere/", "A");
+  away.favicon = 4;
+  f.actions.View(At(), {away});
+  EXPECT_FALSE(f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 50)));
+  EXPECT_EQ(Writes(f.store, "A"), 0);
+  f.actions.View(At(), {});
+  ASSERT_EQ(f.backend.CountCalls("dbfav"), 2);
+  EXPECT_TRUE(f.actions.OnStoredFavicon(2, SolidFavicon(32, 32, 50)));
+  EXPECT_EQ(Writes(f.store, "A"), 1);
+}
+
+// The record is open in another Browser, away from the saved page: the row
+// that is not open here still gets its answer.
+TEST(StoredIconRefreshTest, ARowOpenInAnotherBrowserDoesNotVoidTheAnswer) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.actions.View(AtInstance(7), {});
+  TabItem away = Tab(5, "https://elsewhere/", "A");
+  away.favicon = 4;
+  f.actions.View(AtInstance(8), {away});
+  EXPECT_TRUE(f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 50)));
+  EXPECT_EQ(f.backend.CountCalls("dbfav"), 1);
+}
+
+TEST(StoredIconRefreshTest, AnAnswerAfterTheScopeBecameTheWholeAppIsDropped) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.actions.View(At(), {});
+  f.store.scope = PinnedTabScope::kApp;
+  f.actions.View(At(), {});
+  EXPECT_FALSE(f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 50)));
+  EXPECT_EQ(Writes(f.store, "A"), 0);
+}
+
+TEST(StoredIconRefreshTest, AnAnswerForAnotherAddressOrAGoneRowIsDropped) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/"), Rec("B", "https://b/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.store.favicons["B"] = SolidFavicon(16, 16, 20);
+  f.actions.View(At(), {});  // Requests 1 and 2.
+  f.store.records = {Rec("A", "https://moved/")};
+  f.actions.View(At(), {});
+  EXPECT_FALSE(f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 50)));
+  EXPECT_FALSE(f.actions.OnStoredFavicon(2, SolidFavicon(32, 32, 50)));
+  EXPECT_FALSE(f.actions.OnStoredFavicon(0, SolidFavicon(32, 32, 50)));
+  EXPECT_EQ(Writes(f.store, "A") + Writes(f.store, "B"), 0);
+}
+
+// Nothing was asked (0): no answer will come, and no send asks again.
+TEST(StoredIconRefreshTest, ARefusedAskIsNotRepeatedOnEverySend) {
+  Fixture f;
+  f.backend.answers_stored_favicons = false;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.actions.View(At(), {});
+  f.actions.View(At(), {});
+  EXPECT_EQ(f.backend.CountCalls("dbfav"), 1);
+  EXPECT_FALSE(f.actions.OnStoredFavicon(0, SolidFavicon(32, 32, 50)));
+}
+
+// The store's notice sends the views from inside the write, without the row.
+TEST(StoredIconRefreshTest, AWriteThatSendsTheViewsAgainIsSafe) {
+  Fixture f;
+  f.store.records = {Rec("A", "https://a/")};
+  f.store.favicons["A"] = SolidFavicon(16, 16, 10);
+  f.actions.View(At(), {});
+  f.store.on_favicon_written = [&f] {
+    f.store.records.clear();
+    f.actions.View(At(), {});
+  };
+  EXPECT_TRUE(f.actions.OnStoredFavicon(1, SolidFavicon(32, 32, 50)));
+  EXPECT_EQ(f.actions.IconOf("A"), nullptr);
 }
 
 // Finding 5: the record deleted while open in another Browser.

@@ -212,6 +212,9 @@ class PinnedBookmarksUi {
 
   // A favicon the framework was fetching has landed.
   void OnFaviconReady();
+  // The favicon database's answer (PinnedActions::OnStoredFavicon), not
+  // Valid() for none: every window is sent again when a row changed.
+  void OnStoredFavicon(int64_t request, const FaviconBitmap& bitmap);
   // The Browser `browser` is being rebuilt by session restore or the undo
   // stack: its first report with tabs is a restore's (BookmarkActions::View,
   // `restored`).

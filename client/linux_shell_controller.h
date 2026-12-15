@@ -1009,6 +1009,10 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
                               const char* guid,
                               int32_t event,
                               const char* item_json) override;
+  void OnStoredFaviconReply(int64_t request_id,
+                            const uint8_t* bgra,
+                            int32_t width,
+                            int32_t height) override;
   void OnPagePanelMessage(phi_framework::ShellId shell,
                           int32_t panel,
                           const char* json_utf8) override;

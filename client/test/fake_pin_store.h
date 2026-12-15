@@ -198,6 +198,9 @@ class FakePinStore : public PinStore {
       return false;
     }
     favicons[guid] = bitmap;
+    if (on_favicon_written) {
+      on_favicon_written();
+    }
     return true;
   }
   bool SetLastSeen(const std::string& guid) override {
@@ -322,6 +325,8 @@ class FakePinStore : public PinStore {
   PinnedTabScope scope = PinnedTabScope::kProfile;
   PinScopeChange change_result = PinScopeChange::kChanged;
   std::function<void()> on_change;
+  // Called inside SetFavicon, as the store's change notice may be.
+  std::function<void()> on_favicon_written;
   int counter = 0;
   int favicon_reads = 0;
   std::vector<std::string> calls;

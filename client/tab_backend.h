@@ -259,6 +259,12 @@ class TabBackend {
   virtual bool FaviconForUrl(int64_t window,
                              const std::string& url,
                              FaviconBitmap* out) = 0;
+  // Asks the favicon database of the window's profile for the icon stored for
+  // exactly `url`, anew on every call and never from the network. The request
+  // id; one PinnedActions::OnStoredFavicon follows from a later task. 0 and no
+  // answer when nothing was asked.
+  virtual int64_t QueryStoredFavicon(int64_t window,
+                                     const std::string& url) = 0;
   // SearchTabsDataJson(window): the profile's open tabs and recently closed
   // entries as the framework's JSON; "" without a framework.
   virtual std::string SearchTabsJson(int64_t window) = 0;

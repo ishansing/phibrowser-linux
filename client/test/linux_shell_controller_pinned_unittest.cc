@@ -844,6 +844,23 @@ TEST_F(PinnedTest, TheFetchedIconArrivesWithTheReadyEventNotWithOrdinarySends) {
   EXPECT_EQ(slice.find("\"stored\":0"), std::string::npos);
 }
 
+TEST_F(PinnedTest, AStoredIconsRefreshReachesThePage) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  source_.pins.favicons["A"] = SolidFavicon(16, 16, 10);
+  const ShellId shell = Start();
+  controller_.OnShellPageReady(shell);
+  const std::string before = LastPage(shell, "\"pinned\"");
+  ASSERT_GT(tabs_.stored_favicon_request, 0);
+  const FaviconBitmap fresh = SolidFavicon(32, 32, 50);
+  controller_.OnStoredFaviconReply(tabs_.stored_favicon_request,
+                                   fresh.bgra.data(), fresh.width,
+                                   fresh.height);
+  EXPECT_NE(LastPage(shell, "\"pinned\""), before);
+  EXPECT_EQ(source_.pins.favicons["A"].bgra, fresh.bgra);
+  // A miss and an answer no one asked for are harmless.
+  controller_.OnStoredFaviconReply(99, nullptr, 0, 0);
+}
+
 TEST_F(PinnedTest, TwoPhiWindowsWithTheRecordOpenWriteItsIconOnce) {
   source_.pins.records = {Rec("A", "https://two/")};
   tabs_.windows[100] = ThreeTabs();

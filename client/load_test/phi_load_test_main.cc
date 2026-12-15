@@ -167,6 +167,7 @@ class RecordingHost : public phi_framework::PhiLinuxShellHost {
   bool GetMetricsReporting(phi_framework::PhiStringSink*) override {
     return false;
   }
+  int64_t QueryStoredFavicon(int64_t, const char*) override { return 0; }
   bool ShowOverlayWithRegions(phi_framework::ShellId,
                               const phi_framework::PhiOverlayPlacement*,
                               const phi_framework::PhiShellRect*,

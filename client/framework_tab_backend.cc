@@ -448,6 +448,11 @@ bool FrameworkTabBackend::FaviconForUrl(int64_t window,
   return true;
 }
 
+int64_t FrameworkTabBackend::QueryStoredFavicon(int64_t window,
+                                                const std::string& url) {
+  return host_ ? host_->QueryStoredFavicon(window, url.c_str()) : 0;
+}
+
 std::string FrameworkTabBackend::SearchTabsJson(int64_t window) {
   if (!framework_) {
     return std::string();

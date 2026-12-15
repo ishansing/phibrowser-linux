@@ -9,11 +9,23 @@
 
 #include "client/tab_backend.h"
 #include "client/tab_state.h"
+#include "client/test/fake_shell_host.h"
 #include "client/test/json_equal.h"
 #include "gtest/gtest.h"
 
 namespace phi_client {
 namespace {
+
+// The database question is the Linux shell interface's, not the framework's.
+TEST(FrameworkTabBackendTest, AStoredFaviconIsAskedOfTheShellHost) {
+  FrameworkTabBackend backend;
+  EXPECT_EQ(backend.QueryStoredFavicon(7, "https://a/"), 0);
+  FakeShellHost host;
+  backend.SetShellHost(&host);
+  EXPECT_EQ(backend.QueryStoredFavicon(7, "https://a/"), 1);
+  EXPECT_EQ(host.stored_favicons_asked,
+            (std::vector<std::string>{"7 https://a/"}));
+}
 
 // Before OnFrameworkReady (and in the load test, which passes none) every
 // call fails safely.

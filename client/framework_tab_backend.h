@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
+#include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
 #include "client/tab_backend.h"
 
 namespace phi_client {
@@ -44,6 +45,8 @@ class FrameworkTabBackend final : public TabBackend {
   void SetFramework(phi_framework::PhiFramework* framework) {
     framework_ = framework;
   }
+  // The Linux shell interface, there from the start; null: no database answer.
+  void SetShellHost(phi_framework::PhiLinuxShellHost* host) { host_ = host; }
 
   bool Snapshot(int64_t window, TabsSnapshot* out) override;
   bool ActivateTab(int64_t window, int32_t tab) override;
@@ -149,12 +152,14 @@ class FrameworkTabBackend final : public TabBackend {
   bool FaviconForUrl(int64_t window,
                      const std::string& url,
                      FaviconBitmap* out) override;
+  int64_t QueryStoredFavicon(int64_t window, const std::string& url) override;
 
  private:
   // The JSON id list of a group call on `tabs`, widened to whole splits.
   std::string GroupCallIds(int64_t window, const std::vector<int32_t>& tabs);
 
   phi_framework::PhiFramework* framework_ = nullptr;
+  phi_framework::PhiLinuxShellHost* host_ = nullptr;
 };
 
 }  // namespace phi_client

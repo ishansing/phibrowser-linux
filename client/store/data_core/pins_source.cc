@@ -422,6 +422,36 @@ bool PinsSource::RemovePin(const std::string& guid,
       .has_value();
 }
 
+// Mac's Convert (DataCorePinStore.swift:448-458): one SetPinSplit naming the
+// unit as it stands, a pair by its partner, three or four by their panes in
+// pane order, with the layout set; "under `keep` every member takes the
+// layout of `id`; `clear` and `set` apply to every member" (phi_host.proto
+// SetPinSplit). A Pin alone is no unit: nothing is sent. The layout it already
+// has is Unchanged, true.
+bool PinsSource::SetPinUnitLayout(const std::string& guid,
+                                  const std::string& layout) {
+  const std::shared_ptr<const model::PinsView> view = View();
+  const model::PinView* row = view ? view->Find(guid) : nullptr;
+  if (!row || (row->partner.empty() && row->panes.empty())) {
+    return false;
+  }
+  host_v1::Command command;
+  host_v1::SetPinSplit& split =
+      command.kind.emplace<host_v1::Command::kSetPinSplit>();
+  split.id = row->id;
+  split.owner = PinOwnerOf(row->owner);
+  split.scope_generation = view->scope_generation;
+  if (row->panes.empty()) {
+    split.split.emplace<host_v1::SetPinSplit::kPartner>(row->partner);
+  } else {
+    split.split.emplace<host_v1::SetPinSplit::kPanes>().ids = row->panes;
+  }
+  split.layout.emplace().kind.emplace<host_v1::TextPatch::kSet>(layout);
+  return Write("SetPinUnitLayout", std::move(command),
+               {host_v1::Outcome::kChanged, host_v1::Outcome::kUnchanged})
+      .has_value();
+}
+
 // UpdatePinUrl and UpdatePin: the old store edits a Pin of the current
 // scope (the snapshot lists only those) and refuses an empty url
 // (phi_local_store.cc UpdatePin). "An absent member keeps its value"

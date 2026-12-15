@@ -1000,11 +1000,13 @@ TEST(PinnedMenu, ALivePinnedSplit) {
       BuildPinnedSplitMenu({Pane("l", 5), Pane("r", 6)}, true, 1, 2);
   EXPECT_EQ(menu.x, 1);
   EXPECT_EQ(menu.y, 2);
-  EXPECT_EQ(Ids(menu), (StrList{"unpin_split", "copy_pane:0", "copy_pane:1",
-                                "-", "close", "close_others"}));
-  EXPECT_EQ(Labels(menu),
-            (StrList{"Unpin Split", "Copy Left URL", "Copy Right URL", "-",
-                     "Close", "Close Other Tabs"}));
+  EXPECT_EQ(Ids(menu),
+            (StrList{"unpin_split", "copy_pane:0", "copy_pane:1", "-",
+                     "convert_split", "-", "close", "close_others"}));
+  EXPECT_EQ(
+      Labels(menu),
+      (StrList{"Unpin Split", "Copy Left URL", "Copy Right URL", "-",
+               "Convert to Vertical Split", "-", "Close", "Close Other Tabs"}));
   EXPECT_EQ(Find(menu.items, "copy_pane:0")->copy, "https://now/");
 }
 
@@ -1013,7 +1015,7 @@ TEST(PinnedMenu, AClosedStackedPinnedSplit) {
       {Pane("l", 0, "horizontal"), Pane("r", 0, "horizontal")}, false, 1, 2);
   EXPECT_EQ(Labels(menu),
             (StrList{"Unpin Split", "Copy Top URL", "Copy Bottom URL", "-",
-                     "Close Other Tabs"}));
+                     "Convert to Horizontal Split", "-", "Close Other Tabs"}));
   EXPECT_EQ(Find(menu.items, "copy_pane:1")->copy, "https://r/");
   EXPECT_FALSE(Find(menu.items, "close_others")->enabled);
 }
@@ -1026,7 +1028,8 @@ TEST(PinnedMenu, ALivePinnedSplitOfThreeOrFour) {
       {Pane("a", 5), Pane("b", 6), Pane("c", 7)}, true, 1, 2);
   EXPECT_EQ(Labels(three),
             (StrList{"Unpin Split", "Copy Pane 1 URL", "Copy Pane 2 URL",
-                     "Copy Pane 3 URL", "-", "Close", "Close Other Tabs"}));
+                     "Copy Pane 3 URL", "-", "Convert to Vertical Split", "-",
+                     "Close", "Close Other Tabs"}));
   EXPECT_EQ(Find(three.items, "copy_pane:2")->copy, "https://now/");
   const MenuSpec four = BuildPinnedSplitMenu(
       {Pane("a", 5, "horizontal"), Pane("b", 6, "horizontal"),
@@ -1034,8 +1037,11 @@ TEST(PinnedMenu, ALivePinnedSplitOfThreeOrFour) {
       true, 1, 2);
   EXPECT_EQ(Ids(four),
             (StrList{"unpin_split", "copy_pane:0", "copy_pane:1", "copy_pane:2",
-                     "copy_pane:3", "-", "close", "close_others"}));
+                     "copy_pane:3", "-", "convert_split", "-", "close",
+                     "close_others"}));
   EXPECT_EQ(Find(four.items, "copy_pane:3")->label, "Copy Pane 4 URL");
+  EXPECT_EQ(Find(four.items, "convert_split")->label,
+            "Convert to Horizontal Split");
 }
 
 TEST(PinnedMenu, APinnedSplitOfThreeOrFourPartlyOpen) {
@@ -1043,25 +1049,28 @@ TEST(PinnedMenu, APinnedSplitOfThreeOrFourPartlyOpen) {
       {Pane("a", 0), Pane("b", 0), Pane("c", 7)}, false, 1, 2);
   EXPECT_EQ(Labels(menu),
             (StrList{"Unpin Split", "Copy Pane 1 URL", "Copy Pane 2 URL",
-                     "Copy Pane 3 URL", "-", "Close", "Close Other Tabs"}));
+                     "Copy Pane 3 URL", "-", "Convert to Vertical Split", "-",
+                     "Close", "Close Other Tabs"}));
   EXPECT_EQ(Find(menu.items, "copy_pane:1")->copy, "https://b/");
   const MenuSpec four = BuildPinnedSplitMenu(
       {Pane("a", 5), Pane("b", 6), Pane("c", 7), Pane("d", 0)}, true, 1, 2);
   EXPECT_EQ(Ids(four),
             (StrList{"unpin_split", "copy_pane:0", "copy_pane:1", "copy_pane:2",
-                     "copy_pane:3", "-", "close", "close_others"}));
+                     "copy_pane:3", "-", "convert_split", "-", "close",
+                     "close_others"}));
 }
 
 TEST(PinnedMenu, AClosedPinnedSplitOfThreeOrFour) {
   const MenuSpec three = BuildPinnedSplitMenu(
       {Pane("a", 0), Pane("b", 0), Pane("c", 0)}, true, 1, 2);
-  EXPECT_EQ(Ids(three), (StrList{"unpin_split", "copy_pane:0", "copy_pane:1",
-                                 "copy_pane:2", "-", "close_others"}));
+  EXPECT_EQ(Ids(three),
+            (StrList{"unpin_split", "copy_pane:0", "copy_pane:1", "copy_pane:2",
+                     "-", "convert_split", "-", "close_others"}));
   const MenuSpec four = BuildPinnedSplitMenu(
       {Pane("a", 0), Pane("b", 0), Pane("c", 0), Pane("d", 0)}, true, 1, 2);
-  EXPECT_EQ(Ids(four),
-            (StrList{"unpin_split", "copy_pane:0", "copy_pane:1", "copy_pane:2",
-                     "copy_pane:3", "-", "close_others"}));
+  EXPECT_EQ(Ids(four), (StrList{"unpin_split", "copy_pane:0", "copy_pane:1",
+                                "copy_pane:2", "copy_pane:3", "-",
+                                "convert_split", "-", "close_others"}));
 }
 
 // A pair with one pane closed keeps Unpin Split and Close (Mac
@@ -1069,8 +1078,35 @@ TEST(PinnedMenu, AClosedPinnedSplitOfThreeOrFour) {
 TEST(PinnedMenu, APinnedPairWithAPaneClosed) {
   const MenuSpec menu =
       BuildPinnedSplitMenu({Pane("l", 5), Pane("r", 0)}, true, 1, 2);
-  EXPECT_EQ(Ids(menu), (StrList{"unpin_split", "copy_pane:0", "copy_pane:1",
-                                "-", "close", "close_others"}));
+  EXPECT_EQ(Ids(menu),
+            (StrList{"unpin_split", "copy_pane:0", "copy_pane:1", "-",
+                     "convert_split", "-", "close", "close_others"}));
+}
+
+// Convert on a pinned split (Mac Tab+Sidebar.swift:255-263 live, :283-293
+// closed): titled from the live split's layout while the first pane is in
+// one (:198, liveGroup), else from the stored layout; "Vertical" while side
+// by side, "Horizontal" while stacked (:256-258, :286-288). The copy rows
+// follow the same layout (:150-155).
+TEST(PinnedMenu, ConvertIsTitledFromTheLiveSplitElseTheRecords) {
+  const MenuSpec closed = BuildPinnedSplitMenu(
+      {Pane("a", 0, "horizontal"), Pane("b", 0, "horizontal"),
+       Pane("c", 0, "horizontal")},
+      true, 1, 2);
+  EXPECT_EQ(Find(closed.items, "convert_split")->label,
+            "Convert to Horizontal Split");
+  const MenuSpec live_side_by_side = BuildPinnedSplitMenu(
+      {Pane("l", 5, "horizontal"), Pane("r", 6, "horizontal")}, true, 1, 2,
+      /*live_horizontal=*/false);
+  EXPECT_EQ(Find(live_side_by_side.items, "convert_split")->label,
+            "Convert to Vertical Split");
+  EXPECT_EQ(Find(live_side_by_side.items, "copy_pane:0")->label,
+            "Copy Left URL");
+  const MenuSpec live_stacked = BuildPinnedSplitMenu(
+      {Pane("a", 5), Pane("b", 6), Pane("c", 0), Pane("d", 8)}, true, 1, 2,
+      /*live_horizontal=*/true);
+  EXPECT_EQ(Find(live_stacked.items, "convert_split")->label,
+            "Convert to Horizontal Split");
 }
 
 // Mac Tab+Sidebar.swift:72-76: off the record there is no pin row at all.

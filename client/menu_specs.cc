@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -775,7 +776,8 @@ MenuSpec BuildPinnedMenu(const PinCell& cell,
 MenuSpec BuildPinnedSplitMenu(const std::vector<PinCell>& panes,
                               bool has_normal_tabs,
                               int x,
-                              int y) {
+                              int y,
+                              std::optional<bool> live_horizontal) {
   MenuSpec menu;
   menu.x = x;
   menu.y = y;
@@ -789,10 +791,12 @@ MenuSpec BuildPinnedSplitMenu(const std::vector<PinCell>& panes,
   // Unpin Split, open or closed (Mac Tab+Sidebar.swift:79-97).
   menu.items.push_back(Item(menu_id::kUnpinSplit,
                             i18n::T("sidebar.tabContextMenu.unpinLiveSplit")));
-  // Mac's labels (Tab+Sidebar.swift:156-177), the layout the records keep
+  // Mac's labels (Tab+Sidebar.swift:156-177) and Convert's (:255-263,
+  // :283-293) read the live split's layout, else the one the records keep
   // (:150-155, `?? .vertical`).
   TabSplit split;
-  split.horizontal = panes.front().record.layout == "horizontal";
+  split.horizontal =
+      live_horizontal.value_or(panes.front().record.layout == "horizontal");
   for (const PinCell& pane : panes) {
     split.tabs.push_back(pane.tab);
   }
@@ -804,6 +808,14 @@ MenuSpec BuildPinnedSplitMenu(const std::vector<PinCell>& panes,
     copy.copy = CopyLinkText(panes[slot].Url());
     menu.items.push_back(std::move(copy));
   }
+  menu.items.push_back(Separator());
+  // After the copy rows' separator, before Close (Mac :194, :255-294); the
+  // other split rows Mac refuses on a pinned split (:205-209, :265-273).
+  menu.items.push_back(
+      Item(menu_id::kConvertSplit,
+           split.horizontal
+               ? i18n::T("sidebar.tabContextMenu.convertToHorizontalSplit")
+               : i18n::T("sidebar.tabContextMenu.convertToVerticalSplit")));
   menu.items.push_back(Separator());
   // Close while a pane is open, for every pane count (Mac :461-464 asks of
   // the first pane only).

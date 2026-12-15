@@ -1142,6 +1142,40 @@ TEST_P(SpaceSourceContractTest, APinnedSplitIsOneUnitOfRecords) {
                   .empty());
 }
 
+// Convert on a pinned split (Mac updatePinnedSplitLayout,
+// BrowserState+Split.swift:1353-1360; the data core's SetPinSplit of the
+// unit as it stands, DataCorePinStore.swift:448-458): both records of the
+// pair take the new layout in one call, members and order kept, across a
+// reopen. A record in no unit is refused and keeps what it had.
+TEST_P(SpaceSourceContractTest, APinnedSplitTakesANewLayoutWhole) {
+  std::string c;
+  std::vector<std::string> ab;
+  {
+    auto source = Open();
+    PinStore* pins = source->Pins();
+    c = pins->CreatePin("Default", "SPACE-A", "https://c/", "C");
+    ab = pins->CreatePinUnit("Default", "SPACE-A",
+                             {{"https://a/", "A"}, {"https://b/", "B"}},
+                             "vertical", std::nullopt);
+    ASSERT_EQ(ab.size(), 2u);
+    EXPECT_TRUE(pins->SetPinUnitLayout(ab[1], "horizontal"));
+    EXPECT_FALSE(pins->SetPinUnitLayout(c, "horizontal"));
+    EXPECT_FALSE(pins->SetPinUnitLayout("no-such-pin", "horizontal"));
+  }
+  auto source = Open();
+  const std::vector<PinRecord> list =
+      source->Pins()->Pins("Default", "SPACE-A");
+  ASSERT_EQ(list.size(), 3u);
+  EXPECT_EQ(list[0].guid, c);
+  EXPECT_TRUE(list[0].unit.empty());
+  EXPECT_EQ(list[0].layout, "");
+  for (size_t i = 0; i < 2; ++i) {
+    EXPECT_EQ(list[1 + i].guid, ab[i]);
+    EXPECT_EQ(list[1 + i].unit, ab);
+    EXPECT_EQ(list[1 + i].layout, "horizontal");
+  }
+}
+
 // A pinned split that takes the place of one just freed (Mac
 // demotePinnedSplitLeavingPlaceholder, BrowserState+Split.swift:1755-1759,
 // the place as the core's CreatePins.index, PinStore.swift:163-176): the

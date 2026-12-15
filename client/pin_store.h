@@ -98,6 +98,13 @@ class PinStore {
   virtual bool RemovePin(const std::string& guid,
                          const std::string& profile_id,
                          const std::string& space_id) = 0;
+  // Convert on a pinned split (Mac updatePinnedSplitLayout,
+  // BrowserState+Split.swift:1353-1360): the unit of the record `guid`, its
+  // members in their order, takes `layout` ("vertical" side by side,
+  // "horizontal" stacked) in one write. False, and nothing written, for a
+  // record in no unit or no record.
+  virtual bool SetPinUnitLayout(const std::string& guid,
+                                const std::string& layout) = 0;
   // Replace Saved URL with Current.
   virtual bool UpdatePinUrl(const std::string& guid,
                             const std::string& url) = 0;

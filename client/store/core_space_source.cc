@@ -234,6 +234,16 @@ class CoreSpaceSource final : public SpaceSource,
                  const std::string& space_id) override {
     return store_.is_open() && store_.RemovePin(guid, profile_id, space_id);
   }
+  // This store's unit is a pair: both rows take the layout.
+  bool SetPinUnitLayout(const std::string& guid,
+                        const std::string& layout) override {
+    const std::optional<ActivePinRecord> found = ActivePin(guid);
+    if (!found || found->record.unit.size() != 2) {
+      return false;
+    }
+    const std::vector<std::string>& unit = found->record.unit;
+    return store_.SetPinSplitLayout(unit[0], unit[1], layout);
+  }
   // The row's own owner: it is of the current scope exactly when it is one
   // of that owner's records now (a row of another level, or a backup a
   // change of scope left, is not; the core's BelongsTo is its own).

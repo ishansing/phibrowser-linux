@@ -71,6 +71,8 @@ class PinsSource final : public PinStore {
   bool RemovePin(const std::string& guid,
                  const std::string& profile_id,
                  const std::string& space_id) override;
+  bool SetPinUnitLayout(const std::string& guid,
+                        const std::string& layout) override;
   bool UpdatePinUrl(const std::string& guid, const std::string& url) override;
   bool UpdatePin(const std::string& guid,
                  const std::string& url,

@@ -702,6 +702,71 @@ TEST_F(PinnedSplitOfThreeUiTest, UnpinSplitOnTheClosedCell) {
   EXPECT_EQ(host_.tabs.CountCalls("split 100"), 1);
 }
 
+// Convert on the cell of a live pinned split of three (Mac
+// Tab+Sidebar.swift:255-263): the row reads the live split's layout; the
+// choice writes the unit, then lays the split out; the pass after it does
+// neither again.
+TEST_F(PinnedSplitOfThreeUiTest, ConvertOnTheCellOfALiveSplit) {
+  PinnedAndOpen();
+  TabSplit split;
+  split.id = "s1";
+  split.tabs = {5, 6, 7};
+  host_.splits[kShell] = {split};
+  host_.tabs.windows[100].items = host_.raw_tabs[kShell];
+  host_.tabs.windows[100].splits = {split};
+  RunPass(host_.raw_tabs[kShell]);
+  host_.tabs.calls.clear();
+  Choose("a", "");
+  EXPECT_NE(port_.posts.back().json.find("Convert to Vertical Split"),
+            std::string::npos);
+  Choose("a", "convert_split");
+  for (const PinRecord& record : spaces_.counted_pins.records) {
+    EXPECT_EQ(record.layout, "horizontal");
+  }
+  EXPECT_EQ(host_.tabs.CountCalls("layout 100 s1 horizontal"), 1);
+  host_.tabs.windows[100].splits[0].horizontal = true;
+  host_.splits[kShell][0].horizontal = true;
+  RunPass(host_.raw_tabs[kShell]);
+  EXPECT_EQ(host_.tabs.CountCalls("layout"), 1);
+  Choose("a", "");
+  EXPECT_NE(port_.posts.back().json.find("Convert to Horizontal Split"),
+            std::string::npos);
+}
+
+// The records of a live pinned split come to hold another layout (another
+// device converted it): the pass lays the split out that way and writes
+// nothing (Mac reconcilePinnedSplitPartners, BrowserState+Split.swift:
+// 1432-1443).
+TEST_F(PinnedSplitOfThreeUiTest, APassAdoptsALayoutThatLanded) {
+  PinnedAndOpen();
+  TabSplit split;
+  split.id = "s1";
+  split.tabs = {5, 6, 7};
+  host_.tabs.windows[100].items = host_.raw_tabs[kShell];
+  host_.tabs.windows[100].splits = {split};
+  RunPass(host_.raw_tabs[kShell]);
+  for (PinRecord& record : spaces_.counted_pins.records) {
+    record.layout = "horizontal";
+  }
+  const size_t writes = spaces_.counted_pins.calls.size();
+  host_.tabs.calls.clear();
+  RunPass(host_.raw_tabs[kShell]);
+  EXPECT_EQ(host_.tabs.CountCalls("layout 100 s1 horizontal"), 1);
+  EXPECT_EQ(spaces_.counted_pins.calls.size(), writes);
+}
+
+// Convert on the closed cell changes only the records (Mac
+// convertClosedPinnedSplitLayout, Tab+Sidebar.swift:1257-1262).
+TEST_F(PinnedSplitOfThreeUiTest, ConvertOnTheClosedCell) {
+  PinnedAndOpen();
+  host_.raw_tabs[kShell] = {Tab(3, "https://x/")};
+  RunPass(host_.raw_tabs[kShell]);
+  host_.tabs.calls.clear();
+  Choose("b", "convert_split");
+  EXPECT_EQ(spaces_.counted_pins.records[0].layout, "horizontal");
+  EXPECT_EQ(host_.tabs.CountCalls("layout"), 0);
+}
+
 TEST_F(PinnedBookmarksUiTest, ALateMenuResultOfAGoneWindowDoesNothing) {
   RunPass(Tabs());
   PageAction menu;

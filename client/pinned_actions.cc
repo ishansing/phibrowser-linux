@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <set>
 #include <utility>
@@ -760,6 +761,117 @@ bool PinnedActions::FreeSplitForNewPane(const Where& where,
   return true;
 }
 
+bool PinnedActions::ConvertPinnedSplit(const Where& where,
+                                       const std::string& guid,
+                                       bool horizontal) {
+  if (!store_) {
+    return false;
+  }
+  const std::vector<PinRecord> records =
+      store_->Pins(where.profile_id, where.space_id);
+  const PinRecord* record = Find(records, guid);
+  if (!record || UnitOf(records, *record).empty()) {
+    return false;
+  }
+  // The store first, the split second (as a split bookmark's convert): a
+  // pass in between finds the records changed and the split as it last saw
+  // it, so it lays the split out the new way, never the old one back.
+  if (!store_->SetPinUnitLayout(guid, horizontal ? "horizontal" : "vertical")) {
+    if (problem_) {
+      problem_("the pinned split's layout could not be saved");
+    }
+    return false;
+  }
+  FollowSplitLayouts(where);
+  return true;
+}
+
+void PinnedActions::FollowSplitLayouts(const Where& where,
+                                       const PinnedView& view) {
+  if (std::none_of(view.cells.begin(), view.cells.end(),
+                   [](const PinCell& cell) {
+                     return cell.tab != 0 && !cell.record.unit.empty();
+                   })) {
+    split_layouts_.erase(where.instance);
+    return;
+  }
+  FollowSplitLayouts(where);
+}
+
+void PinnedActions::FollowSplitLayouts(const Where& where) {
+  TabsSnapshot now;
+  if (!store_ || where.instance == 0 ||
+      !backend_->Snapshot(where.instance, &now)) {
+    return;
+  }
+  const std::vector<PinRecord> records =
+      store_->Pins(where.profile_id, where.space_id);
+  // Copied: the calls below re-enter.
+  const std::map<std::string, bool> seen = split_layouts_[where.instance];
+  std::map<std::string, bool> next;
+  for (const TabSplit& split : now.splits) {
+    next[split.id] = split.horizontal;
+    // The record each pane is bound to (its mark resolved as the pinned
+    // view resolves it), every one of the same whole unit; a pane bound to
+    // none makes an ordinary split (Mac reconcilePinnedSplitPartners,
+    // BrowserState+Split.swift:1407-1411).
+    std::vector<const PinRecord*> bound;
+    std::vector<const PinRecord*> unit;
+    for (int32_t id : split.tabs) {
+      const TabItem* pane = FindTab(now.items, id);
+      const std::string guid =
+          !pane || pane->tag.empty() || IsPeekMarker(pane->tag)
+              ? std::string()
+              : Resolve(where, pane->tag);
+      const PinRecord* record = guid.empty() ? nullptr : Find(records, guid);
+      if (record && unit.empty()) {
+        unit = UnitOf(records, *record);
+      }
+      if (!record ||
+          std::find(unit.begin(), unit.end(), record) == unit.end()) {
+        bound.clear();
+        break;
+      }
+      bound.push_back(record);
+    }
+    if (bound.empty()) {
+      continue;
+    }
+    const bool stored = bound.front()->layout == "horizontal";
+    // One layout every bound record holds (a landing may have written some
+    // members only, BrowserState+Split.swift:1428-1443).
+    const bool agree =
+        std::all_of(bound.begin(), bound.end(), [stored](const PinRecord* r) {
+          return (r->layout == "horizontal") == stored;
+        });
+    const auto last = seen.find(split.id);
+    if (last != seen.end() && last->second != split.horizontal) {
+      // Laid out anew by the framework since the last pass: stored, as Mac
+      // stores a layout change it is told of (handleSplitVisualsChanged,
+      // BrowserState+Split.swift:653-663). A refused write leaves the
+      // records as they were; the next pass lays the split out their way,
+      // as Mac's reconcile does once its write is no longer in flight
+      // (:1466-1472).
+      if (agree && stored == split.horizontal) {
+        continue;
+      }
+      const bool saved = store_->SetPinUnitLayout(
+          bound.front()->guid, split.horizontal ? "horizontal" : "vertical");
+      if (!saved && problem_) {
+        problem_("the pinned split's new layout could not be saved");
+      }
+      continue;
+    }
+    // The records hold another layout: adopted, nothing written (Mac
+    // adoptStoredPinnedSplitLayout, BrowserState+Split.swift:873-882).
+    if (agree && stored != split.horizontal &&
+        backend_->SetSplitLayout(where.instance, split.id, stored)) {
+      next[split.id] = stored;
+    }
+  }
+  split_layouts_[where.instance] = std::move(next);
+}
+
 bool PinnedActions::CloseSplitSavedInSidebar(const Where& where,
                                              const std::vector<TabItem>& tabs,
                                              int32_t tab) {
@@ -919,6 +1031,7 @@ void PinnedActions::ForgetInstance(int64_t instance) {
   bound_.erase(instance);
   kept_.erase(instance);
   seen_in_.erase(instance);
+  split_layouts_.erase(instance);
   opening_.erase(instance);
   for (auto it = seen_.begin(); it != seen_.end();) {
     it = it->first.first == instance ? seen_.erase(it) : std::next(it);

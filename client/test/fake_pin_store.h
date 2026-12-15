@@ -123,6 +123,31 @@ class FakePinStore : public PinStore {
     }
     return false;
   }
+  // As the core's SetPinSplit of the unit as it stands: every member takes
+  // `layout`. Refused with `succeed` or `layout_succeeds` false, and for a
+  // record in no unit.
+  bool SetPinUnitLayout(const std::string& guid,
+                        const std::string& layout) override {
+    calls.push_back("layout " + guid + " " + layout);
+    if (!succeed || !layout_succeeds) {
+      return false;
+    }
+    std::vector<std::string> unit;
+    for (const PinRecord& r : records) {
+      if (r.guid == guid) {
+        unit = r.unit;
+      }
+    }
+    if (unit.size() < 2) {
+      return false;
+    }
+    for (PinRecord& r : records) {
+      if (std::find(unit.begin(), unit.end(), r.guid) != unit.end()) {
+        r.layout = layout;
+      }
+    }
+    return true;
+  }
   bool UpdatePinUrl(const std::string& guid, const std::string& url) override {
     calls.push_back("url " + guid + " " + url);
     for (PinRecord& r : records) {
@@ -271,6 +296,8 @@ class FakePinStore : public PinStore {
   bool succeed = true;
   // CreatePinUnit alone refuses.
   bool unit_succeeds = true;
+  // SetPinUnitLayout alone refuses.
+  bool layout_succeeds = true;
   // RemovePinUnit of these guids refuses.
   std::set<std::string> remove_refused;
   // What MaxPinUnitPanes answers.

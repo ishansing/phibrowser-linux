@@ -1629,6 +1629,59 @@ TEST_F(DataCoreSourceTest, UnitsOfTwoThreeAndFourComeBackWhole) {
   EXPECT_EQ(4u, pins->Pins("Default", "default-space").size());
 }
 
+// Convert on a pinned split of three and of four on the real core (Mac
+// updatePinnedSplitLayout, BrowserState+Split.swift:1353-1360, sends
+// SetPinSplit for the unit as it stands with the new layout,
+// DataCorePinStore.swift:448-458): every member reads back with the new
+// layout after a reopen, the members and their order unchanged; a single
+// Pin is refused and keeps no layout.
+TEST_F(DataCoreSourceTest, AUnitOfThreeOrFourTakesANewLayoutWhole) {
+  std::string solo;
+  std::vector<std::string> three;
+  std::vector<std::string> four;
+  const auto panes = [](const char* prefix, int count) {
+    std::vector<PinStore::PinPane> list;
+    for (int i = 0; i < count; ++i) {
+      const std::string name = prefix + std::to_string(i);
+      list.push_back({"http://127.0.0.1/" + name, name});
+    }
+    return list;
+  };
+  {
+    std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
+    ASSERT_EQ(StoreOpenFailure::kNone, source->OpenFailure());
+    PinStore* pins = source->Pins();
+    solo =
+        pins->CreatePin("Default", "default-space", "http://127.0.0.1/s", "S");
+    three = pins->CreatePinUnit("Default", "default-space", panes("t", 3),
+                                "vertical", std::nullopt);
+    four = pins->CreatePinUnit("Default", "default-space", panes("f", 4),
+                               "horizontal", std::nullopt);
+    ASSERT_EQ(3u, three.size());
+    ASSERT_EQ(4u, four.size());
+    EXPECT_TRUE(pins->SetPinUnitLayout(three[2], "horizontal"));
+    EXPECT_TRUE(pins->SetPinUnitLayout(four[0], "vertical"));
+    EXPECT_FALSE(pins->SetPinUnitLayout(solo, "horizontal"));
+  }
+  std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
+  const std::vector<PinRecord> list =
+      source->Pins()->Pins("Default", "default-space");
+  ASSERT_EQ(8u, list.size());
+  EXPECT_EQ(solo, list[0].guid);
+  EXPECT_TRUE(list[0].unit.empty());
+  EXPECT_EQ("", list[0].layout);
+  size_t at = 1;
+  for (const auto& [unit, layout] :
+       std::vector<std::pair<std::vector<std::string>, std::string>>{
+           {three, "horizontal"}, {four, "vertical"}}) {
+    for (size_t i = 0; i < unit.size(); ++i, ++at) {
+      EXPECT_EQ(unit[i], list[at].guid);
+      EXPECT_EQ(unit, list[at].unit);
+      EXPECT_EQ(layout, list[at].layout);
+    }
+  }
+}
+
 // A unit that takes the place of one just freed (Mac
 // demotePinnedSplitLeavingPlaceholder, BrowserState+Split.swift:1755-1759,
 // sent as CreatePins.index, DataCorePins.swift:167-174): a unit of three

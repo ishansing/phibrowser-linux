@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <set>
+#include <sstream>
 #include "client/pinned_tabs.h"
 #include "client/tab_backend.h"
 #include "client/tab_state.h"
@@ -2321,6 +2322,307 @@ TEST(PinnedActionsTest, FreeingASplitThatIsNotAPinnedUnit) {
     EXPECT_TRUE(f.store.calls.empty());
     EXPECT_TRUE(f.backend.calls.empty());
   }
+}
+
+// --- The layout of a pinned split ---
+
+namespace {
+
+// The Browser as the framework holds it: a layout call lays the split out
+// before it returns (the framework's UpdateSplitView changes the strip
+// model at once), so the next snapshot shows it.
+struct LayoutFixture : Fixture {
+  LayoutFixture(std::vector<TabItem> tabs, std::vector<TabSplit> splits) {
+    backend.windows[7].items = std::move(tabs);
+    backend.windows[7].splits = std::move(splits);
+    backend.on_call = [this](const std::string& call) {
+      std::istringstream in(call);
+      std::string verb;
+      int64_t window = 0;
+      std::string split;
+      std::string layout;
+      in >> verb >> window >> split >> layout;
+      if (verb != "layout" || !backend.actions_succeed) {
+        return;
+      }
+      for (TabSplit& live : backend.windows[window].splits) {
+        if (live.id == split) {
+          live.horizontal = layout == "horizontal";
+        }
+      }
+    };
+  }
+  // The refresh pass of the Browser (after each send of the tab lists).
+  void Pass() { actions.FollowSplitLayouts(At()); }
+  // The framework lays the split out by itself (the agent channel, say).
+  void LayOut(const char* split, bool horizontal) {
+    for (TabSplit& live : backend.windows[7].splits) {
+      if (live.id == split) {
+        live.horizontal = horizontal;
+      }
+    }
+  }
+  int LayoutCalls() const { return backend.CountCalls("layout"); }
+  int StoreWrites() const {
+    return static_cast<int>(std::count_if(
+        store.calls.begin(), store.calls.end(),
+        [](const std::string& call) { return call.rfind("layout", 0) == 0; }));
+  }
+};
+
+std::vector<TabItem> PanesOf(const std::vector<std::string>& guids) {
+  std::vector<TabItem> tabs;
+  for (size_t i = 0; i < guids.size(); ++i) {
+    tabs.push_back(Pane(static_cast<int>(5 + i),
+                        ("https://" + guids[i] + "/").c_str(), "s1",
+                        guids[i].c_str()));
+  }
+  return tabs;
+}
+
+std::vector<int32_t> IdsOf(const std::vector<TabItem>& tabs) {
+  std::vector<int32_t> ids;
+  ids.reserve(tabs.size());
+  for (const TabItem& tab : tabs) {
+    ids.push_back(tab.id);
+  }
+  return ids;
+}
+
+}  // namespace
+
+// Convert on a live pinned split (Mac updateSplitLayout,
+// BrowserState+Split.swift:866-871, persistRepresentedSplitLayout
+// :1014-1020): the unit is written first, in one call, then the live split
+// takes the layout; the passes after it make no call and no write.
+TEST(PinnedActionsTest, ConvertOnALivePinnedSplitWritesTheUnitThenLaysItOut) {
+  for (const std::vector<std::string>& guids :
+       {std::vector<std::string>{"a", "b"},
+        std::vector<std::string>{"a", "b", "c"},
+        std::vector<std::string>{"a", "b", "c", "d"}}) {
+    const std::vector<TabItem> tabs = PanesOf(guids);
+    LayoutFixture f(tabs, {Split("s1", IdsOf(tabs))});
+    f.store.records = Unit(guids);
+    f.Pass();
+    // The store has been written when the split is laid out.
+    size_t written_before_layout = 0;
+    f.backend.on_call = [&, inner = f.backend.on_call](const std::string& c) {
+      if (c.rfind("layout", 0) == 0) {
+        written_before_layout = f.store.calls.size();
+      }
+      inner(c);
+    };
+    EXPECT_TRUE(f.actions.ConvertPinnedSplit(At(), "b", /*horizontal=*/true));
+    EXPECT_EQ(written_before_layout, 1u);
+    EXPECT_EQ(f.store.calls, (std::vector<std::string>{"layout b horizontal"}));
+    EXPECT_EQ(f.backend.CountCalls("layout 7 s1 horizontal"), 1);
+    for (const PinRecord& record : f.store.records) {
+      EXPECT_EQ(record.layout, "horizontal");
+    }
+    f.Pass();
+    f.Pass();
+    EXPECT_EQ(f.LayoutCalls(), 1);
+    EXPECT_EQ(f.StoreWrites(), 1);
+  }
+}
+
+// The store refuses: no layout call, the records as they were, the problem
+// told once; the passes after it change nothing either. Choice: Mac's store
+// refuses with no message (PinStore.swift:364-377) and its split is laid
+// out first (BrowserState+Split.swift:866-871); here the store goes first
+// and a refusal is reported, as the other pinned writes are.
+TEST(PinnedActionsTest, ARefusedConvertChangesNothing) {
+  const std::vector<TabItem> tabs = PanesOf({"a", "b", "c"});
+  LayoutFixture f(tabs, {Split("s1", IdsOf(tabs))});
+  f.store.records = Unit({"a", "b", "c"});
+  f.store.layout_succeeds = false;
+  std::vector<std::string> problems;
+  f.actions.SetProblemSink(
+      [&](const std::string& problem) { problems.push_back(problem); });
+  f.Pass();
+  EXPECT_FALSE(f.actions.ConvertPinnedSplit(At(), "a", /*horizontal=*/true));
+  EXPECT_EQ(f.LayoutCalls(), 0);
+  EXPECT_EQ(f.store.records[0].layout, "vertical");
+  EXPECT_EQ(problems.size(), 1u);
+  f.Pass();
+  EXPECT_EQ(f.LayoutCalls(), 0);
+}
+
+// Convert on a closed cell (Mac convertClosedPinnedSplitLayout,
+// Tab+Sidebar.swift:1257-1262): only the records change; the next press
+// opens the split in the new layout.
+TEST(PinnedActionsTest, ConvertOnAClosedPinnedSplitChangesOnlyTheRecords) {
+  LayoutFixture f({Tab(1, "https://x/", "", true)}, {});
+  f.store.records = Unit({"a", "b", "c"});
+  EXPECT_TRUE(f.actions.ConvertPinnedSplit(At(), "a", /*horizontal=*/true));
+  EXPECT_EQ(f.LayoutCalls(), 0);
+  EXPECT_EQ(f.store.records[2].layout, "horizontal");
+  f.actions.Click(At(), {Tab(1, "https://x/", "", true)}, "a");
+  EXPECT_EQ(f.backend.CountCalls("split 7 9000 9001"), 1);
+  EXPECT_EQ(f.backend.CountCalls("layout 7 s1 horizontal"), 1);
+}
+
+// A record in no unit is no pinned split: nothing is written (Mac offers
+// Convert only with a split membership, Tab+Sidebar.swift:198, :283).
+TEST(PinnedActionsTest, ConvertOnASinglePinWritesNothing) {
+  LayoutFixture f({}, {});
+  f.store.records = {Rec("A", "https://a/")};
+  EXPECT_FALSE(f.actions.ConvertPinnedSplit(At(), "A", true));
+  EXPECT_TRUE(f.store.calls.empty());
+}
+
+// Partly open: the live split of the open panes takes the new layout too
+// (Mac adopts what its records hold into a live pinned split,
+// BrowserState+Split.swift:1432-1443, once its write has landed).
+TEST(PinnedActionsTest, ConvertOnAPartlyOpenUnitLaysOutItsLiveSplit) {
+  const std::vector<TabItem> tabs = PanesOf({"b", "c"});
+  LayoutFixture f(tabs, {Split("s1", IdsOf(tabs))});
+  f.store.records = Unit({"a", "b", "c"});
+  EXPECT_TRUE(f.actions.ConvertPinnedSplit(At(), "a", /*horizontal=*/true));
+  EXPECT_EQ(f.backend.CountCalls("layout 7 s1 horizontal"), 1);
+  f.Pass();
+  EXPECT_EQ(f.LayoutCalls(), 1);
+  EXPECT_EQ(f.StoreWrites(), 1);
+}
+
+// The framework lays a live pinned split out anew (Mac
+// handleSplitVisualsChanged, BrowserState+Split.swift:653-663: written only
+// when the layout changed): the unit is written once with it, and the
+// passes after it neither write nor lay out.
+TEST(PinnedActionsTest, ALayoutTheFrameworkReportsIsStoredOnce) {
+  const std::vector<TabItem> tabs = PanesOf({"a", "b", "c"});
+  LayoutFixture f(tabs, {Split("s1", IdsOf(tabs))});
+  f.store.records = Unit({"a", "b", "c"});
+  f.Pass();
+  EXPECT_EQ(f.StoreWrites(), 0);
+  f.LayOut("s1", true);
+  f.Pass();
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"layout a horizontal"}));
+  EXPECT_EQ(f.store.records[1].layout, "horizontal");
+  f.Pass();
+  f.Pass();
+  EXPECT_EQ(f.StoreWrites(), 1);
+  EXPECT_EQ(f.LayoutCalls(), 0);
+}
+
+// The records come to hold another layout (another device converted the
+// unit; Mac reconcilePinnedSplitPartners, BrowserState+Split.swift:
+// 1432-1443, adoptStoredPinnedSplitLayout :873-882): the live split is laid
+// out that way and nothing is written; the passes after it do nothing.
+TEST(PinnedActionsTest, ALayoutThatLandsIsAdoptedWithoutAWrite) {
+  for (const std::vector<std::string>& guids :
+       {std::vector<std::string>{"a", "b"},
+        std::vector<std::string>{"a", "b", "c", "d"}}) {
+    const std::vector<TabItem> tabs = PanesOf(guids);
+    LayoutFixture f(tabs, {Split("s1", IdsOf(tabs))});
+    f.store.records = Unit(guids);
+    f.Pass();
+    f.store.records = Unit(guids, "horizontal");
+    f.Pass();
+    EXPECT_EQ(f.backend.CountCalls("layout 7 s1 horizontal"), 1);
+    EXPECT_TRUE(f.store.calls.empty());
+    f.Pass();
+    f.Pass();
+    EXPECT_EQ(f.LayoutCalls(), 1);
+    EXPECT_TRUE(f.store.calls.empty());
+    // And back: a second change that lands is adopted as well.
+    f.store.records = Unit(guids);
+    f.Pass();
+    EXPECT_EQ(f.backend.CountCalls("layout 7 s1 vertical"), 1);
+    EXPECT_TRUE(f.store.calls.empty());
+  }
+}
+
+// A split first seen with another layout than its records (panes that
+// joined a split one of them was still in get none; Mac adopts at its next
+// delivery, :1432-1443): the records' layout, no write.
+TEST(PinnedActionsTest, ASplitFirstSeenTakesItsRecordsLayout) {
+  const std::vector<TabItem> tabs = PanesOf({"a", "b", "c"});
+  LayoutFixture f(tabs, {Split("s1", IdsOf(tabs))});
+  f.store.records = Unit({"a", "b", "c"}, "horizontal");
+  f.Pass();
+  EXPECT_EQ(f.backend.CountCalls("layout 7 s1 horizontal"), 1);
+  EXPECT_TRUE(f.store.calls.empty());
+}
+
+// Records that disagree (a landing in progress wrote some members only;
+// Mac :1428-1443 adopts only one layout every record holds): nothing, until
+// they agree.
+TEST(PinnedActionsTest, RecordsThatDisagreeOnTheLayoutAreNotAdopted) {
+  const std::vector<TabItem> tabs = PanesOf({"a", "b", "c"});
+  LayoutFixture f(tabs, {Split("s1", IdsOf(tabs))});
+  f.store.records = Unit({"a", "b", "c"});
+  f.Pass();
+  f.store.records[1].layout = "horizontal";
+  f.Pass();
+  EXPECT_EQ(f.LayoutCalls(), 0);
+  EXPECT_TRUE(f.store.calls.empty());
+  f.store.records = Unit({"a", "b", "c"}, "horizontal");
+  f.Pass();
+  EXPECT_EQ(f.LayoutCalls(), 1);
+}
+
+// A split with a pane bound to no record is an ordinary split (Mac skips a
+// group with a pane without a record, :1407-1411): its records' layout is
+// not adopted and its own layout is not written.
+TEST(PinnedActionsTest, ASplitWithAnUnboundPaneIsLeftAlone) {
+  std::vector<TabItem> tabs = PanesOf({"a", "b"});
+  tabs.push_back(Pane(9, "https://n/", "s1"));
+  LayoutFixture f(tabs, {Split("s1", IdsOf(tabs))});
+  f.store.records = Unit({"a", "b", "c"});
+  f.Pass();
+  f.store.records = Unit({"a", "b", "c"}, "horizontal");
+  f.Pass();
+  f.LayOut("s1", true);
+  f.Pass();
+  f.LayOut("s1", false);
+  f.Pass();
+  EXPECT_EQ(f.LayoutCalls(), 0);
+  EXPECT_TRUE(f.store.calls.empty());
+}
+
+// Panes of two different units in one split: not one pinned split (Mac
+// requires the open panes within one unit's stored links,
+// BrowserState+Split.swift:1440).
+TEST(PinnedActionsTest, ASplitOfPanesOfTwoUnitsIsLeftAlone) {
+  LayoutFixture f(
+      {Pane(5, "https://a/", "s1", "a"), Pane(6, "https://c/", "s1", "c")},
+      {Split("s1", {5, 6})});
+  f.store.records = Unit({"a", "b"});
+  for (PinRecord& record : Unit({"c", "d"}, "horizontal")) {
+    f.store.records.push_back(record);
+  }
+  f.Pass();
+  f.LayOut("s1", true);
+  f.Pass();
+  EXPECT_EQ(f.LayoutCalls(), 0);
+  EXPECT_TRUE(f.store.calls.empty());
+}
+
+// The framework's new layout is refused by the store: told once, and the
+// next pass lays the split out as the records still hold it, as Mac's
+// reconcile does once its write is no longer in flight
+// (BrowserState+Split.swift:1466-1472, :1432-1443); after that nothing.
+TEST(PinnedActionsTest,
+     ARefusedWriteOfTheFrameworksLayoutGoesBackToTheRecords) {
+  const std::vector<TabItem> tabs = PanesOf({"a", "b", "c"});
+  LayoutFixture f(tabs, {Split("s1", IdsOf(tabs))});
+  f.store.records = Unit({"a", "b", "c"});
+  std::vector<std::string> problems;
+  f.actions.SetProblemSink(
+      [&](const std::string& problem) { problems.push_back(problem); });
+  f.Pass();
+  f.store.layout_succeeds = false;
+  f.LayOut("s1", true);
+  f.Pass();
+  EXPECT_EQ(problems.size(), 1u);
+  EXPECT_EQ(f.store.records[0].layout, "vertical");
+  f.Pass();
+  EXPECT_EQ(f.backend.CountCalls("layout 7 s1 vertical"), 1);
+  f.Pass();
+  EXPECT_EQ(f.LayoutCalls(), 1);
+  EXPECT_EQ(f.StoreWrites(), 1);
+  EXPECT_EQ(problems.size(), 1u);
 }
 
 }  // namespace phi_client

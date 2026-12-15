@@ -124,6 +124,38 @@ class PinnedActions {
   bool CloseSplitSavedInSidebar(const Where& where,
                                 const std::vector<TabItem>& tabs,
                                 int32_t tab);
+  // Convert on the cell of `guid`, any record of a pinned split (Mac
+  // convertSplitLayout and convertClosedPinnedSplitLayout,
+  // Tab+Sidebar.swift:1249-1262): the unit takes `horizontal` (stacked, else
+  // side by side) in the store first, in one write; a refused write changes
+  // nothing else and is told to the problem sink. Then the live splits of
+  // the unit in this Browser are laid out that way (FollowSplitLayouts). A
+  // closed unit has only its records changed: the next press opens it so.
+  // False when nothing was written (no such pinned split, refused).
+  bool ConvertPinnedSplit(const Where& where,
+                          const std::string& guid,
+                          bool horizontal);
+  // The pass over the live splits of the Browser whose panes are all bound
+  // to records of one whole pinned split (Mac reconcilePinnedSplitPartners,
+  // BrowserState+Split.swift:1396-1452, and handleSplitVisualsChanged
+  // :653-663). The two directions are told apart by the layout each split
+  // had when this object last saw or set it, not by "live and stored
+  // differ":
+  // - the split's layout is not the one last seen: the framework laid it
+  //   out anew (the agent channel, say), so the unit is written with it,
+  //   once, when the records hold another;
+  // - otherwise, when every bound record holds one layout and it is not the
+  //   split's (another device converted the unit, or panes joined a split
+  //   with no layout), the split is laid out that way and nothing is
+  //   written.
+  // The framework lays a split out before its call returns, so the split's
+  // layout is read from a fresh snapshot each time.
+  void FollowSplitLayouts(const Where& where);
+  // The same as the refresh pass runs it: only when `view` has a pinned
+  // split with a pane open; otherwise the layouts kept for the Browser go
+  // (a split seen again later counts as first seen) and the framework is
+  // not asked.
+  void FollowSplitLayouts(const Where& where, const PinnedView& view);
   // Unpin: the record goes; this Browser's tab bound to it, if
   // any, becomes a normal tab, else the saved URL opens as a normal tab.
   void Unpin(const Where& where,
@@ -319,6 +351,9 @@ class PinnedActions {
   std::map<int64_t, std::set<int32_t>> kept_;
   // Where each Browser KeepLoaded has seen is.
   std::map<int64_t, Where> seen_in_;
+  // The layout of each live split (true: stacked) as FollowSplitLayouts
+  // last saw or set it, by Browser and split id.
+  std::map<int64_t, std::map<std::string, bool>> split_layouts_;
 };
 
 }  // namespace phi_client

@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -273,14 +274,18 @@ MenuSpec BuildPinnedMenu(const PinCell& cell,
 
 // The menu of a pinned split's cell at (x, y), `panes` its panes' cells in
 // the cell's order, two to four (Mac Tab+Sidebar.swift:79-97, :143-191,
-// :456-463): Unpin Split, a copy row for each pane (a pair's Left / Right,
-// Top / Bottom when the record's layout is stacked; "Copy Pane N URL" for
-// three or four; each the page's URL while open, else the saved one) | Close
-// (while a pane is open), Close Other Tabs (grey without a normal tab).
+// :255-294, :456-463): Unpin Split, a copy row for each pane (a pair's Left
+// / Right, Top / Bottom when stacked; "Copy Pane N URL" for three or four;
+// each the page's URL while open, else the saved one) | Convert to Vertical
+// Split while side by side, Convert to Horizontal Split while stacked |
+// Close (while a pane is open), Close Other Tabs (grey without a normal
+// tab). The layout is `live_horizontal`, the live split's of the first pane
+// when it is in one, else the one the records keep.
 MenuSpec BuildPinnedSplitMenu(const std::vector<PinCell>& panes,
                               bool has_normal_tabs,
                               int x,
-                              int y);
+                              int y,
+                              std::optional<bool> live_horizontal = {});
 
 // The menu of a bookmark or folder row at (x, y) (Mac
 // BookmarkModel+Sidebar.swift:61-221): a bookmark's is Copy Link,

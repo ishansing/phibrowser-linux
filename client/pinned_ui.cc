@@ -270,6 +270,10 @@ void PinnedBookmarksUi::AfterSend(const Pass& pass) {
   if (pinned_) {
     pinned_->SaveFavicons(pass.where, pass.view, pass.live_icons);
   }
+  // A live pinned split follows its records' layout, or they follow it.
+  if (pinned_) {
+    pinned_->FollowSplitLayouts(pass.where, pass.view);
+  }
 }
 
 std::vector<TabItem> PinnedBookmarksUi::LeftAfterViews(
@@ -528,6 +532,25 @@ void PinnedBookmarksUi::OnPinAction(phi_framework::ShellId shell,
   }
 }
 
+bool PinnedBookmarksUi::ShownLayoutOf(phi_framework::ShellId shell,
+                                      const std::vector<PinCell>& unit) const {
+  if (unit.empty()) {
+    return false;
+  }
+  // The first pane's live split, as Mac's menu reads it (Tab+Sidebar.swift:
+  // 198, the live group of the cell's first pane), else the records'
+  // (:150-155, :283-288).
+  if (unit.front().tab != 0) {
+    for (const TabSplit& split : host_.Splits(shell)) {
+      if (std::find(split.tabs.begin(), split.tabs.end(), unit.front().tab) !=
+          split.tabs.end()) {
+        return split.horizontal;
+      }
+    }
+  }
+  return unit.front().record.layout == "horizontal";
+}
+
 void PinnedBookmarksUi::OpenPinnedMenu(phi_framework::ShellId shell,
                                        const std::string& guid,
                                        int x,
@@ -546,7 +569,8 @@ void PinnedBookmarksUi::OpenPinnedMenu(phi_framework::ShellId shell,
                             has_normal_tabs, x, y,
                             bookmarks_ ? bookmarks_->Nodes(WhereOf(shell))
                                        : std::vector<BookmarkNode>())
-          : BuildPinnedSplitMenu(unit, has_normal_tabs, x, y);
+          : BuildPinnedSplitMenu(unit, has_normal_tabs, x, y,
+                                 ShownLayoutOf(shell, unit));
   const int64_t browser = host_.PresentedBrowser(shell);
   host_.Overlay().OpenMenu(
       shell, std::move(menu),
@@ -595,6 +619,13 @@ void PinnedBookmarksUi::OnPinnedMenuResult(phi_framework::ShellId shell,
       // As the press: without a presented Browser no tab can open.
       if (where.instance != 0) {
         pinned_->UnpinSplit(where, tabs, guid);
+        host_.RefreshAllTabs();
+      }
+    } else if (id == menu_id::kConvertSplit) {
+      // The other layout than the row showed (Mac Tab+Sidebar.swift:
+      // 1249-1262: the live split's, else the records').
+      if (pinned_->ConvertPinnedSplit(where, guid,
+                                      !ShownLayoutOf(shell, unit))) {
         host_.RefreshAllTabs();
       }
     } else if (id == menu_id::kClose) {

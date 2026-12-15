@@ -271,6 +271,11 @@ class PinnedBookmarksUi {
   PinnedActions::Where WhereOf(phi_framework::ShellId shell) const;
 
   // pinned_ui.cc
+  // The layout the menu of `unit` (a pinned split's cells) shows and its
+  // Convert turns from, true for stacked: the live split's of the first
+  // pane while that pane is in one, else the one the records keep.
+  bool ShownLayoutOf(phi_framework::ShellId shell,
+                     const std::vector<PinCell>& unit) const;
   void OpenPinnedMenu(phi_framework::ShellId shell,
                       const std::string& guid,
                       int x,

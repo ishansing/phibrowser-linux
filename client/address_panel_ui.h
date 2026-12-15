@@ -134,6 +134,15 @@ class AddressPanelUi {
                 const OverlayResult& result,
                 bool new_tab,
                 bool over_overview);
+  // The address a new tab asked for with `text` is opened at, instead of
+  // blank with the text navigated in it: a browser page in a window that is
+  // off the record, "" otherwise. Chromium opens some of those pages (history,
+  // settings) only in a window of the original profile: opened at the address,
+  // the tab is made there (as Mac's createOrdinaryTab, BrowserState.swift:6880,
+  // with the framework's tabs_proxy.cc:1107-1133) and no blank one stays here.
+  // Which pages those are is the framework's to know.
+  std::string PageForNewTab(phi_framework::ShellId shell,
+                            const std::string& text) const;
   // A submission over a group's overview: clears it and opens the picked row
   // (`result.line`) or `text` as the first member of `group` of the Browser
   // `browser`.

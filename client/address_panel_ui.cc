@@ -58,6 +58,47 @@ std::string ForFramework(const std::string& text) {
   return "chrome://" + text.substr(kLength);
 }
 
+std::string LowerAscii(std::string text) {
+  for (char& c : text) {
+    if (c >= 'A' && c <= 'Z') {
+      c = static_cast<char>(c - 'A' + 'a');
+    }
+  }
+  return text;
+}
+
+// The URL of the browser page `text` names: "chrome://x" for a text with the
+// scheme chrome, phi or about (Chromium's spellings of one page, components/
+// url_formatter/url_fixer.cc FixupURLInternal), a leading "view-source:" kept.
+// "" for any other text, which the framework reads: also the blank page, a
+// host with a port ("chrome:80") and words to search ("about: me").
+std::string BrowserPageUrl(const std::string& text) {
+  constexpr char kViewSource[] = "view-source:";
+  constexpr size_t kViewSourceLength = sizeof(kViewSource) - 1;
+  std::string page = TrimSpaces(text);
+  std::string prefix;
+  if (LowerAscii(page.substr(0, kViewSourceLength)) == kViewSource) {
+    prefix = kViewSource;
+    page.erase(0, kViewSourceLength);
+  }
+  const size_t colon = page.find(':');
+  const std::string scheme = LowerAscii(page.substr(0, colon));
+  if (colon == std::string::npos ||
+      (scheme != "chrome" && scheme != "phi" && scheme != "about")) {
+    return std::string();
+  }
+  page.erase(0, page.find_first_not_of('/', colon + 1));
+  const std::string host =
+      LowerAscii(page.substr(0, page.find_first_of("/?#")));
+  if (host.empty() || host[0] < 'a' || host[0] > 'z' ||
+      host.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") !=
+          std::string::npos ||
+      host == "blank" || host == "srcdoc") {
+    return std::string();
+  }
+  return prefix + "chrome://" + page;
+}
+
 // The active tab carries a mark naming a pinned record or a bookmark (a Peek
 // is not a binding).
 bool ActiveTabIsBound(const std::vector<TabItem>& tabs) {
@@ -314,9 +355,13 @@ void AddressPanelUi::OnResult(phi_framework::ShellId shell,
         // in a new foreground tab of this Space, where Ctrl+T's goes
         // (NewTabIn: "Open new tabs"). The shared ABI has no "open typed
         // text" call, so the tab starts blank and the text is navigated in
-        // it.
-        host_.OpenUserNewTab(browser, kBlankPage);
-        host_.Tabs()->Navigate(browser, ForFramework(text));
+        // it. A page that may leave the window is opened at its address
+        // instead (PageForNewTab).
+        const std::string page = PageForNewTab(shell, text);
+        host_.OpenUserNewTab(browser, page.empty() ? kBlankPage : page);
+        if (page.empty()) {
+          host_.Tabs()->Navigate(browser, ForFramework(text));
+        }
       } else {
         // Reader View rule 11 (Mac OmniBoxViewModel.swift:767,
         // navigateCurrentTab): the typed address replaces the origin's
@@ -423,6 +468,11 @@ void AddressPanelUi::NavigatePeek(phi_framework::ShellId shell,
   }
 }
 
+std::string AddressPanelUi::PageForNewTab(phi_framework::ShellId shell,
+                                          const std::string& text) const {
+  return host_.KeepsProfileData(shell) ? std::string() : BrowserPageUrl(text);
+}
+
 void AddressPanelUi::OpenInGroup(phi_framework::ShellId shell,
                                  int64_t browser,
                                  const std::string& group,
@@ -455,6 +505,16 @@ void AddressPanelUi::OpenInGroup(phi_framework::ShellId shell,
           opened = item.id;
         }
       }
+    }
+  } else if (const std::string page = PageForNewTab(shell, text);
+             !page.empty()) {
+    // Not the group's when the page opened in another window.
+    const int32_t tab = tabs->OpenTab(browser, page);
+    TabsSnapshot now;
+    if (tabs->Snapshot(browser, &now) &&
+        std::any_of(now.items.begin(), now.items.end(),
+                    [tab](const TabItem& item) { return item.id == tab; })) {
+      opened = tab;
     }
   } else {
     // As a bound tab's submission: a blank tab, then the text in it.

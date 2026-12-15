@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
@@ -383,6 +384,124 @@ TEST_F(AddressPanelUiTest, OverAnOverviewAPickedRowOpensTheGroupsFirstTab) {
             1);
   ASSERT_EQ(host_.group_calls.size(), 2u);
   EXPECT_EQ(host_.group_calls[1], "first_in_group " + B(kBrowser) + " g1 55");
+}
+
+// An incognito window (or an Incognito Space): Chromium opens some of its own
+// pages only in a window of the original profile. A new tab asked for with
+// such an address, in any of its usual spellings, is opened at that address,
+// which Chromium sends there: no blank tab is made first, which would stay
+// behind.
+TEST_F(AddressPanelUiTest, OffTheRecordABrowserPageLeavesNoBlankTab) {
+  host_.keeps_no_data.insert(kShell);
+  const std::pair<const char*, const char*> kTyped[] = {
+      {"chrome://history", "chrome://history"},
+      {" Chrome://settings/privacy?a=b#c ", "chrome://settings/privacy?a=b#c"},
+      {"chrome:history", "chrome://history"},
+      {"phi://settings", "chrome://settings"},
+      {"PHI://settings", "chrome://settings"},
+      {"about:settings", "chrome://settings"},
+      {"about://password-manager/x y", "chrome://password-manager/x y"},
+      {"view-source:chrome://settings", "view-source:chrome://settings"},
+  };
+  int id = 0;
+  for (const auto& [typed, opened] : kTyped) {
+    SCOPED_TRACE(typed);
+    host_.commands.calls.clear();
+    host_.tabs.calls.clear();
+    panel_.OpenForNewTab(kShell);
+    Answer(std::string(R"(,"text":")") + typed + R"(")", ++id);
+    EXPECT_EQ(host_.commands.calls,
+              (std::vector<std::string>{"new_tab " + B(kBrowser) + " '" +
+                                        opened + "'"}));
+    EXPECT_EQ(host_.tabs.CountCalls("navigate"), 0);
+  }
+}
+
+// Everything else typed there opens as before: a new tab of that window in
+// which the framework reads the text. A text that only looks like a browser
+// page (a search, a host with a port, the blank page) is the framework's to
+// read.
+TEST_F(AddressPanelUiTest, OffTheRecordOtherTextStillOpensInTheNewTab) {
+  host_.keeps_no_data.insert(kShell);
+  int id = 0;
+  for (const char* typed :
+       {"example.com", "two words", "https://example.com/", "about: me",
+        "chrome://two words", "chrome://", "chrome:80", "about:blank",
+        "about:srcdoc", "About:Blank#x", "chrome", "file:///tmp/x",
+        "view-source:https://example.com/", "view-source:"}) {
+    SCOPED_TRACE(typed);
+    host_.commands.calls.clear();
+    host_.tabs.calls.clear();
+    panel_.OpenForNewTab(kShell);
+    Answer(std::string(R"(,"text":")") + typed + R"(")", ++id);
+    EXPECT_EQ(host_.commands.calls,
+              (std::vector<std::string>{"new_tab " + B(kBrowser) +
+                                        " 'about:blank'"}));
+    EXPECT_EQ(host_.tabs.CountCalls("navigate " + B(kBrowser) + " " + typed),
+              1);
+  }
+}
+
+// A window that keeps profile data shows every page itself: unchanged.
+TEST_F(AddressPanelUiTest, InANormalWindowABrowserPageOpensAsAnyText) {
+  panel_.OpenForNewTab(kShell);
+  Submit("phi://settings");
+  EXPECT_EQ(
+      host_.commands.calls,
+      (std::vector<std::string>{"new_tab " + B(kBrowser) + " 'about:blank'"}));
+  EXPECT_EQ(
+      host_.tabs.CountCalls("navigate " + B(kBrowser) + " chrome://settings"),
+      1);
+}
+
+// Over a group's overview: the page opened in another window is no member of
+// the group, and nothing blank joins it; one that stays in the window is its
+// first member, as any other text's tab.
+TEST_F(AddressPanelUiTest, OffTheRecordABrowserPageOverAnOverview) {
+  host_.keeps_no_data.insert(kShell);
+  host_.overview_groups[kShell] = "g1";
+  TabItem one;
+  one.id = 1;
+  one.active = true;
+  host_.raw_tabs[kShell] = {one};
+  host_.tabs.windows[kBrowser].items = {one};
+  OpenUnderTheBar();
+  Submit("chrome://history");
+  EXPECT_EQ(host_.tabs.CountCalls("open " + B(kBrowser) + " chrome://history"),
+            1);
+  EXPECT_EQ(host_.tabs.CountCalls("open"), 1);
+  EXPECT_EQ(host_.tabs.CountCalls("navigate"), 0);
+  EXPECT_EQ(
+      host_.group_calls,
+      (std::vector<std::string>{"close_overview " + std::to_string(kShell)}));
+
+  // No tab could be opened: nothing joins the group either.
+  host_.overview_groups[kShell] = "g1";
+  host_.group_calls.clear();
+  host_.tabs.opens_succeed = false;
+  OpenUnderTheBar();
+  Answer(R"(,"text":"chrome://version")", /*id=*/2);
+  EXPECT_EQ(host_.group_calls.size(), 1u);
+  host_.tabs.opens_succeed = true;
+
+  host_.overview_groups[kShell] = "g1";
+  host_.group_calls.clear();
+  host_.tabs.on_call = [this](const std::string& call) {
+    if (call == "open " + B(kBrowser) + " chrome://version") {
+      TabItem opened;
+      opened.id = host_.tabs.next_opened;
+      opened.active = true;
+      std::vector<TabItem>& items = host_.tabs.windows[kBrowser].items;
+      items[0].active = false;
+      items.push_back(opened);
+    }
+  };
+  const int32_t version = host_.tabs.next_opened;
+  OpenUnderTheBar();
+  Answer(R"(,"text":"chrome://version")", /*id=*/3);
+  ASSERT_EQ(host_.group_calls.size(), 2u);
+  EXPECT_EQ(host_.group_calls[1],
+            "first_in_group " + B(kBrowser) + " g1 " + std::to_string(version));
 }
 
 // A panel closed without a submission, or an empty one, leaves the overview;

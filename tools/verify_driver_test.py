@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -1321,6 +1322,233 @@ class RunGuardedTest(unittest.TestCase):
     def test_killing_the_driver_takes_its_processes_with_it(self):
         _, stand_in, _ = self.run_body("time.sleep(600)", kill_after=1.5)
         self.gone(stand_in)
+
+
+# A stand-in browser: writes its DevTools port into the user data directory
+# and answers the two reads launch() and capture() make; records its HOME.
+STAND_IN_BROWSER = """#!/usr/bin/env python3
+import http.server, os, sys
+data = [a.split("=", 1)[1] for a in sys.argv
+        if a.startswith("--user-data-dir=")][0]
+os.makedirs(data, exist_ok=True)
+with open(os.path.join(data, "home"), "w") as f:
+    f.write(os.environ.get("HOME", ""))
+
+
+class Answer(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b"[]" if self.path == "/json/list" else b'{"Browser": "x"}'
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+server = http.server.HTTPServer(("127.0.0.1", 0), Answer)
+with open(os.path.join(data, "DevToolsActivePort"), "w") as f:
+    f.write("%d\\n/devtools/browser/x\\n" % server.server_port)
+server.serve_forever()
+"""
+
+
+def write_stand_in_browser(directory):
+    path = os.path.join(directory, "chrome")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(STAND_IN_BROWSER)
+    os.chmod(path, 0o755)
+    return path
+
+
+class PeerSessionTest(unittest.TestCase):
+    """Session.peer: a second browser of the same run, with a display,
+    scratch directory and names of its own."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="verify_driver_test.")
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.run_id = "test-%d-%s" % (os.getpid(), self.id().split(".")[-1])
+        self.processes = verify_driver.Processes(
+            self.run_id, self.dir, crash_dir=os.path.join(self.dir, "crash"))
+        self.addCleanup(self.processes.teardown)
+        self.recorder = verify_driver.Recorder(self.dir, "f")
+        self.chrome = write_stand_in_browser(self.dir)
+        self.first = verify_driver.Session(self.recorder, self.processes,
+                                           self.chrome)
+        # No X server here: a display name that nothing answers on.
+        self.first.display = ":98"
+        os.makedirs(os.path.join(self.dir, "scratch", "home"))
+
+    def peer(self, label="b"):
+        other = self.first.peer(label)
+        other.display = ":99"
+        os.makedirs(os.path.join(self.dir, "scratch", label, "home"))
+        return other
+
+    def files(self):
+        return sorted(os.listdir(self.dir))
+
+    def test_a_session_without_a_peer_keeps_its_names(self):
+        scratch = os.path.join(self.dir, "scratch")
+        self.assertEqual(os.path.join(scratch, "profile"),
+                         self.first.user_data_dir)
+        self.first.launch(emoji_font=False)
+        self.assertIn("browser-0.log", self.files())
+        self.assertIn("browser-0.command", self.files())
+        with open(os.path.join(self.first.user_data_dir, "home"),
+                  encoding="utf-8") as f:
+            self.assertEqual(os.path.join(scratch, "home"), f.read())
+        self.assertEqual(self.first.capture, self.recorder.on_trouble)
+        self.assertEqual(
+            [os.path.join(self.dir, "trouble-E1.json"),
+             os.path.join(self.dir, "browser-0.log")],
+            self.first.capture("E1"))
+
+    def test_the_peer_has_its_own_scratch_and_prefixed_names(self):
+        other = self.peer()
+        scratch = os.path.join(self.dir, "scratch", "b")
+        self.assertEqual(os.path.join(scratch, "profile"),
+                         other.user_data_dir)
+        self.first.launch(emoji_font=False)
+        other.launch(emoji_font=False)
+        self.assertTrue(self.first.browser_running())
+        self.assertTrue(other.browser_running())
+        self.assertNotEqual(self.first.browser.pid, other.browser.pid)
+        self.assertIn("browser-0.log", self.files())
+        self.assertIn("b-browser-0.log", self.files())
+        self.assertIn("b-browser-0.command", self.files())
+        self.assertNotIn("browser-1.log", self.files())
+        with open(os.path.join(other.user_data_dir, "home"),
+                  encoding="utf-8") as f:
+            self.assertEqual(os.path.join(scratch, "home"), f.read())
+
+    def test_the_peer_shares_the_runs_records(self):
+        other = self.peer()
+        with self.recorder.step("E1", "a"):
+            other.note("seen", 1)
+        self.assertEqual({"seen": 1}, self.recorder._steps[0]["observed"])
+        # The first session keeps the trouble hook.
+        self.assertEqual(self.first.capture, self.recorder.on_trouble)
+        self.assertEqual(self.first.layout_mode, other.layout_mode)
+
+    def test_trouble_captures_both_sessions(self):
+        other = self.peer()
+        self.first.launch(emoji_font=False)
+        other.launch(emoji_font=False)
+        with self.assertRaises(verify_driver.Stop):
+            with self.recorder.step("E1", "a"):
+                raise StepFailed("no")
+        evidence = self.recorder._steps[0]["evidence"]
+        self.assertEqual(
+            [os.path.join(self.dir, name) for name in (
+                "trouble-E1.json", "browser-0.log",
+                "b-trouble-E1.json", "b-browser-0.log")], evidence)
+        with open(os.path.join(self.dir, "b-trouble-E1.json"),
+                  encoding="utf-8") as f:
+            self.assertTrue(json.load(f)["browser_running"])
+
+    def test_a_peer_whose_capture_fails_leaves_the_first_ones(self):
+        other = self.peer()
+        other.capture = lambda step: 1 / 0
+        evidence = self.first.capture("E1")
+        self.assertIn(os.path.join(self.dir, "trouble-E1.json"), evidence)
+        failed = os.path.join(self.dir, "b-trouble-error.txt")
+        self.assertEqual(failed, evidence[-1])
+        with open(failed, encoding="utf-8") as f:
+            self.assertIn("ZeroDivisionError", f.read())
+
+    def test_labels_are_checked(self):
+        self.peer("b")
+        for label in ("b", "", "B", "x-y", "../x", None):
+            with self.assertRaises(ValueError, msg=label):
+                self.first.peer(label)
+        with self.assertRaises(ValueError):
+            self.first.peer("c").peer("d")
+
+
+PEERED = """
+import os, sys, time
+sys.path.insert(0, %(tools)r)
+import verify_driver
+
+def body(recorder, processes):
+    first = verify_driver.Session(recorder, processes, %(chrome)r)
+    first.display = ":98"
+    other = first.peer("b")
+    other.display = ":99"
+    for session in (first, other):
+        os.makedirs(os.path.join(session._scratch, "home"))
+        session.launch(emoji_font=False)
+    with open(os.path.join(%(dir)r, "pids"), "w") as f:
+        f.write("%%d %%d" %% (first.browser.pid, other.browser.pid))
+    with recorder.step("E1", "both up"):
+        %(action)s
+
+sys.exit(verify_driver.run_guarded(%(log)r, "f", 30, body,
+                                   run_id=%(run_id)r))
+"""
+
+
+class PeerRunTest(unittest.TestCase):
+    """Both browsers of a run end with it: after a pass, a failure and when
+    the driver is killed."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="verify_driver_test.")
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.log = os.path.join(self.dir, "log")
+        self.run_id = "test-%d-%s" % (os.getpid(), self.id().split(".")[-1])
+
+    def run_body(self, action, kill_after=None, sig=signal.SIGKILL):
+        script = os.path.join(self.dir, "scenario.py")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(textwrap.dedent(PEERED) % {
+                "tools": TOOLS_DIR, "dir": self.dir, "log": self.log,
+                "chrome": write_stand_in_browser(self.dir),
+                "action": action, "run_id": self.run_id})
+        proc = subprocess.Popen([sys.executable, script])
+        if kill_after is not None:
+            verify_driver.wait_until(
+                lambda: os.path.exists(os.path.join(self.dir, "pids")), 20,
+                "both stand-ins")
+            proc.send_signal(sig)
+        code = proc.wait(60)
+        with open(os.path.join(self.dir, "pids"), encoding="utf-8") as f:
+            pids = [int(p) for p in f.read().split()]
+        return code, pids
+
+    def gone(self, pids):
+        for pid in pids:
+            verify_driver.wait_until(lambda: not alive(pid), 10,
+                                     "process %d gone" % pid)
+        self.assertEqual([], verify_driver.strays(self.run_id))
+
+    def test_both_end_after_a_pass(self):
+        code, pids = self.run_body("pass")
+        self.assertEqual(0, code)
+        self.gone(pids)
+        self.assertFalse(os.path.exists(os.path.join(self.log, "scratch")))
+
+    def test_both_end_after_a_failure(self):
+        code, pids = self.run_body("verify_driver.expect(False, 'wrong')")
+        self.assertEqual(1, code)
+        self.gone(pids)
+        with open(os.path.join(self.log, "result.json"),
+                  encoding="utf-8") as f:
+            evidence = json.load(f)["steps"][0]["evidence"]
+        self.assertIn(os.path.join(self.log, "b-trouble-E1.json"), evidence)
+
+    def test_both_end_when_the_driver_is_told_to_stop(self):
+        _, pids = self.run_body("time.sleep(600)", kill_after=True,
+                                sig=signal.SIGTERM)
+        self.gone(pids)
+        self.assertFalse(os.path.exists(os.path.join(self.log, "scratch")))
+
+    def test_both_end_when_the_driver_is_killed(self):
+        _, pids = self.run_body("time.sleep(600)", kill_after=True)
+        self.gone(pids)
 
 
 CRASHING = """

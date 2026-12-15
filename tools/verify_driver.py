@@ -1081,17 +1081,29 @@ def font_config(font_dir, cache_dir):
                                   xml.sax.saxutils.escape(font_dir)))
 
 
+PEER_LABEL = re.compile(r"[a-z0-9]+\Z")
+
+
 class Session:
-    """One scenario's X server, window manager and browser."""
+    """One scenario's X server, window manager and browser. A second browser
+    of the same run (another device of one account) is a peer(): the same
+    records and processes, a display, a scratch directory and names of its
+    own."""
 
     def __init__(self, recorder, processes, chrome, screen="1400x900x24",
-                 emoji_font_dir=None):
+                 emoji_font_dir=None, label=None):
         self._recorder = recorder
         self._emoji_font_dir = emoji_font_dir
         self._processes = processes
         self._chrome = chrome
         self._screen = screen
-        self._scratch = os.path.join(recorder.log_dir, "scratch")
+        # The first session of a run has no label and the names it always
+        # had; a peer's processes, logs and screenshots start with its label.
+        self.label = label
+        self._prefix = label + "-" if label else ""
+        self._peers = []
+        self._scratch = os.path.join(recorder.log_dir, "scratch",
+                                     *([label] if label else []))
         self._launches = 0
         self._input = None
         self._port = None
@@ -1110,7 +1122,30 @@ class Session:
         self.layout_mode = "performance"
         self.step = recorder.step
         self.note = recorder.note
-        recorder.on_trouble = self.capture
+        if label is None:
+            recorder.on_trouble = self.capture
+
+    def _named(self, name):
+        """|name| of a process, log or screenshot, with a peer's label."""
+        return self._prefix + name
+
+    def peer(self, label):
+        """A second browser for this run, labelled |label| (lower-case
+        letters and digits, once per run): on the same records and
+        processes, so the run's end stops it with the first and a failed
+        step's evidence holds both. Its display is started by the caller
+        (start_display), as the first one's is."""
+        if self.label is not None:
+            raise ValueError("a peer is made from the run's first session")
+        if not isinstance(label, str) or not PEER_LABEL.match(label) or \
+                label in [p.label for p in self._peers]:
+            raise ValueError("a peer's label: lower-case letters and "
+                             "digits, once per run (%r)" % (label,))
+        other = Session(self._recorder, self._processes, self._chrome,
+                        self._screen, self._emoji_font_dir, label=label)
+        other.layout_mode = self.layout_mode
+        self._peers.append(other)
+        return other
 
     def _tool(self, *argv):
         env = dict(os.environ, DISPLAY=self.display)
@@ -1141,8 +1176,9 @@ class Session:
         self._processes.spawn(
             # Without GLX: with it Xvfb crashes at startup on a machine with
             # the NVIDIA EGL libraries.
-            "xvfb", ["Xvfb", "-displayfd", str(write_fd), "-screen", "0",
-                     self._screen, "-extension", "GLX", "-nolisten", "tcp"],
+            self._named("xvfb"),
+            ["Xvfb", "-displayfd", str(write_fd), "-screen", "0",
+             self._screen, "-extension", "GLX", "-nolisten", "tcp"],
             pass_fds=[write_fd])
         os.close(write_fd)
         number = read_display_number(read_fd, 15)
@@ -1150,7 +1186,7 @@ class Session:
         if not number.isdigit():
             raise Blocked("Xvfb did not report a display (xvfb.log)")
         self.display = ":" + number
-        self._processes.spawn("wm", window_manager_command(),
+        self._processes.spawn(self._named("wm"), window_manager_command(),
                               env={"DISPLAY": self.display})
         try:
             wait_until(lambda: "window id" in self._tool(
@@ -1213,7 +1249,7 @@ class Session:
         port_file = os.path.join(self.user_data_dir, "DevToolsActivePort")
         if os.path.exists(port_file):
             os.remove(port_file)
-        name = "browser-%d" % self._launches
+        name = self._named("browser-%d" % self._launches)
         self._launches += 1
         self.browser_log = os.path.join(self._recorder.log_dir,
                                         name + ".log")
@@ -1278,7 +1314,7 @@ class Session:
         does not end in |timeout| seconds. |data_core|: as for launch."""
         if not self.browser_running():
             raise Blocked("no running browser to hand the launch to")
-        name = "again-%d" % self._launches
+        name = self._named("again-%d" % self._launches)
         self._launches += 1
         env, unset, _ = self._data_core_env(self._browser_env(emoji_font),
                                             data_core)
@@ -1476,19 +1512,20 @@ class Session:
 
     def screenshot(self, name):
         """The whole screen as <log dir>/<name>.png; returns the path."""
-        path = os.path.join(self._recorder.log_dir, name + ".png")
+        path = os.path.join(self._recorder.log_dir, self._named(name) + ".png")
         self._tool("scrot", "-o", path)
         return path if os.path.exists(path) else None
 
     def capture(self, step_id):
         """Evidence of the state a step failed or was blocked in: a
-        screenshot, the windows and targets, the browser's log."""
+        screenshot, the windows and targets, the browser's log; then each
+        peer's (one that cannot be captured does not take the others)."""
         evidence = []
         if self.display:
             name = re.sub(r"[^A-Za-z0-9]+", "-", step_id).strip("-")
             evidence.append(self.screenshot("trouble-" + name))
             state = os.path.join(self._recorder.log_dir,
-                                 "trouble-%s.json" % name)
+                                 self._named("trouble-%s.json" % name))
             with open(state, "w", encoding="utf-8") as f:
                 json.dump({
                     "browser_running": self.browser_running(),
@@ -1500,6 +1537,15 @@ class Session:
                                     "/json/list")) or []]}, f, indent=1)
             evidence.append(state)
         evidence.append(self.browser_log)
+        for other in self._peers:
+            try:
+                evidence.extend(other.capture(step_id))
+            except Exception:  # noqa: BLE001 - keep the evidence gathered
+                failed = os.path.join(self._recorder.log_dir,
+                                      "%s-trouble-error.txt" % other.label)
+                with open(failed, "a", encoding="utf-8") as f:
+                    f.write("%s\n%s" % (step_id, traceback.format_exc()))
+                evidence.append(failed)
         return [path for path in evidence if path]
 
 

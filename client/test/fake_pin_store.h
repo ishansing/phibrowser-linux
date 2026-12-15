@@ -43,15 +43,20 @@ class FakePinStore : public PinStore {
     records.push_back(r);
     return r.guid;
   }
-  // One call for the whole unit ("unit <layout> <url>..."); refused with
-  // `succeed` or `unit_succeeds` false, writing nothing then.
+  // One call for the whole unit ("unit <layout> <url>...", then " at <index>"
+  // when one is given); refused with `succeed` or `unit_succeeds` false,
+  // writing nothing then. The records go in at `index` of `records`.
   std::vector<std::string> CreatePinUnit(const std::string& profile,
                                          const std::string& space,
                                          const std::vector<PinPane>& panes,
-                                         const std::string& layout) override {
+                                         const std::string& layout,
+                                         std::optional<size_t> index) override {
     std::string line = "unit " + profile + " " + space + " " + layout;
     for (const PinPane& pane : panes) {
       line += " " + pane.url;
+    }
+    if (index) {
+      line += " at " + std::to_string(*index);
     }
     calls.push_back(line);
     if (!succeed || !unit_succeeds || panes.size() < 2 || panes.size() > 4) {
@@ -61,6 +66,7 @@ class FakePinStore : public PinStore {
     for (size_t i = 0; i < panes.size(); ++i) {
       guids.push_back("G" + std::to_string(++counter));
     }
+    size_t at = index ? std::min(*index, records.size()) : records.size();
     for (size_t i = 0; i < panes.size(); ++i) {
       PinRecord r;
       r.guid = guids[i];
@@ -68,7 +74,7 @@ class FakePinStore : public PinStore {
       r.title = panes[i].title;
       r.unit = guids;
       r.layout = layout;
-      records.push_back(r);
+      records.insert(records.begin() + static_cast<std::ptrdiff_t>(at++), r);
     }
     return guids;
   }
@@ -78,7 +84,7 @@ class FakePinStore : public PinStore {
                      const std::string&,
                      const std::string&) override {
     calls.push_back("remove unit " + guid);
-    if (!succeed) {
+    if (!succeed || remove_refused.count(guid) != 0) {
       return false;
     }
     std::vector<std::string> gone = {guid};
@@ -265,6 +271,8 @@ class FakePinStore : public PinStore {
   bool succeed = true;
   // CreatePinUnit alone refuses.
   bool unit_succeeds = true;
+  // RemovePinUnit of these guids refuses.
+  std::set<std::string> remove_refused;
   // What MaxPinUnitPanes answers.
   size_t max_unit_panes = 4;
   bool usable = true;

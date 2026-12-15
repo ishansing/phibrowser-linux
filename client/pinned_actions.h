@@ -91,6 +91,32 @@ class PinnedActions {
   void UnpinSplit(const Where& where,
                   const std::vector<TabItem>& tabs,
                   const std::string& guid);
+  // Before a pane is added to the live `split` (Mac makeSplitNormalOpened,
+  // BrowserState+Split.swift:1692-1717, demotePinnedSplitLeavingPlaceholder
+  // :1723-1760). It applies when every pane of the split is bound to a
+  // record of one whole pinned split (a mark resolved as the pinned view
+  // resolves it) and every record of that unit has an address (its saved
+  // one, else the live page's).
+  //
+  // Then a unit with the same records' addresses and titles in order and
+  // the split's layout is created before the old unit's first row: its
+  // closed cell (one create; a pane of the unit that is closed stays in
+  // it). After that the old unit is removed (one call; the data core does
+  // each in one write, the older local store row by row), so the copy has
+  // the old unit's row. Last, the panes lose their marks and the split goes
+  // before `top` whole (the first tab of the normal list; 0: the end of
+  // the strip). Mac deletes first; creating first means a refused write
+  // never loses the saved addresses.
+  //
+  // True when the pane may be added: the split was freed or is not a pinned
+  // split. False when it is still pinned: a record without an address,
+  // panes of no common unit, a pane not listed yet, or a refused write. A
+  // refused create changes nothing. A refused removal of the old unit takes
+  // the copy back. Each refused write is told to the problem sink.
+  bool FreeSplitForNewPane(const Where& where,
+                           const std::vector<TabItem>& tabs,
+                           const TabSplit& split,
+                           int32_t top);
   // Ctrl+W on `tab` (Mac closeSplitSavedInSidebar, BrowserState+Split.swift:
   // 890-895, CommandDispatcher.swift:229-239): true when it is a pane of a
   // split bound to a record of a whole pinned split of any pane count, and

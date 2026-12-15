@@ -469,6 +469,10 @@ class LinuxShellController::FeatureHost final : public ShellFeatureHost {
   bool CanSplitWithNewTab(phi_framework::ShellId shell) const override {
     return controller_->SplitWithNewTabAnchor(shell) != 0;
   }
+  std::vector<TabItem> FocusedPinnedSplit(
+      phi_framework::ShellId shell) const override {
+    return controller_->FocusedPinnedSplit(shell);
+  }
   int64_t ShownPeek(phi_framework::ShellId shell) const override {
     // The same answer the menu's click gets (PageCommandTarget).
     const Window* window = controller_->FindWindow(shell);

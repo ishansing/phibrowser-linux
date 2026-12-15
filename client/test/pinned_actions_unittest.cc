@@ -2046,4 +2046,281 @@ TEST(PinnedActionsTest, WithTheSettingOffNothingIsMovedBefore) {
   EXPECT_EQ(f.backend.CountCalls("toend 7 5"), 1);
 }
 
+// --- A pane added to a live pinned split (Mac makeSplitNormalOpened,
+// BrowserState+Split.swift:1692-1717, and
+// demotePinnedSplitLeavingPlaceholder, :1723-1760) ---
+
+namespace {
+
+// The records of a unit `guids` with titles "T<guid>", after a pinned tab X.
+std::vector<PinRecord> UnitAfterX(const std::vector<std::string>& guids,
+                                  const char* layout = "vertical") {
+  std::vector<PinRecord> records = {Rec("X", "https://x/")};
+  for (PinRecord record : Unit(guids, layout)) {
+    record.title = "T" + record.guid;
+    records.push_back(record);
+  }
+  return records;
+}
+
+// The live panes 5, 6, ... of split "s1", bound to `guids` and showing pages
+// other than the saved ones; then the normal tab 3.
+std::vector<TabItem> LivePanes(const std::vector<std::string>& guids) {
+  std::vector<TabItem> tabs;
+  for (size_t i = 0; i < guids.size(); ++i) {
+    tabs.push_back(Pane(static_cast<int>(5 + i),
+                        ("https://now-" + guids[i] + "/").c_str(), "s1",
+                        guids[i].c_str(), i == 0));
+  }
+  tabs.push_back(Tab(3, "https://n/"));
+  return tabs;
+}
+
+int StoreCalls(const FakePinStore& store, const std::string& prefix) {
+  return static_cast<int>(std::count_if(store.calls.begin(), store.calls.end(),
+                                        [&prefix](const std::string& call) {
+                                          return call.rfind(prefix, 0) == 0;
+                                        }));
+}
+
+}  // namespace
+
+// Two and three panes: ONE create of a unit with the same panes in order,
+// their saved addresses and titles and the split's layout, before the old
+// unit's first row (:1739-1759), then ONE whole-unit delete of the old one,
+// so the new unit ends at the row the old one had; the panes lose their
+// marks and the split goes before the first normal tab whole (:1744,
+// insertIndex 0); the pane may be added. Mac deletes first; creating first
+// keeps the saved addresses when the create is refused.
+TEST(PinnedActionsTest, FreeingALivePinnedSplitLeavesAClosedUnitInItsPlace) {
+  for (const std::vector<std::string>& guids :
+       {std::vector<std::string>{"a", "b"},
+        std::vector<std::string>{"a", "b", "c"}}) {
+    SCOPED_TRACE(guids.size());
+    Fixture f;
+    f.store.records = UnitAfterX(guids, "horizontal");
+    f.store.records.push_back(Rec("Z", "https://z/"));
+    std::vector<int32_t> ids;
+    for (size_t i = 0; i < guids.size(); ++i) {
+      ids.push_back(static_cast<int32_t>(5 + i));
+    }
+    EXPECT_TRUE(f.actions.FreeSplitForNewPane(
+        At(), LivePanes(guids), Split("s1", ids, /*stacked=*/true), 3));
+    std::string create = "unit P S horizontal";
+    for (const std::string& guid : guids) {
+      create += " https://" + guid + "/";
+    }
+    create += " at 1";
+    EXPECT_EQ(f.store.calls,
+              (std::vector<std::string>{create, "remove unit a"}));
+    ASSERT_EQ(f.store.records.size(), guids.size() + 2);
+    EXPECT_EQ(f.store.records.front().guid, "X");
+    EXPECT_EQ(f.store.records.back().guid, "Z");
+    for (size_t i = 0; i < guids.size(); ++i) {
+      const PinRecord& made = f.store.records[1 + i];
+      EXPECT_EQ(made.url, "https://" + guids[i] + "/");
+      EXPECT_EQ(made.title, "T" + guids[i]);
+      EXPECT_EQ(made.unit.size(), guids.size());
+      EXPECT_EQ(made.layout, "horizontal");
+    }
+    std::vector<std::string> expected;
+    for (int32_t id : ids) {
+      expected.push_back("tag 7 " + std::to_string(id) + " ");
+      expected.push_back("unkeep 7 " + std::to_string(id));
+    }
+    expected.push_back("before 7 5 3");
+    EXPECT_EQ(f.backend.calls, expected);
+  }
+}
+
+// No normal tab: the split goes to the end of the strip.
+TEST(PinnedActionsTest, FreeingALivePinnedSplitWithNoNormalTabPutsItLast) {
+  Fixture f;
+  f.store.records = UnitAfterX({"a", "b"});
+  std::vector<TabItem> tabs = LivePanes({"a", "b"});
+  tabs.pop_back();
+  EXPECT_TRUE(
+      f.actions.FreeSplitForNewPane(At(), tabs, Split("s1", {5, 6}), 0));
+  EXPECT_EQ(f.backend.CountCalls("toend 7 5"), 1);
+  EXPECT_EQ(StoreCalls(f.store, "unit"), 1);
+}
+
+// A pane of the unit closed (the live split of two out of a unit of three):
+// freed as well, and the closed unit left has every pane of the unit, the
+// closed one's saved address included (Mac :1736-1752; the whole-unit delete
+// takes the closed record too, so no second delete).
+TEST(PinnedActionsTest, FreeingAPinnedSplitWithAPaneClosedKeepsEveryPane) {
+  Fixture f;
+  f.store.records = UnitAfterX({"a", "b", "c"});
+  EXPECT_TRUE(f.actions.FreeSplitForNewPane(At(), LivePanes({"a", "b"}),
+                                            Split("s1", {5, 6}), 3));
+  EXPECT_EQ(f.store.calls,
+            (std::vector<std::string>{
+                "unit P S vertical https://a/ https://b/ https://c/ at 1",
+                "remove unit a"}));
+}
+
+// A record without an address takes the live page's (Mac :1730); a closed
+// record without one: nothing is written and the pane is not added
+// (:1737-1738).
+TEST(PinnedActionsTest, FreeingAPinnedSplitNeedsAnAddressForEveryPane) {
+  {
+    Fixture f;
+    f.store.records = UnitAfterX({"a", "b"});
+    f.store.records[2].url = "";
+    EXPECT_TRUE(f.actions.FreeSplitForNewPane(At(), LivePanes({"a", "b"}),
+                                              Split("s1", {5, 6}), 3));
+    ASSERT_FALSE(f.store.calls.empty());
+    EXPECT_EQ(f.store.calls.front(),
+              "unit P S vertical https://a/ https://now-b/ at 1");
+  }
+  {
+    Fixture f;
+    f.store.records = UnitAfterX({"a", "b", "c"});
+    f.store.records[3].url = "";
+    EXPECT_FALSE(f.actions.FreeSplitForNewPane(At(), LivePanes({"a", "b"}),
+                                               Split("s1", {5, 6}), 3));
+    EXPECT_TRUE(f.store.calls.empty());
+    EXPECT_TRUE(f.backend.calls.empty());
+  }
+}
+
+// The create refused: nothing was written, the split stays pinned and the
+// pane is not added; the problem is told.
+TEST(PinnedActionsTest, FreeingAPinnedSplitWhoseCreateIsRefusedChangesNothing) {
+  Fixture f;
+  f.store.records = UnitAfterX({"a", "b"});
+  f.store.unit_succeeds = false;
+  std::vector<std::string> problems;
+  f.actions.SetProblemSink(
+      [&problems](const std::string& text) { problems.push_back(text); });
+  const std::vector<PinRecord> before = f.store.records;
+  EXPECT_FALSE(f.actions.FreeSplitForNewPane(At(), LivePanes({"a", "b"}),
+                                             Split("s1", {5, 6}), 3));
+  EXPECT_EQ(f.store.calls,
+            (std::vector<std::string>{
+                "unit P S vertical https://a/ https://b/ at 1"}));
+  EXPECT_EQ(f.store.records.size(), before.size());
+  EXPECT_EQ(problems.size(), 1u);
+  EXPECT_TRUE(f.backend.calls.empty());
+}
+
+// The create accepted, the old unit's delete refused: the unit just created
+// is removed again, the problem is told once, the split stays pinned and the
+// pane is not added (Mac :1711-1712). If that removal is refused too, a
+// second problem line and nothing else.
+TEST(PinnedActionsTest,
+     FreeingAPinnedSplitWhoseDeleteIsRefusedTakesTheCopyBack) {
+  {
+    Fixture f;
+    f.store.records = UnitAfterX({"a", "b"});
+    f.store.remove_refused = {"a"};
+    std::vector<std::string> problems;
+    f.actions.SetProblemSink(
+        [&problems](const std::string& text) { problems.push_back(text); });
+    EXPECT_FALSE(f.actions.FreeSplitForNewPane(At(), LivePanes({"a", "b"}),
+                                               Split("s1", {5, 6}), 3));
+    EXPECT_EQ(f.store.calls, (std::vector<std::string>{
+                                 "unit P S vertical https://a/ https://b/ at 1",
+                                 "remove unit a", "remove unit G1"}));
+    ASSERT_EQ(f.store.records.size(), 3u);
+    EXPECT_EQ(f.store.records[1].guid, "a");
+    EXPECT_EQ(f.store.records[2].guid, "b");
+    EXPECT_EQ(problems.size(), 1u);
+    EXPECT_TRUE(f.backend.calls.empty());
+  }
+  {
+    Fixture f;
+    f.store.records = UnitAfterX({"a", "b"});
+    f.store.remove_refused = {"a", "G1"};
+    std::vector<std::string> problems;
+    f.actions.SetProblemSink(
+        [&problems](const std::string& text) { problems.push_back(text); });
+    EXPECT_FALSE(f.actions.FreeSplitForNewPane(At(), LivePanes({"a", "b"}),
+                                               Split("s1", {5, 6}), 3));
+    EXPECT_EQ(f.store.calls.size(), 3u);
+    EXPECT_EQ(problems.size(), 2u);
+    EXPECT_TRUE(f.backend.calls.empty());
+  }
+}
+
+// The place counts rows, not cells: a pinned pair and a single pin before
+// the unit make its index 3, and the new unit sits there, before the pin
+// after it.
+TEST(PinnedActionsTest, FreeingAPinnedSplitCountsTheRowsBeforeIt) {
+  Fixture f;
+  f.store.records = Unit({"p", "q"});
+  f.store.records.push_back(Rec("S", "https://s/"));
+  const std::vector<PinRecord> unit = Unit({"a", "b"});
+  f.store.records.insert(f.store.records.end(), unit.begin(), unit.end());
+  f.store.records.push_back(Rec("Z", "https://z/"));
+  EXPECT_TRUE(f.actions.FreeSplitForNewPane(At(), LivePanes({"a", "b"}),
+                                            Split("s1", {5, 6}), 3));
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{
+                               "unit P S vertical https://a/ https://b/ at 3",
+                               "remove unit a"}));
+  std::vector<std::string> order;
+  order.reserve(f.store.records.size());
+  for (const PinRecord& record : f.store.records) {
+    order.push_back(record.guid);
+  }
+  EXPECT_EQ(order, (std::vector<std::string>{"p", "q", "S", "G1", "G2", "Z"}));
+}
+
+// A pane whose mark is from before a change of scope: it is resolved as the
+// pinned view resolves it (PinStore::ResolvePin), so a split the view shows
+// as pinned is freed, never passed through as a normal split.
+TEST(PinnedActionsTest, FreeingAPinnedSplitResolvesAnOldMark) {
+  Fixture f;
+  f.store.records = UnitAfterX({"a", "b"});
+  f.store.resolves = {{"old-a", "a"}, {"old-b", "b"}};
+  std::vector<TabItem> tabs = LivePanes({"a", "b"});
+  tabs[0].tag = "old-a";
+  tabs[1].tag = "old-b";
+  EXPECT_TRUE(
+      f.actions.FreeSplitForNewPane(At(), tabs, Split("s1", {5, 6}), 3));
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{
+                               "unit P S vertical https://a/ https://b/ at 1",
+                               "remove unit a"}));
+  EXPECT_EQ(f.backend.CountCalls("before 7 5 3"), 1);
+}
+
+// A normal split, or one with a tab bound to no pinned record, is no pinned
+// split (Mac isSplitMembersAllPinned, :410-418): nothing to do, the pane may
+// be added. Pinned tabs of no common unit in one split: still pinned after,
+// so the pane is not added (:1729-1735, :1711-1712).
+TEST(PinnedActionsTest, FreeingASplitThatIsNotAPinnedUnit) {
+  {
+    Fixture f;
+    f.store.records = UnitAfterX({"a", "b"});
+    const std::vector<TabItem> tabs = {Pane(5, "https://p/", "s1"),
+                                       Pane(6, "https://a/", "s1", "a")};
+    EXPECT_TRUE(
+        f.actions.FreeSplitForNewPane(At(), tabs, Split("s1", {5, 6}), 0));
+    EXPECT_TRUE(f.store.calls.empty());
+    EXPECT_TRUE(f.backend.calls.empty());
+  }
+  {
+    Fixture f;
+    f.store.records = {Rec("A", "https://a/"), Rec("B", "https://b/")};
+    const std::vector<TabItem> tabs = {Pane(5, "https://a/", "s1", "A"),
+                                       Pane(6, "https://b/", "s1", "B")};
+    EXPECT_FALSE(
+        f.actions.FreeSplitForNewPane(At(), tabs, Split("s1", {5, 6}), 0));
+    EXPECT_TRUE(f.store.calls.empty());
+    EXPECT_TRUE(f.backend.calls.empty());
+  }
+  {
+    // A pane of the split not listed yet (Mac :1726): not taken apart.
+    Fixture f;
+    f.store.records = UnitAfterX({"a", "b"});
+    std::vector<TabItem> tabs = LivePanes({"a", "b"});
+    tabs.erase(tabs.begin() + 1);
+    EXPECT_FALSE(
+        f.actions.FreeSplitForNewPane(At(), tabs, Split("s1", {5, 6}), 3));
+    EXPECT_TRUE(f.store.calls.empty());
+    EXPECT_TRUE(f.backend.calls.empty());
+  }
+}
+
 }  // namespace phi_client

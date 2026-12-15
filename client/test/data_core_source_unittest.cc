@@ -4204,7 +4204,7 @@ TEST_F(DataCoreWriteTest, APinnedPairIsCreatedByOneCommand) {
     ids = h.source->Pins()->CreatePinUnit(
         "Default", "default-space",
         {{"http://127.0.0.1/l", "L"}, {"http://127.0.0.1/r", "R"}},
-        "horizontal");
+        "horizontal", std::nullopt);
   });
   EXPECT_EQ((std::vector<std::string>{"P1", "P2"}), ids);
   EXPECT_EQ("", log);
@@ -4251,7 +4251,7 @@ TEST_F(DataCoreWriteTest, AUnitOfThreeOrFourIsCreatedByOneCommand) {
     std::vector<std::string> ids;
     h.Call([&] {
       ids = h.source->Pins()->CreatePinUnit("Default", "default-space", panes,
-                                            "vertical");
+                                            "vertical", std::nullopt);
     });
     ASSERT_EQ(count, ids.size());
     const std::vector<PinRecord> pins = DefaultPins(h);
@@ -4281,14 +4281,16 @@ TEST_F(DataCoreWriteTest, AUnitTheCoreWouldRefuseSubmitsNothing) {
   const PinStore::PinPane pane = {"http://127.0.0.1/x", "X"};
   const std::string log = h.Call([&] {
     PinStore* pins = h.source->Pins();
-    EXPECT_TRUE(
-        pins->CreatePinUnit("Default", "default-space", {pane}, "").empty());
-    EXPECT_TRUE(pins->CreatePinUnit("Default", "default-space",
-                                    {pane, pane, pane, pane, pane}, "")
+    EXPECT_TRUE(pins->CreatePinUnit("Default", "default-space", {pane}, "",
+                                    std::nullopt)
                     .empty());
-    EXPECT_TRUE(
-        pins->CreatePinUnit("Default", "default-space", {pane, {"", "E"}}, "")
-            .empty());
+    EXPECT_TRUE(pins->CreatePinUnit("Default", "default-space",
+                                    {pane, pane, pane, pane, pane}, "",
+                                    std::nullopt)
+                    .empty());
+    EXPECT_TRUE(pins->CreatePinUnit("Default", "default-space",
+                                    {pane, {"", "E"}}, "", std::nullopt)
+                    .empty());
   });
   ExpectNoPinSubmission(h, log);
 }
@@ -4299,7 +4301,7 @@ TEST_F(DataCoreWriteTest, AUnitThatIsNotWrittenIsRefused) {
         .CreatePinUnit(
             "Default", "default-space",
             {{"http://127.0.0.1/l", "L"}, {"http://127.0.0.1/r", "R"}},
-            "vertical")
+            "vertical", std::nullopt)
         .empty();
   });
 }

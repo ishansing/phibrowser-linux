@@ -196,6 +196,11 @@ class ShellFeatureHost {
   // Whether the window's current tab can take a new tab beside it as a split
   // ("Split with New Tab").
   virtual bool CanSplitWithNewTab(phi_framework::ShellId shell) const = 0;
+  // The panes of the live pinned split the window's current tab is in, as
+  // RawTabs has them; none when it is in none ("Split with Current" routes
+  // to it although its panes are not normal tabs).
+  virtual std::vector<TabItem> FocusedPinnedSplit(
+      phi_framework::ShellId shell) const = 0;
   // Whether the extension reports Reader View active for the window's
   // current tab (the "..." menu's tick).
   virtual bool ReaderViewOn(phi_framework::ShellId shell) const = 0;

@@ -1592,11 +1592,11 @@ TEST_F(DataCoreSourceTest, UnitsOfTwoThreeAndFourComeBackWhole) {
     solo =
         pins->CreatePin("Default", "default-space", "http://127.0.0.1/s", "S");
     pair = pins->CreatePinUnit("Default", "default-space", panes("p", 2),
-                               "horizontal");
+                               "horizontal", std::nullopt);
     three = pins->CreatePinUnit("Default", "default-space", panes("t", 3),
-                                "horizontal");
+                                "horizontal", std::nullopt);
     four = pins->CreatePinUnit("Default", "default-space", panes("f", 4),
-                               "vertical");
+                               "vertical", std::nullopt);
     ASSERT_EQ(2u, pair.size());
     ASSERT_EQ(3u, three.size());
     ASSERT_EQ(4u, four.size());
@@ -1627,6 +1627,143 @@ TEST_F(DataCoreSourceTest, UnitsOfTwoThreeAndFourComeBackWhole) {
   EXPECT_EQ(four, list[1].unit);
   EXPECT_TRUE(pins->RemovePin(solo, "Default", "default-space"));
   EXPECT_EQ(4u, pins->Pins("Default", "default-space").size());
+}
+
+// A unit that takes the place of one just freed (Mac
+// demotePinnedSplitLeavingPlaceholder, BrowserState+Split.swift:1755-1759,
+// sent as CreatePins.index, DataCorePins.swift:167-174): a unit of three
+// created at the first, a middle and the last row index sits there, whole,
+// after a reopen.
+TEST_F(DataCoreSourceTest, AUnitOfThreeCreatedAtAPlaceSitsThere) {
+  for (const size_t index : {0u, 2u, 3u}) {
+    SCOPED_TRACE(index);
+    const std::filesystem::path root = root_ / ("at-" + std::to_string(index));
+    std::filesystem::create_directories(root);
+    std::vector<std::string> singles;
+    std::vector<std::string> three;
+    {
+      std::unique_ptr<SpaceSource> source = kDataCore.Open(root.string(), "");
+      ASSERT_EQ(StoreOpenFailure::kNone, source->OpenFailure());
+      PinStore* pins = source->Pins();
+      for (const char* name : {"a", "b", "c"}) {
+        singles.push_back(
+            pins->CreatePin("Default", "default-space",
+                            std::string("http://127.0.0.1/") + name, name));
+      }
+      three = pins->CreatePinUnit("Default", "default-space",
+                                  {{"http://127.0.0.1/t0", "T0"},
+                                   {"http://127.0.0.1/t1", "T1"},
+                                   {"http://127.0.0.1/t2", "T2"}},
+                                  "horizontal", index);
+      ASSERT_EQ(3u, three.size());
+    }
+    std::unique_ptr<SpaceSource> source = kDataCore.Open(root.string(), "");
+    const std::vector<PinRecord> list =
+        source->Pins()->Pins("Default", "default-space");
+    std::vector<std::string> expected = singles;
+    expected.insert(expected.begin() + static_cast<std::ptrdiff_t>(index),
+                    three.begin(), three.end());
+    std::vector<std::string> guids;
+    guids.reserve(list.size());
+    for (const PinRecord& record : list) {
+      guids.push_back(record.guid);
+    }
+    EXPECT_EQ(expected, guids);
+    ASSERT_EQ(6u, list.size());
+    for (size_t i = 0; i < 3; ++i) {
+      EXPECT_EQ(three, list[index + i].unit);
+      EXPECT_EQ("horizontal", list[index + i].layout);
+    }
+    EXPECT_EQ("T1", list[index + 1].title);
+  }
+}
+
+std::vector<std::string> GuidsOf(const std::vector<PinRecord>& list) {
+  std::vector<std::string> guids;
+  guids.reserve(list.size());
+  for (const PinRecord& record : list) {
+    guids.push_back(record.guid);
+  }
+  return guids;
+}
+
+// A unit placed after a pair and before a single pin: the index counts
+// rows, so the unit reads back between the two, as one unit.
+TEST_F(DataCoreSourceTest, AUnitAfterAPairSitsBeforeTheNextPin) {
+  std::vector<std::string> pair;
+  std::string single;
+  std::vector<std::string> three;
+  {
+    std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
+    ASSERT_EQ(StoreOpenFailure::kNone, source->OpenFailure());
+    PinStore* pins = source->Pins();
+    pair = pins->CreatePinUnit(
+        "Default", "default-space",
+        {{"http://127.0.0.1/p0", "P0"}, {"http://127.0.0.1/p1", "P1"}},
+        "horizontal", std::nullopt);
+    ASSERT_EQ(2u, pair.size());
+    single =
+        pins->CreatePin("Default", "default-space", "http://127.0.0.1/c", "C");
+    three = pins->CreatePinUnit("Default", "default-space",
+                                {{"http://127.0.0.1/t0", "T0"},
+                                 {"http://127.0.0.1/t1", "T1"},
+                                 {"http://127.0.0.1/t2", "T2"}},
+                                "vertical", 2u);
+    ASSERT_EQ(3u, three.size());
+  }
+  std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
+  const std::vector<PinRecord> list =
+      source->Pins()->Pins("Default", "default-space");
+  const std::vector<std::string> expected = {pair[0],  pair[1],  three[0],
+                                             three[1], three[2], single};
+  EXPECT_EQ(expected, GuidsOf(list));
+  ASSERT_EQ(6u, list.size());
+  EXPECT_EQ(pair, list[0].unit);
+  for (size_t i = 2; i < 5; ++i) {
+    EXPECT_EQ(three, list[i].unit);
+  }
+  EXPECT_TRUE(list[5].unit.empty());
+}
+
+// A pinned split is replaced by creating its copy first, then removing it:
+// the core takes a second unit with the same addresses at the first one's
+// row while the first is still there, and after the removal the copy has
+// the old row.
+TEST_F(DataCoreSourceTest, ACopyOfAUnitIsCreatedBeforeTheUnitIsRemoved) {
+  std::string before;
+  std::string after;
+  std::vector<std::string> old_unit;
+  std::vector<std::string> copy;
+  {
+    std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
+    ASSERT_EQ(StoreOpenFailure::kNone, source->OpenFailure());
+    PinStore* pins = source->Pins();
+    before =
+        pins->CreatePin("Default", "default-space", "http://127.0.0.1/a", "A");
+    const std::vector<PinStore::PinPane> panes = {
+        {"http://127.0.0.1/p0", "P0"}, {"http://127.0.0.1/p1", "P1"}};
+    old_unit = pins->CreatePinUnit("Default", "default-space", panes,
+                                   "horizontal", std::nullopt);
+    ASSERT_EQ(2u, old_unit.size());
+    after =
+        pins->CreatePin("Default", "default-space", "http://127.0.0.1/c", "C");
+    copy =
+        pins->CreatePinUnit("Default", "default-space", panes, "vertical", 1u);
+    ASSERT_EQ(2u, copy.size());
+    const std::vector<std::string> both = {before,      copy[0],     copy[1],
+                                           old_unit[0], old_unit[1], after};
+    EXPECT_EQ(both, GuidsOf(pins->Pins("Default", "default-space")));
+    EXPECT_TRUE(pins->RemovePinUnit(old_unit[0], "Default", "default-space"));
+  }
+  std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
+  const std::vector<PinRecord> list =
+      source->Pins()->Pins("Default", "default-space");
+  const std::vector<std::string> expected = {before, copy[0], copy[1], after};
+  EXPECT_EQ(expected, GuidsOf(list));
+  ASSERT_EQ(4u, list.size());
+  EXPECT_EQ(copy, list[1].unit);
+  EXPECT_EQ("vertical", list[1].layout);
+  EXPECT_EQ("http://127.0.0.1/p1", list[2].url);
 }
 
 // The answer of a pin command while a
@@ -1865,7 +2002,7 @@ TEST_F(DataCoreSourceTest, ThePinWriteTimesAreMeasured) {
       return pins->CreatePinUnit("Default", "default-space",
                                  {{"http://127.0.0.1:8123/l?n=" + n, "L"},
                                   {"http://127.0.0.1:8123/r?n=" + n, "R"}},
-                                 "vertical")
+                                 "vertical", std::nullopt)
                  .size() == 2;
     }));
   }

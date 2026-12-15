@@ -442,6 +442,42 @@ bool PinnedBookmarksUi::CloseSplitSavedInSidebar(phi_framework::ShellId shell,
          bookmarks_->CloseSplitSavedInSidebar(where, host_.RawTabs(shell), tab);
 }
 
+bool PinnedBookmarksUi::InPinnedSplit(phi_framework::ShellId shell,
+                                      int32_t tab) const {
+  if (!pinned_ || !host_.ShowsPinsAndBookmarks(shell)) {
+    return false;
+  }
+  const std::vector<TabSplit> splits = host_.Splits(shell);
+  const TabSplit* split = FindSplitOfTab(splits, tab);
+  if (!split) {
+    return false;
+  }
+  const TabFiling filing = FileTabs(WhereOf(shell), host_.RawTabs(shell));
+  return std::all_of(
+      split->tabs.begin(), split->tabs.end(),
+      [&filing](int32_t pane) { return filing.pinned.count(pane) != 0; });
+}
+
+bool PinnedBookmarksUi::FreeSplitForNewPane(phi_framework::ShellId shell,
+                                            int64_t instance,
+                                            int32_t tab,
+                                            int32_t top) {
+  if (!pinned_ || !host_.ShowsPinsAndBookmarks(shell)) {
+    return true;
+  }
+  const PinnedActions::Where where = WhereOf(shell);
+  const std::vector<TabSplit> splits = host_.Splits(shell);
+  const TabSplit* split = FindSplitOfTab(splits, tab);
+  if (where.instance != instance || !split) {
+    return false;
+  }
+  const TabSplit copy = *split;  // The calls below re-enter.
+  const bool freed =
+      pinned_->FreeSplitForNewPane(where, host_.RawTabs(shell), copy, top);
+  host_.RefreshAllTabs();
+  return freed;
+}
+
 void PinnedBookmarksUi::NoteRestoredBrowser(int64_t browser) {
   restored_.insert(browser);
 }

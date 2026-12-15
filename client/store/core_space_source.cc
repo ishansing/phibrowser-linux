@@ -178,20 +178,29 @@ class CoreSpaceSource final : public SpaceSource,
     return store_.CreatePin(in);
   }
   // This store holds a pinned split of two panes only (PinUnit has two
-  // rows): a wider one is refused. The pair is two rows and a link; a step
-  // that fails takes back what was written.
+  // rows): a wider one is refused. The pair is two rows and a link, the
+  // first row at `index` and the second after it (CreatePin's index is a
+  // row index); a step that fails takes back what was written.
   size_t MaxPinUnitPanes() const override { return 2; }
   std::vector<std::string> CreatePinUnit(const std::string& profile_id,
                                          const std::string& space_id,
                                          const std::vector<PinPane>& panes,
-                                         const std::string& layout) override {
+                                         const std::string& layout,
+                                         std::optional<size_t> index) override {
     if (!store_.is_open() || panes.size() != MaxPinUnitPanes()) {
       return {};
     }
     std::vector<std::string> guids;
-    for (const PinPane& pane : panes) {
-      const std::string guid =
-          CreatePin(profile_id, space_id, pane.url, pane.title);
+    for (size_t i = 0; i < panes.size(); ++i) {
+      store::LocalStore::PinCreate in;
+      in.url = panes[i].url;
+      in.title = panes[i].title;
+      in.profile_id = profile_id;
+      in.space_id = space_id;
+      if (index) {
+        in.index = static_cast<int>(*index + i);
+      }
+      const std::string guid = store_.CreatePin(in);
       if (!guid.empty()) {
         guids.push_back(guid);
       }

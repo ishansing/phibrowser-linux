@@ -497,7 +497,8 @@ void PinnedActions::PinSplit(const Where& where,
     contents.push_back({pane->url, pane->title});
   }
   guids = store_->CreatePinUnit(where.profile_id, where.space_id, contents,
-                                split.horizontal ? "horizontal" : "vertical");
+                                split.horizontal ? "horizontal" : "vertical",
+                                std::nullopt);
   if (guids.size() != panes.size()) {
     guids.clear();
     undo();
@@ -635,6 +636,128 @@ void PinnedActions::UnpinSplit(const Where& where,
       break;
     }
   }
+}
+
+bool PinnedActions::FreeSplitForNewPane(const Where& where,
+                                        const std::vector<TabItem>& tabs,
+                                        const TabSplit& split,
+                                        int32_t top) {
+  if (!store_) {
+    return true;
+  }
+  const std::vector<PinRecord> records =
+      store_->Pins(where.profile_id, where.space_id);
+  // The live panes in slot order, each with the record it is bound to.
+  std::vector<const TabItem*> panes;
+  std::vector<const PinRecord*> bound;
+  for (int32_t id : split.tabs) {
+    const TabItem* pane = FindTab(tabs, id);
+    if (!pane) {
+      // A pane not listed yet: the split is not taken apart (Mac :1726).
+      return false;
+    }
+    // The mark resolved as the pinned view resolves it (a mark from before a
+    // change of scope stands for its copy), so the split the view shows as
+    // pinned is the split freed here.
+    const std::string guid = pane->tag.empty() || IsPeekMarker(pane->tag)
+                                 ? std::string()
+                                 : Resolve(where, pane->tag);
+    const PinRecord* record = guid.empty() ? nullptr : Find(records, guid);
+    if (!record) {
+      // A pane bound to no pinned record: a normal split (Mac
+      // isSplitMembersAllPinned, :410-418).
+      return true;
+    }
+    panes.push_back(pane);
+    bound.push_back(record);
+  }
+  if (panes.empty()) {
+    return true;
+  }
+  // Every live pane is a record of the first one's whole unit (:1729-1735);
+  // the unit's closed records come along (:1736).
+  const std::vector<const PinRecord*> unit = UnitOf(records, *bound.front());
+  for (const PinRecord* record : bound) {
+    if (std::find(unit.begin(), unit.end(), record) == unit.end()) {
+      return false;
+    }
+  }
+  // The saved address, else the live page's (:1728-1734); every record
+  // needs one (:1737-1738).
+  std::vector<PinStore::PinPane> contents;
+  contents.reserve(unit.size());
+  for (const PinRecord* record : unit) {
+    PinStore::PinPane content{record->url, record->title};
+    const auto open = std::find(bound.begin(), bound.end(), record);
+    if (open != bound.end()) {
+      const TabItem* pane = panes[static_cast<size_t>(open - bound.begin())];
+      if (content.url.empty()) {
+        content.url = pane->url;
+      }
+      if (content.title.empty()) {
+        content.title = pane->title;
+      }
+    }
+    if (content.url.empty()) {
+      return false;
+    }
+    contents.push_back(std::move(content));
+  }
+  // The place of the old unit, read before the delete: the rows before its
+  // first record (Mac's anchor, :1739-1740, sent as the core's index,
+  // DataCorePinStore.swift:268-275 and PinStore.swift:163-176).
+  const size_t index = static_cast<size_t>(
+      std::find_if(records.begin(), records.end(),
+                   [&unit](const PinRecord& record) {
+                     return record.guid == unit.front()->guid;
+                   }) -
+      records.begin());
+  std::vector<std::string> guids;
+  guids.reserve(unit.size());
+  for (const PinRecord* record : unit) {
+    guids.push_back(record->guid);
+  }
+  // Copies: the calls below re-enter.
+  std::vector<int32_t> live;
+  live.reserve(panes.size());
+  for (const TabItem* pane : panes) {
+    live.push_back(pane->id);
+  }
+  // The closed split first, before the old unit's first row (:1754-1759),
+  // then the old unit goes (:1744). Mac deletes first; creating first means
+  // a refused write never loses the saved addresses. The delete takes the
+  // whole unit, closed records too, so no second delete; the copy then has
+  // the old unit's row.
+  const std::vector<std::string> made = store_->CreatePinUnit(
+      where.profile_id, where.space_id, contents,
+      split.horizontal ? "horizontal" : "vertical", index);
+  if (made.size() != contents.size()) {
+    if (problem_) {
+      problem_("the closed pinned split could not be created in its place");
+    }
+    return false;
+  }
+  if (!store_->RemovePinUnit(guids.front(), where.profile_id, where.space_id)) {
+    if (problem_) {
+      problem_("the pinned split could not be removed; its copy is taken back");
+    }
+    if (!store_->RemovePinUnit(made.front(), where.profile_id,
+                               where.space_id) &&
+        problem_) {
+      problem_("the copy of the pinned split could not be taken back");
+    }
+    return false;
+  }
+  for (const std::string& guid : guids) {
+    icons_.erase(guid);
+  }
+  // Mac unpinSplitPanesIntoNormalList(insertIndex: 0), :1744: the panes lose
+  // their binding and the split goes to the top of the normal list whole.
+  for (int32_t tab : live) {
+    Release(where.instance, tab);
+  }
+  PlaceAtNewTabPosition(where.instance, live.front(), top);
+  return true;
 }
 
 bool PinnedActions::CloseSplitSavedInSidebar(const Where& where,

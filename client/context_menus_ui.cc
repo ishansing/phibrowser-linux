@@ -97,7 +97,8 @@ void ContextMenusUi::OpenTabMenu(phi_framework::ShellId shell,
                              host_.NormalTabs(shell), tab, x, y,
                              host_.Groups(shell), bookmarks)
             : BuildTabMenu(host_.NormalTabs(shell), tab, others, x, y,
-                           bookmarks, host_.Groups(shell), host_.Splits(shell));
+                           bookmarks, host_.Groups(shell), host_.Splits(shell),
+                           host_.FocusedPinnedSplit(shell));
   if (!host_.TakesPartInSpaces(shell)) {
     DropSpaceRows(&menu);
   }

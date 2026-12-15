@@ -1101,7 +1101,7 @@ TEST_P(SpaceSourceContractTest, APinnedSplitIsOneUnitOfRecords) {
     c = pins->CreatePin("Default", "SPACE-A", "https://c/", "C");
     ab = pins->CreatePinUnit("Default", "SPACE-A",
                              {{"https://a/", "A"}, {"https://b/", "B"}},
-                             "horizontal");
+                             "horizontal", std::nullopt);
     ASSERT_EQ(ab.size(), 2u);
   }
   {
@@ -1126,7 +1126,7 @@ TEST_P(SpaceSourceContractTest, APinnedSplitIsOneUnitOfRecords) {
     EXPECT_EQ(list[1].layout, "");
     const std::vector<std::string> de = pins->CreatePinUnit(
         "Default", "SPACE-A", {{"https://d/", "D"}, {"https://e/", "E"}},
-        "vertical");
+        "vertical", std::nullopt);
     ASSERT_EQ(de.size(), 2u);
     EXPECT_TRUE(pins->RemovePinUnit(de[1], "Default", "SPACE-A"));
     list = pins->Pins("Default", "SPACE-A");
@@ -1138,8 +1138,51 @@ TEST_P(SpaceSourceContractTest, APinnedSplitIsOneUnitOfRecords) {
                   ->Pins()
                   ->CreatePinUnit("Default", "SPACE-A",
                                   {{"https://a/", "A"}, {"https://b/", "B"}},
-                                  "vertical")
+                                  "vertical", std::nullopt)
                   .empty());
+}
+
+// A pinned split that takes the place of one just freed (Mac
+// demotePinnedSplitLeavingPlaceholder, BrowserState+Split.swift:1755-1759,
+// the place as the core's CreatePins.index, PinStore.swift:163-176): the
+// pair's records go in at the row index given, before the record that was
+// there; no index appends.
+TEST_P(SpaceSourceContractTest, APinnedPairCreatedAtAPlaceSitsThere) {
+  for (const size_t index : {0u, 1u, 3u}) {
+    SCOPED_TRACE(index);
+    const std::filesystem::path root = root_ / ("at-" + std::to_string(index));
+    std::filesystem::create_directories(root);
+    std::vector<std::string> singles;
+    std::vector<std::string> pair;
+    {
+      auto source = GetParam()->Open(root.string(), "");
+      PinStore* pins = source->Pins();
+      for (const char* name : {"c", "d", "e"}) {
+        singles.push_back(pins->CreatePin(
+            "Default", "SPACE-A", std::string("https://") + name + "/", name));
+      }
+      pair = pins->CreatePinUnit("Default", "SPACE-A",
+                                 {{"https://a/", "A"}, {"https://b/", "B"}},
+                                 "horizontal", index);
+      ASSERT_EQ(pair.size(), 2u);
+    }
+    auto source = GetParam()->Open(root.string(), "");
+    std::vector<std::string> expected = singles;
+    expected.insert(expected.begin() + static_cast<std::ptrdiff_t>(index),
+                    pair.begin(), pair.end());
+    const std::vector<PinRecord> list =
+        source->Pins()->Pins("Default", "SPACE-A");
+    std::vector<std::string> guids;
+    guids.reserve(list.size());
+    for (const PinRecord& record : list) {
+      guids.push_back(record.guid);
+    }
+    EXPECT_EQ(guids, expected);
+    ASSERT_EQ(list.size(), 5u);
+    EXPECT_EQ(list[index].unit, pair);
+    EXPECT_EQ(list[index + 1].layout, "horizontal");
+    EXPECT_EQ(list[index + 1].url, "https://b/");
+  }
 }
 
 std::vector<std::string> UrlsOf(const std::vector<PinRecord>& records) {

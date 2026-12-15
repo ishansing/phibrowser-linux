@@ -124,11 +124,12 @@ TEST_F(CoreSpaceSourceTest, AUnitOfThreeOrFourIsRefused_Core) {
   auto source = OpenCoreSpaceSource(UserDataDir());
   PinStore* pins = source->Pins();
   const PinStore::PinPane pane = {"https://a/", "A"};
-  EXPECT_TRUE(
-      pins->CreatePinUnit("Default", "SPACE-A", {pane, pane, pane}, "vertical")
-          .empty());
+  EXPECT_TRUE(pins->CreatePinUnit("Default", "SPACE-A", {pane, pane, pane},
+                                  "vertical", std::nullopt)
+                  .empty());
   EXPECT_TRUE(pins->CreatePinUnit("Default", "SPACE-A",
-                                  {pane, pane, pane, pane}, "vertical")
+                                  {pane, pane, pane, pane}, "vertical",
+                                  std::nullopt)
                   .empty());
   EXPECT_TRUE(pins->Pins("Default", "SPACE-A").empty());
 }

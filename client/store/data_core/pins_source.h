@@ -63,7 +63,8 @@ class PinsSource final : public PinStore {
   std::vector<std::string> CreatePinUnit(const std::string& profile_id,
                                          const std::string& space_id,
                                          const std::vector<PinPane>& panes,
-                                         const std::string& layout) override;
+                                         const std::string& layout,
+                                         std::optional<size_t> index) override;
   bool RemovePinUnit(const std::string& guid,
                      const std::string& profile_id,
                      const std::string& space_id) override;

@@ -123,15 +123,23 @@ void LinuxShellController::SplitWithCurrent(int64_t instance, int32_t tab) {
   }
   // The route again, from the list as it is now (Mac performSplitAction
   // resolves it on invocation, Tab.swift:818-821).
-  const SplitRoute route =
-      RouteSplitWithCurrent(window->state.tabs, window->state.splits, tab);
+  const std::vector<TabItem> pinned = FocusedPinnedSplit(window->shell);
+  const SplitRoute route = RouteSplitWithCurrent(
+      window->state.tabs, window->state.splits, tab, pinned);
   if (route.active == 0) {
     return;
   }
   if (!route.split.empty()) {
     // Mac .joinFocusedSplit: addTabToSplit (Tab.swift:875-881,
     // BrowserState+Split.swift:1068-1080). The framework moves the tab next
-    // to the split and into its group; the active pane stays active.
+    // to the split and into its group; the active pane stays active. A
+    // pinned split is made a normal one first, or the tab does not join
+    // (makeSplitNormalOpened, :1070).
+    if (!pinned.empty() &&
+        !pinned_bookmarks_.FreeSplitForNewPane(
+            window->shell, instance, route.active, TopOfNormalList(*window))) {
+      return;
+    }
     tab_backend_->AddTabToSplit(instance, route.split, tab, route.slot);
     return;
   }
@@ -168,20 +176,54 @@ int32_t LinuxShellController::SplitWithNewTabAnchor(
       !group_overview_.ShownGroup(shell).empty()) {
     return 0;
   }
-  // The normal list: a pinned tab's or a bookmark's tab is not in it, and is
-  // not split (pinned and bookmark splits are not built yet). A pane
-  // of a split with room counts
-  // (:1836-1837).
+  // The normal list: a pinned tab's or a bookmark's tab is not in it. A pane
+  // of a split with room counts (:1836-1837), a pane of a live pinned split
+  // too: it is made a normal split before the pane is added
+  // (openNewTabIntoSplit, :2010-2014). A pinned tab alone or a bookmark's
+  // split does not.
+  const auto with_room = [window](int32_t tab) {
+    const TabSplit* split = FindSplitOfTab(window->state.splits, tab);
+    return split && split->tabs.size() < kMaxSplitPanes ? tab : 0;
+  };
   for (const TabItem& tab : window->state.tabs) {
     if (tab.active) {
-      if (tab.split_id.empty()) {
-        return tab.id;
-      }
-      const TabSplit* split = FindSplitOfTab(window->state.splits, tab.id);
-      return split && split->tabs.size() < kMaxSplitPanes ? tab.id : 0;
+      return tab.split_id.empty() ? tab.id : with_room(tab.id);
+    }
+  }
+  for (const TabItem& pane : FocusedPinnedSplit(shell)) {
+    if (pane.active) {
+      return with_room(pane.id);
     }
   }
   return 0;
+}
+
+std::vector<TabItem> LinuxShellController::FocusedPinnedSplit(
+    phi_framework::ShellId shell) {
+  std::vector<TabItem> panes;
+  Window* window = FindWindow(shell);
+  if (!window) {
+    return panes;
+  }
+  const std::vector<TabItem>& items = window->tabs.state().items;
+  const auto active =
+      std::find_if(items.begin(), items.end(),
+                   [](const TabItem& item) { return item.active; });
+  if (active == items.end() || active->split_id.empty() ||
+      FindTab(window->state.tabs, active->id) ||
+      !pinned_bookmarks_.InPinnedSplit(shell, active->id)) {
+    return panes;
+  }
+  for (const TabItem& item : items) {
+    if (item.split_id == active->split_id) {
+      panes.push_back(item);
+    }
+  }
+  return panes;
+}
+
+int32_t LinuxShellController::TopOfNormalList(const Window& window) const {
+  return window.state.tabs.empty() ? 0 : window.state.tabs.front().id;
 }
 
 void LinuxShellController::SplitWithNewTab(phi_framework::ShellId shell,
@@ -205,6 +247,13 @@ void LinuxShellController::SplitWithNewTab(phi_framework::ShellId shell,
   const std::string id = split->id;
   const auto at = std::find(split->tabs.begin(), split->tabs.end(), tab);
   const int slot = static_cast<int>(at - split->tabs.begin()) + 1;
+  // A pinned split is made a normal one first, or no pane is added (Mac
+  // openNewTabIntoSplit, :2010-2014).
+  if (!FocusedPinnedSplit(shell).empty() &&
+      !pinned_bookmarks_.FreeSplitForNewPane(shell, instance, tab,
+                                             TopOfNormalList(*window))) {
+    return;
+  }
   const int32_t opened = tab_backend_->OpenTab(instance, "");
   if (opened != 0) {
     tab_backend_->AddTabToSplit(instance, id, opened, slot);

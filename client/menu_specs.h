@@ -182,20 +182,25 @@ inline constexpr size_t kMaxSplitPanes = 4;
 
 // Where "Split with Current" puts the pressed tab `tab` (Mac Tab.swift:
 // 898-925 splitActionRoute, TabSplitActionRoute.resolve :1023-1036, for a
-// pressed tab that is not the focused one). `active` is the active tab of
-// `tabs`, 0 when there is no route (the row is then "Open as Split").
-// `split` "": the two are paired (.splitWithFocused).
-// Otherwise the active tab is a pane of `split`, which has room and every
-// pane in `tabs`, and the pressed tab joins it as pane `slot`, right after
-// the active pane (.joinFocusedSplit).
+// pressed tab that is not the focused one). `active` is the active tab: one
+// of `normal_tabs` or a pane of `pinned_split`; 0 when there is no route (the
+// row is then "Open as Split"). `split` "": the two are paired
+// (.splitWithFocused). Otherwise the active tab is a pane of `split`, which has
+// room and every pane in `normal_tabs` or `pinned_split`, and the pressed tab
+// joins it as pane `slot`, right after the active pane (.joinFocusedSplit).
+// `pinned_split` holds the panes of a live pinned split when the active tab is
+// one of them: they are not in the normal list, yet Mac routes to them
+// (Tab.swift:906-920 asks the list of every tab); the pressed tab is never one
+// of them.
 struct SplitRoute {
   int32_t active = 0;
   std::string split;
   int slot = 0;
 };
-SplitRoute RouteSplitWithCurrent(const std::vector<TabItem>& tabs,
+SplitRoute RouteSplitWithCurrent(const std::vector<TabItem>& normal_tabs,
                                  const std::vector<TabSplit>& splits,
-                                 int32_t tab);
+                                 int32_t tab,
+                                 const std::vector<TabItem>& pinned_split = {});
 
 // Takes the items with one of `ids` out of `menu` (at any depth), then the
 // separators that would be first, last or next to another.
@@ -206,7 +211,9 @@ void RemoveMenuItems(MenuSpec* menu, const std::vector<std::string>& ids);
 // 813-902); a group's order in the submenus is its first member's place in
 // `tabs`. `other_spaces` are the Spaces but the window's
 // current one, in list order; with none there is no Move to Space. `splits`
-// are the window's splits, for the route of the split row. An empty
+// are the window's splits, and `pinned_split` the panes of the live pinned
+// split the focus is in (RouteSplitWithCurrent), for the route of the split
+// row only. An empty
 // menu (no items) when `tab_id` is not in `tabs`, and for a tab of a split,
 // whose menu is BuildSplitMenu's.
 MenuSpec BuildTabMenu(const std::vector<TabItem>& tabs,
@@ -216,7 +223,8 @@ MenuSpec BuildTabMenu(const std::vector<TabItem>& tabs,
                       int y,
                       const std::vector<BookmarkNode>& bookmarks = {},
                       const std::vector<TabGroup>& groups = {},
-                      const std::vector<TabSplit>& splits = {});
+                      const std::vector<TabSplit>& splits = {},
+                      const std::vector<TabItem>& pinned_split = {});
 
 // The menu of the tab `tab_id`, a pane of `split`, at (x, y) (Mac
 // Tab+Sidebar.swift:127-281, :408-415, :451-474): Duplicate Split, one Copy

@@ -364,6 +364,130 @@ TEST_F(PinnedTest, PinSplitInTheSplitsMenuPinsBothPanesAsAPair) {
       1);
 }
 
+// A live pinned pair on tabs 2 and 3 (records A and B, "A" active) or a
+// pinned split of four (tabs 2, 3, 4, 5); tab 1 is the normal list.
+void LivePinnedSplit(FakeTabBackend& tabs,
+                     std::vector<PinRecord>* records,
+                     int panes = 2) {
+  TabsSnapshot snapshot = ThreeTabs();
+  for (int32_t id = 4; id <= panes + 1; ++id) {
+    TabItem tab;
+    tab.id = id;
+    tab.url = "https://t" + std::to_string(id) + "/";
+    snapshot.items.push_back(tab);
+  }
+  TabSplit split;
+  split.id = "s1";
+  std::vector<std::string> guids;
+  guids.reserve(static_cast<size_t>(panes));
+  for (int i = 0; i < panes; ++i) {
+    guids.emplace_back(1, static_cast<char>('A' + i));
+  }
+  records->clear();
+  for (int i = 0; i < panes; ++i) {
+    TabItem& tab = snapshot.items[static_cast<size_t>(i) + 1];
+    tab.split_id = "s1";
+    tab.tag = guids[static_cast<size_t>(i)];
+    split.tabs.push_back(tab.id);
+    PinRecord record =
+        Rec(guids[static_cast<size_t>(i)].c_str(),
+            ("https://saved-" + guids[static_cast<size_t>(i)] + "/").c_str());
+    record.unit = guids;
+    record.layout = "vertical";
+    records->push_back(record);
+  }
+  snapshot.items[0].active = false;
+  snapshot.items[1].active = true;
+  snapshot.splits = {split};
+  tabs.windows[100] = snapshot;
+}
+
+// Split with New Tab (the key) with the focus in a live pinned pair (Mac
+// openNewTabIntoSplit -> makeSplitNormalOpened, BrowserState+Split.swift:
+// 2010-2014, 1692-1760): a closed unit of the saved pages is created in the
+// old place, the unit goes, the pair moves before the first normal tab, then
+// the new tab joins the split right after the focused pane.
+TEST_F(PinnedTest, SplitWithNewTabInALivePinnedSplitFreesItFirst) {
+  LivePinnedSplit(tabs_, &source_.pins.records);
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  source_.pins.calls.clear();
+  bool handled = false;
+  controller_.OnShellKey(
+      shell, 100, 0xDC,
+      phi_framework::kShellKeyCtrl | phi_framework::kShellKeyShift, &handled);
+  host_.RunTasks();
+  EXPECT_TRUE(handled);
+  EXPECT_EQ(source_.pins.calls,
+            (std::vector<std::string>{
+                "unit Default default-space vertical https://saved-A/ "
+                "https://saved-B/ at 0",
+                "remove unit A"}));
+  // The fake keeps the marks in its list, so the refresh after clears them
+  // again as orphans; the first calls are the freeing.
+  ASSERT_GE(tabs_.calls.size(), 5u);
+  EXPECT_EQ(
+      std::vector<std::string>(tabs_.calls.begin(), tabs_.calls.begin() + 5),
+      (std::vector<std::string>{"tag 100 2 ", "unkeep 100 2", "tag 100 3 ",
+                                "unkeep 100 3", "before 100 2 1"}));
+  ASSERT_GE(tabs_.calls.size(), 2u);
+  EXPECT_EQ(tabs_.calls[tabs_.calls.size() - 2], "open 100 ");
+  EXPECT_EQ(tabs_.calls.back(), "join 100 s1 9000 1");
+}
+
+// Split with Current on the normal tab 1 with the focus in the live pinned
+// pair: the menu offers it (Mac Tab.swift:894-900), and the tab joins after
+// the pinned split is freed (addTabToSplit, BrowserState+Split.swift:1070).
+TEST_F(PinnedTest, SplitWithCurrentIntoALivePinnedSplitFreesItFirst) {
+  LivePinnedSplit(tabs_, &source_.pins.records);
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  source_.pins.calls.clear();
+  RightClickTab(shell, 1);
+  EXPECT_NE(LastOpen(shell, "menu").find("\"id\":\"split_with_current\""),
+            std::string::npos);
+  Choose(shell, "split_with_current");
+  EXPECT_EQ(source_.pins.calls.size(), 2u);
+  EXPECT_EQ(tabs_.CountCalls("before 100 2 1"), 1);
+  EXPECT_EQ(tabs_.CountCalls("join 100 s1 1 1"), 1);
+}
+
+// The store refuses the delete: the split stays pinned and no pane is added
+// (Mac :1711-1712).
+TEST_F(PinnedTest, SplitWithNewTabInAPinnedSplitThatCannotBeFreedAddsNothing) {
+  LivePinnedSplit(tabs_, &source_.pins.records);
+  source_.pins.succeed = false;
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  bool handled = false;
+  controller_.OnShellKey(
+      shell, 100, 0xDC,
+      phi_framework::kShellKeyCtrl | phi_framework::kShellKeyShift, &handled);
+  host_.RunTasks();
+  EXPECT_EQ(tabs_.CountCalls("open"), 0);
+  EXPECT_EQ(tabs_.CountCalls("join"), 0);
+  EXPECT_EQ(tabs_.CountCalls("before"), 0);
+}
+
+// A pinned split of four has no room (Mac SplitGroup.canAddPane,
+// BrowserState+Split.swift:111, :138): neither command is offered.
+TEST_F(PinnedTest, APinnedSplitOfFourOffersNeitherCommand) {
+  LivePinnedSplit(tabs_, &source_.pins.records, 4);
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  source_.pins.calls.clear();
+  RightClickTab(shell, 1);
+  EXPECT_EQ(LastOpen(shell, "menu").find("split_with_current"),
+            std::string::npos);
+  bool handled = false;
+  controller_.OnShellKey(
+      shell, 100, 0xDC,
+      phi_framework::kShellKeyCtrl | phi_framework::kShellKeyShift, &handled);
+  host_.RunTasks();
+  EXPECT_TRUE(source_.pins.calls.empty());
+  EXPECT_EQ(tabs_.CountCalls("open"), 0);
+}
+
 TEST_F(PinnedTest, PinWhenTheStoreRefusesMarksNothing) {
   const ShellId shell = Start();
   source_.pins.succeed = false;

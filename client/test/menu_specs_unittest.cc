@@ -343,6 +343,41 @@ TEST(TabMenu, AFullActiveSplitGivesOpenAsSplit) {
   EXPECT_EQ(Find(menu.items, "split_with_current"), nullptr);
 }
 
+// The focus in a live pinned split, whose panes are not in the normal list:
+// they are given apart, and the pressed normal tab joins that split right
+// after the focused pane while it has room (Mac Tab.swift:906-920 asks the
+// list of every tab, :894-900 joins). Only the route reads them: the other
+// rows of the menu are the normal list's.
+TEST(TabMenu, TheFocusInAPinnedSplitWithRoomGetsSplitWithCurrent) {
+  const std::vector<TabItem> normal = Tabs({3, 4});
+  const std::vector<TabItem> pinned =
+      ActiveIs(InSplit(Tabs({1, 2}), {1, 2}), 2);
+  const SplitRoute route =
+      RouteSplitWithCurrent(normal, {Split({1, 2})}, 3, pinned);
+  EXPECT_EQ(route.active, 2);
+  EXPECT_EQ(route.split, "s1");
+  EXPECT_EQ(route.slot, 2);
+  const MenuSpec menu =
+      BuildTabMenu(normal, 3, {}, 0, 0, {}, {}, {Split({1, 2})}, pinned);
+  EXPECT_NE(Find(menu.items, "split_with_current"), nullptr);
+  EXPECT_EQ(Find(menu.items, "open_as_split"), nullptr);
+  std::vector<std::string> without =
+      Ids(BuildTabMenu(normal, 3, {}, 0, 0, {}, {}, {Split({1, 2})}));
+  std::replace(without.begin(), without.end(), std::string("open_as_split"),
+               std::string("split_with_current"));
+  EXPECT_EQ(Ids(menu), without);
+  // Four panes have no room (BrowserState+Split.swift:111, :138); without
+  // the pinned panes nothing is focused.
+  const std::vector<TabItem> four =
+      ActiveIs(InSplit(Tabs({1, 2, 5, 6}), {1, 2, 5, 6}), 1);
+  EXPECT_EQ(
+      RouteSplitWithCurrent(normal, {Split({1, 2, 5, 6})}, 3, four).active, 0);
+  EXPECT_EQ(RouteSplitWithCurrent(normal, {Split({1, 2})}, 3).active, 0);
+  // A pressed tab that is one of the pinned panes is not routed.
+  EXPECT_EQ(RouteSplitWithCurrent(normal, {Split({1, 2})}, 1, pinned).active,
+            0);
+}
+
 std::vector<std::string> Labels(const MenuSpec& menu) {
   std::vector<std::string> labels;
   labels.reserve(menu.items.size());

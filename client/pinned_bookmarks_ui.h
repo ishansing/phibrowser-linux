@@ -197,6 +197,16 @@ class PinnedBookmarksUi {
   bool CloseSplitSavedInSidebar(phi_framework::ShellId shell,
                                 int64_t instance,
                                 int32_t tab);
+  // Whether `tab` of the presented Browser of `shell` is a pane of a split
+  // whose every pane is a pinned tab: a live pinned split.
+  bool InPinnedSplit(phi_framework::ShellId shell, int32_t tab) const;
+  // Before a pane joins the live pinned split of `tab` in the Browser
+  // `instance` shown in `shell` (PinnedActions::FreeSplitForNewPane, `top`
+  // the first tab of the normal list): true when the pane may be added.
+  bool FreeSplitForNewPane(phi_framework::ShellId shell,
+                           int64_t instance,
+                           int32_t tab,
+                           int32_t top);
 
   // --- The framework ---
 

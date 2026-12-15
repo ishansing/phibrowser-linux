@@ -314,14 +314,16 @@ std::string PinsSource::CreatePin(const std::string& profile_id,
 // is two entries naming each other's batch position as partner, three or
 // four are entries that each state every member's position in pane order
 // (DC AccountSession.swift splitPins); every entry has the layout. No index:
-// appended, after the last Pin. The core refuses fewer than two panes and
-// more than four (phi_host.proto NewPin.panes), an empty url is the old
-// store's refusal (CreatePin): neither is sent.
+// appended, after the last Pin; else at that row of the owner's list. The core
+// refuses fewer than two panes and more than four (phi_host.proto
+// NewPin.panes), an empty url is the old store's refusal (CreatePin): neither
+// is sent.
 std::vector<std::string> PinsSource::CreatePinUnit(
     const std::string& profile_id,
     const std::string& space_id,
     const std::vector<PinPane>& panes,
-    const std::string& layout) {
+    const std::string& layout,
+    std::optional<size_t> index) {
   const std::shared_ptr<const model::PinsView> view = View();
   if (!view || panes.size() < 2 || panes.size() > 4 ||
       std::any_of(panes.begin(), panes.end(),
@@ -334,6 +336,11 @@ std::vector<std::string> PinsSource::CreatePinUnit(
   create.owner =
       PinOwnerOf(OwnerUnder(ScopeOf(view->scope), profile_id, space_id));
   create.scope_generation = view->scope_generation;
+  // Absent: append (phi_host.proto CreatePins.index), as Mac sends it
+  // (DataCorePins.swift:167-174).
+  if (index) {
+    create.index = static_cast<int64_t>(*index);
+  }
   std::vector<uint32_t> positions;
   for (size_t i = 0; i < panes.size(); ++i) {
     positions.push_back(static_cast<uint32_t>(i));

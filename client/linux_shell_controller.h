@@ -1573,6 +1573,15 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
   // 0 when none can; and the command itself, on the presented Browser
   // `instance`.
   int32_t SplitWithNewTabAnchor(phi_framework::ShellId shell);
+  // The panes of the live pinned split the presented Browser's active tab is
+  // in (as the tab model lists them), none when it is in none: its panes are
+  // not in the normal list, yet both commands add a pane to it once it is
+  // freed (PinnedBookmarksUi::FreeSplitForNewPane).
+  std::vector<TabItem> FocusedPinnedSplit(phi_framework::ShellId shell);
+  // The first tab of the window's normal list, 0 for none: where a freed
+  // pinned split goes (Mac unpinSplitPanesIntoNormalList(insertIndex: 0),
+  // BrowserState+Split.swift:1744).
+  int32_t TopOfNormalList(const Window& window) const;
   void SplitWithNewTab(phi_framework::ShellId shell, int64_t instance);
   // The split's menu rows, on the split `tab` is a pane of when the row
   // runs; nothing when it is in none by then.

@@ -483,14 +483,17 @@ void AppendCloseRows(const std::vector<TabItem>& tabs,
 
 }  // namespace
 
-SplitRoute RouteSplitWithCurrent(const std::vector<TabItem>& tabs,
+SplitRoute RouteSplitWithCurrent(const std::vector<TabItem>& normal_tabs,
                                  const std::vector<TabSplit>& splits,
-                                 int32_t tab) {
+                                 int32_t tab,
+                                 const std::vector<TabItem>& pinned_split) {
   SplitRoute route;
-  const size_t at = IndexOf(tabs, tab);
-  if (at == tabs.size() || !tabs[at].split_id.empty()) {
+  const size_t at = IndexOf(normal_tabs, tab);
+  if (at == normal_tabs.size() || !normal_tabs[at].split_id.empty()) {
     return route;  // Mac resolve: a pressed tab in a split, nothing.
   }
+  std::vector<TabItem> tabs = normal_tabs;
+  tabs.insert(tabs.end(), pinned_split.begin(), pinned_split.end());
   const auto active =
       std::find_if(tabs.begin(), tabs.end(),
                    [](const TabItem& item) { return item.active; });
@@ -533,7 +536,8 @@ MenuSpec BuildTabMenu(const std::vector<TabItem>& tabs,
                       int y,
                       const std::vector<BookmarkNode>& bookmarks,
                       const std::vector<TabGroup>& groups,
-                      const std::vector<TabSplit>& splits) {
+                      const std::vector<TabSplit>& splits,
+                      const std::vector<TabItem>& pinned_split) {
   MenuSpec menu;
   menu.x = x;
   menu.y = y;
@@ -558,7 +562,7 @@ MenuSpec BuildTabMenu(const std::vector<TabItem>& tabs,
   // can take this one, alone or as a pane of a split with room (Tab.swift:
   // 887-896, RouteSplitWithCurrent).
   menu.items.push_back(
-      RouteSplitWithCurrent(tabs, splits, tab_id).active != 0
+      RouteSplitWithCurrent(tabs, splits, tab_id, pinned_split).active != 0
           ? Item(menu_id::kSplitWithCurrent,
                  i18n::T("sidebar.tabContextMenu.splitWithCurrent"))
           : Item(menu_id::kOpenAsSplit,

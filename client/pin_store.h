@@ -69,9 +69,12 @@ class PinStore {
                                 const std::string& url,
                                 const std::string& title) = 0;
   // Pin Split (Mac pinSplit, BrowserState+Split.swift:1252-1258): one record
-  // for each of two to four `panes` in slot order, appended to the grid as
-  // ONE unit with `layout`, in one write. The guids in the panes' order;
-  // none when the store refuses (nothing is written then).
+  // for each of two to four `panes` in slot order, put into the grid as ONE
+  // unit with `layout`, in one write: appended when `index` is empty, else
+  // its first record at that row index of Pins (the core's CreatePins.index;
+  // Mac sends one for the closed split that a freed pinned split leaves,
+  // :1755-1759). The guids in the panes' order; none when the store refuses
+  // (nothing is written then).
   struct PinPane {
     std::string url;
     std::string title;
@@ -80,7 +83,8 @@ class PinStore {
       const std::string& profile_id,
       const std::string& space_id,
       const std::vector<PinPane>& panes,
-      const std::string& layout) = 0;
+      const std::string& layout,
+      std::optional<size_t> index) = 0;
   // The most panes CreatePinUnit takes in one unit: asked before a Pin
   // Split changes anything (its panes leave their tab group first).
   virtual size_t MaxPinUnitPanes() const = 0;

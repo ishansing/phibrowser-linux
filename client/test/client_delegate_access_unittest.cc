@@ -762,6 +762,55 @@ TEST_F(ContentBlockingPaneTest, ARefusedRemoveSendsTheListAgain) {
   EXPECT_EQ(host_.posts.size(), before + 1);
 }
 
+// A pressed switch or tick holds until the next state: a refused write, which
+// changes nothing, must bring one (Mac puts it back,
+// ContentBlockingSettings.swift:321-326 and :341-345).
+TEST_F(ContentBlockingPaneTest, ARefusedSwitchOrTickSendsTheStateAgain) {
+  OpenWithAList();
+  host_.RunTasks();  // The card's two later reads send the state as well.
+  for (const std::string& pressed :
+       {Ask("on", "ads"), Ask("list_on", "easylist")}) {
+    SCOPED_TRACE(pressed);
+    content_blocking_.refuse = false;
+    size_t before = host_.posts.size();
+    Send(pressed);
+    EXPECT_EQ(host_.posts.size(), before) << "not answered yet";
+    Answer("no such profile", /*success=*/false);
+    EXPECT_EQ(host_.posts.size(), before + 1);
+    Answer(kMissing);  // The read after it: an equal state, not sent.
+    EXPECT_EQ(host_.posts.size(), before + 1);
+    // One that was not even started.
+    content_blocking_.refuse = true;
+    before = host_.posts.size();
+    Send(pressed);
+    host_.RunTasks();
+    EXPECT_EQ(host_.posts.size(), before + 1);
+  }
+}
+
+TEST_F(ContentBlockingPaneTest, AnAcceptedSwitchOrTickSendsNothingByItself) {
+  OpenWithAList();
+  host_.RunTasks();  // The card's two later reads send the state as well.
+  for (const std::string& pressed :
+       {Ask("on", "ads"), Ask("list_on", "easylist")}) {
+    SCOPED_TRACE(pressed);
+    const size_t before = host_.posts.size();
+    Send(pressed);
+    Answer("");
+    Answer(kMissing);
+    EXPECT_EQ(host_.posts.size(), before);
+  }
+}
+
+TEST_F(ContentBlockingPaneTest, ARefusalWhileNoWindowIsOpenIsForNobody) {
+  OpenWithAList();
+  Send(Ask("on", "ads"));
+  settings_.Close();
+  const size_t before = host_.posts.size();
+  Answer("no such profile", /*success=*/false);
+  EXPECT_EQ(host_.posts.size(), before);
+}
+
 TEST_F(ContentBlockingPaneTest, AnAddThatFailedSaysWhyInTheFrameworksWords) {
   OpenWithAList();
   Send(R"({"v":1,"type":"set_content_blocking_add","profile_id":"Default",)"
@@ -823,6 +872,45 @@ TEST_F(ContentBlockingPaneTest, AnAddAnsweredAfterTheDelegateWentIsDropped) {
     shell.OnShellPageMessage(settings.shell(), kAddTyped);
     host.RunTasks();  // The add is refused; its answer waits for a task.
     ASSERT_EQ(backend.calls.back()[0], "add");
+    posts = host.posts.size();
+  }
+  host.RunTasks();
+  EXPECT_EQ(host.posts.size(), posts);
+  shell.SetSettings(nullptr);
+}
+
+// The same for a switch and a tick the framework did not start.
+TEST_F(ContentBlockingPaneTest, ARefusalAfterTheDelegateWentIsDropped) {
+  SaveGuestChoice();
+  FakeShellHost host;
+  LinuxShellController shell(&host, &NoResource, 10, 11);
+  shell.SetDownloadsSource(&downloads_);
+  SettingsWindow settings(&host);
+  FakeContentBlockingBackend backend;
+  size_t posts = 0;
+  {
+    ClientDelegate delegate;
+    delegate.EnableSpaces();
+    delegate.SetShell(&shell);
+    delegate.SetFrameworkPortForTest(&port_);
+    delegate.SetInstanceHostForTest(&instances_);
+    delegate.SetContentBlockingBackendForTest(&backend);
+    delegate.SetSettingsWindow(&settings);
+    shell.SetSettings(&settings);
+    delegate.EnableAccess({"chrome"});
+    delegate.SetOnboardingPresenter(&presenter_);
+    delegate.OnFrameworkReady(FakeFramework(), root_.c_str());
+    delegate.OnProfileLoaded("Default");
+    settings.Open();
+    shell.OnShellPageReady(settings.shell());
+    // A tick is only taken for a list the page was told of.
+    delegate.OnContentBlockingReply(backend.next_id - 1, true, kMissing);
+    backend.refuse = true;
+    shell.OnShellPageMessage(settings.shell(), Ask("on", "ads").c_str());
+    shell.OnShellPageMessage(settings.shell(),
+                             Ask("list_on", "easylist").c_str());
+    host.RunTasks();  // Both are refused; their answers wait for a task.
+    ASSERT_EQ(backend.calls.back()[0], "list");
     posts = host.posts.size();
   }
   host.RunTasks();

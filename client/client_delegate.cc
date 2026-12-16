@@ -777,14 +777,16 @@ struct ClientDelegate::Account final
                                   ContentBlockingCategory category,
                                   bool on) override {
     if (owner->shell_) {
-      owner->shell_->content_blocking()->SetCategory(profile, category, on);
+      owner->shell_->content_blocking()->SetCategory(profile, category, on,
+                                                     SendAgainIfRefused());
     }
   }
   void SetContentBlockingList(const std::string& profile,
                               const std::string& list_id,
                               bool checked) override {
     if (owner->shell_) {
-      owner->shell_->content_blocking()->SetList(profile, list_id, checked);
+      owner->shell_->content_blocking()->SetList(profile, list_id, checked,
+                                                 SendAgainIfRefused());
     }
   }
   void DownloadContentBlockingList(const std::string& profile,
@@ -815,18 +817,23 @@ struct ClientDelegate::Account final
   }
   void RemoveContentBlockingCustomList(const std::string& profile,
                                        const std::string& list_id) override {
-    if (!owner->shell_) {
-      return;
+    if (owner->shell_) {
+      owner->shell_->content_blocking()->RemoveCustomList(profile, list_id,
+                                                          SendAgainIfRefused());
     }
-    // A refusal changes no state, so none would follow; the page, which hides
-    // the row until the next one, is sent it again.
-    owner->shell_->content_blocking()->RemoveCustomList(
-        profile, list_id,
+  }
+  // The page shows a change (a switch, a tick, a removed row) until the next
+  // state. A refused one changes nothing, so no state would follow by itself:
+  // it is sent again (Mac puts it back,
+  // ContentBlockingSettings.swift:321-326, :341-345, :389-403).
+  ContentBlocking::Done SendAgainIfRefused() {
+    // The controller's model can outlive the delegate.
+    return
         [this, held = std::weak_ptr<bool>(alive)](bool ok, const std::string&) {
           if (!ok && !held.expired() && owner->settings_) {
             owner->settings_->Refresh();
           }
-        });
+        };
   }
   // ContentBlockingObserver: the settings page alone shows it.
   void OnContentBlockingStateChanged(const std::string&) override {

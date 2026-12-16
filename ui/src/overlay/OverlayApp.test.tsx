@@ -517,6 +517,7 @@ describe('OverlayApp menu over the extensions popup', () => {
     maxHeight: 640,
     site: 'partial',
     certificate: '',
+    contentBlocking: '' as const,
     json: '[]',
   };
   const OVER: OpenMenuMessage = {
@@ -962,6 +963,7 @@ describe('OverlayApp extensions popup', () => {
     maxHeight: 614,
     site: '',
     certificate: '',
+    contentBlocking: '' as const,
     json: JSON.stringify([item]),
   });
 
@@ -1004,6 +1006,14 @@ describe('OverlayApp extensions popup', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Certificate is invalid' }));
     expect(bridge.sent).toEqual([{ type: 'site_certificate', id: 14 }]);
     // The popup stays: the client closes it before the viewer opens.
+    expect(screen.getByRole('dialog', { name: 'Extensions' })).toBeTruthy();
+  });
+
+  it("sends the content blocking row's press with the popup's id, the popup staying", () => {
+    const { bridge, emit } = setup();
+    emit({ ...open(), site: 'insecure', contentBlocking: 'on' as const });
+    fireEvent.click(screen.getByRole('button', { name: 'Content blocking on this site' }));
+    expect(bridge.sent).toEqual([{ type: 'site_content_blocking', id: 14 }]);
     expect(screen.getByRole('dialog', { name: 'Extensions' })).toBeTruthy();
   });
 

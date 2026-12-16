@@ -11,11 +11,13 @@ import {
 import { badgeColour } from '../shared/extension-colour';
 import { ChevronRightIcon } from './download-icons';
 import {
+  CheckmarkIcon,
   CrossCircleIcon,
   ExtensionPinIcon,
   GearIcon,
   LockIcon,
   SealIcon,
+  ShieldIcon,
   MissingExtensionIcon,
 } from './extension-icons';
 import { t } from './i18n';
@@ -111,6 +113,8 @@ interface ExtensionsMenuProps {
   readonly onSiteSettings: (x: number, y: number) => void;
   /** The certificate row of the Website section. */
   readonly onSiteCertificate: () => void;
+  /** The content blocking row of the Website section. */
+  readonly onSiteContentBlocking: () => void;
   /**
    * The Settings row's menu lies over the popup: Escape is the
    * menu's; when it ends the keyboard comes back here (Mac's popover stays
@@ -127,8 +131,9 @@ interface ExtensionsMenuProps {
  * nothing here: the new list comes from the client when the framework reports
  * the change. The "Website" section (Mac ExtensionList.swift:136-165) is
  * the page's connection state, the certificate row when the page has a
- * certificate (Mac :146-158; the client opens the viewer) and a Settings row,
- * whose menu the client opens.
+ * certificate (Mac :146-158; the client opens the viewer), "Content blocking
+ * on this site" when the client names it (Mac :160-164; the client flips it
+ * and sends the new state) and a Settings row, whose menu the client opens.
  */
 export function ExtensionsMenu({
   panel,
@@ -140,11 +145,13 @@ export function ExtensionsMenu({
   onPress,
   onSiteSettings,
   onSiteCertificate,
+  onSiteContentBlocking,
   covered = false,
 }: ExtensionsMenuProps) {
   const [items, setItems] = useState(() => parseExtensionItems(panel.json));
   const [site, setSite] = useState(panel.site);
   const [certificate, setCertificate] = useState(panel.certificate);
+  const [contentBlocking, setContentBlocking] = useState(panel.contentBlocking);
   const certificateLabel = certificateText(certificate);
   const box = useRef<HTMLDivElement>(null);
 
@@ -157,6 +164,7 @@ export function ExtensionsMenu({
         if (message.type === 'extensions_site' && message.id === panel.id) {
           setSite(message.site);
           setCertificate(message.certificate);
+          setContentBlocking(message.contentBlocking);
         }
       }),
     [bridge, panel.id],
@@ -251,6 +259,22 @@ export function ExtensionsMenu({
               </span>
               <span className="extensions-site-label">{certificateLabel}</span>
               <ChevronRightIcon />
+            </button>
+          )}
+          {contentBlocking !== '' && (
+            <button
+              type="button"
+              className="extensions-site-blocking"
+              aria-pressed={contentBlocking === 'on'}
+              onClick={onSiteContentBlocking}
+            >
+              <span className="extensions-site-icon">
+                <ShieldIcon />
+              </span>
+              <span className="extensions-site-label">
+                {t('browser.addressBarMenu.contentBlocking.toggle')}
+              </span>
+              {contentBlocking === 'on' && <CheckmarkIcon />}
             </button>
           )}
           <button

@@ -101,12 +101,14 @@ std::string MakeOverlayFeedbackAttachments(
 std::string MakeOverlayFeedbackState(uint32_t id,
                                      bool submitting,
                                      const std::string& error);
-// {"v":1,"type":"extensions_site","id":..,"site":"..","certificate":".."}:
-// the open popup's new Website state ("" removes the section) and its
-// certificate row ("valid", "invalid", "" for none).
+// {"v":1,"type":"extensions_site","id":..,"site":"..","certificate":"..",
+// "content_blocking":".."}: the open popup's new Website state ("" removes the
+// section), its certificate row ("valid", "invalid", "" for none) and its
+// content blocking row ("on", "off", "" for none).
 std::string MakeOverlayExtensionsSite(uint32_t id,
                                       const std::string& site,
-                                      const std::string& certificate = "");
+                                      const std::string& certificate = "",
+                                      const std::string& content_blocking = "");
 // {"v":1,"type":"extensions_list","id":..,"json":".."}: the open popup's new
 // list.
 std::string MakeOverlayExtensionsList(uint32_t id,

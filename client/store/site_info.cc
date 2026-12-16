@@ -67,6 +67,12 @@ SiteInfo ParseSiteMenu(std::string_view json) {
   }
   info.has_certificate = dict->FindBool("hasCertificate").value_or(false);
   info.certificate_valid = dict->FindBool("certificateValid").value_or(false);
+  const base::DictValue* blocking = dict->FindDict("contentBlocking");
+  const std::string* domain =
+      blocking ? blocking->FindString("domain") : nullptr;
+  if (domain && !domain->empty()) {
+    info.content_blocking = blocking->FindBool("blocking");
+  }
   return info;
 }
 
@@ -75,6 +81,13 @@ std::string CertificateRow(const SiteInfo& info) {
     return "";
   }
   return info.certificate_valid ? "valid" : "invalid";
+}
+
+std::string ContentBlockingRow(const SiteInfo& info) {
+  if (info.security.empty() || !info.content_blocking) {
+    return "";
+  }
+  return *info.content_blocking ? "on" : "off";
 }
 
 std::string SiteDetailsUrl(const std::string& page_url) {

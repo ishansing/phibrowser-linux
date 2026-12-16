@@ -7,6 +7,7 @@
 
 #include "client/site_info.h"
 
+#include <optional>
 #include <string>
 
 #include "gtest/gtest.h"
@@ -70,6 +71,63 @@ TEST(SiteMenuParseTest, MoreSettingsEscapesWhatAnOriginCanCarry) {
 TEST(SiteMenuParseTest, MoreSettingsOfAnAddressWithoutAuthorityPassesItWhole) {
   EXPECT_EQ("chrome://settings/content/siteDetails?site=about%3Ablank",
             SiteDetailsUrl("about:blank"));
+}
+
+// --- the content blocking row ----------------------------------------------
+//
+// Mac SiteContentBlockingToggle.swift:32-43: a row only where an exception
+// can be set, ticked while the site is not excepted. The framework leaves the
+// member out where there is no row (phi_site_menu.cc:43-66).
+
+std::string BlockingMenu(const std::string& member) {
+  return "{\"url\":\"http://a.test/\",\"security\":\"insecure\","
+         "\"hasCertificate\":true,\"certificateValid\":true" +
+         member + "}";
+}
+
+TEST(SiteMenuParseTest, TheContentBlockingRowIsRead) {
+  const SiteInfo on = ParseSiteMenu(BlockingMenu(
+      ",\"contentBlocking\":{\"domain\":\"a.test\",\"blocking\":true}"));
+  EXPECT_EQ(std::optional<bool>(true), on.content_blocking);
+  const SiteInfo off = ParseSiteMenu(BlockingMenu(
+      ",\"contentBlocking\":{\"domain\":\"a.test\",\"blocking\":false}"));
+  EXPECT_EQ(std::optional<bool>(false), off.content_blocking);
+  // The other members are read as without it.
+  for (const SiteInfo& info : {on, off}) {
+    EXPECT_EQ("http://a.test/", info.url);
+    EXPECT_EQ("insecure", info.security);
+    EXPECT_TRUE(info.has_certificate);
+    EXPECT_TRUE(info.certificate_valid);
+  }
+}
+
+TEST(SiteMenuParseTest, AnythingElseIsNoContentBlockingRow) {
+  for (const char* member :
+       {"", ",\"contentBlocking\":true", ",\"contentBlocking\":null",
+        ",\"contentBlocking\":[]", ",\"contentBlocking\":{}",
+        ",\"contentBlocking\":{\"blocking\":true}",
+        ",\"contentBlocking\":{\"domain\":\"\",\"blocking\":true}",
+        ",\"contentBlocking\":{\"domain\":3,\"blocking\":true}",
+        ",\"contentBlocking\":{\"domain\":\"a.test\"}",
+        ",\"contentBlocking\":{\"domain\":\"a.test\",\"blocking\":1}",
+        ",\"contentBlocking\":{\"domain\":\"a\",\"blocking\":\"true\"}"}) {
+    const SiteInfo info = ParseSiteMenu(BlockingMenu(member));
+    EXPECT_EQ(std::nullopt, info.content_blocking) << member;
+    EXPECT_EQ("insecure", info.security) << member;
+  }
+}
+
+TEST(SiteContentBlockingRowTest, TheRowSaysOnOffOrNothing) {
+  SiteInfo info;
+  info.security = "insecure";
+  EXPECT_EQ("", ContentBlockingRow(info));
+  info.content_blocking = true;
+  EXPECT_EQ("on", ContentBlockingRow(info));
+  info.content_blocking = false;
+  EXPECT_EQ("off", ContentBlockingRow(info));
+  // No section, no row.
+  info.security = "";
+  EXPECT_EQ("", ContentBlockingRow(info));
 }
 
 // --- the certificate row ---------------------------------------------------

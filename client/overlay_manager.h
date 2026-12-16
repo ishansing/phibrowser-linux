@@ -166,11 +166,15 @@ class OverlayManager {
   // The section's certificate row: a press. The popup stays
   // open; the handler closes it.
   using SiteCertificateHandler = std::function<void(phi_framework::ShellId)>;
+  // The section's content blocking row: a press. The popup stays open.
+  using SiteContentBlockingHandler =
+      std::function<void(phi_framework::ShellId)>;
   struct ExtensionsChannel {
     ExtensionPinHandler on_pin;
     ExtensionPressHandler on_press;
     SiteSettingsHandler on_site_settings;
     SiteCertificateHandler on_site_certificate;
+    SiteContentBlockingHandler on_site_content_blocking;
   };
   // The extensions popup (extensions-ui 04): a modal item that is opened,
   // replaced and closed as the downloads popup is, so one of the two is open
@@ -183,11 +187,12 @@ class OverlayManager {
   bool PostExtensionsList(phi_framework::ShellId shell,
                           const std::string& items_json);
   // As PostExtensionsList, for the Website section's state ("" removes the
-  // section) and its certificate row ("" for none); the box grows or
-  // shrinks with them.
+  // section), its certificate row and its content blocking row ("" for
+  // none); the box grows or shrinks with them.
   bool PostExtensionsSite(phi_framework::ShellId shell,
                           const std::string& site,
-                          const std::string& certificate = "");
+                          const std::string& certificate = "",
+                          const std::string& content_blocking = "");
   // Closes the open extensions popup (its callback hears kReplaced).
   void CloseExtensions(phi_framework::ShellId shell);
   // A menu over the open extensions popup, which stays as it is under it
@@ -538,6 +543,9 @@ class OverlayManager {
   // Its certificate row (Mac ExtensionList.swift:146-158, :500): a gap of 4
   // and the row 22.
   static constexpr int kExtensionsCertificateHeight = 26;
+  // Its content blocking row (Mac ExtensionList.swift:160-164, :615): a gap
+  // of 4 and the row 22.
+  static constexpr int kExtensionsContentBlockingHeight = 26;
   // The icon picker's fixed box (Mac IconPicker.swift:511-513).
   static constexpr int kIconPickerWidth = 262;
   static constexpr int kIconPickerHeight = 280;

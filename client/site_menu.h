@@ -18,6 +18,7 @@ inline constexpr char kSiteSettings[] = "site_settings";
 inline constexpr char kCache[] = "cache";
 inline constexpr char kCookie[] = "cookie";
 inline constexpr char kMore[] = "more";
+inline constexpr char kContentBlocking[] = "content_blocking";
 inline constexpr char kShowPath[] = "show_path";
 inline constexpr char kSecurity[] = "security";
 }  // namespace site_menu_id
@@ -41,12 +42,13 @@ std::vector<MenuItem> SiteSettingsItems(SiteSettingsOrder order);
 std::string SecurityRowLabel(const std::string& security);
 
 // The Balanced address bar's menu (Mac WebContentAddressBarMenu.swift:
-// 188-239) at (x, y) of the client area: Site Settings with its submenu, a
-// separator, "Always Show URL Path" ticked when `always_show_path`, and, only
-// when `site.security` is not empty (not a chrome: or phi: page), a
-// separator and the connection row. Not built: Share, content blocking;
-// there are no icons and no red text (the
-// overlay's rows have neither).
+// 188-239) at (x, y) of the client area: Site Settings with its submenu,
+// "Content blocking on this site" ticked while blocking applies (only when
+// `site` has the row), a separator, "Always Show URL Path" ticked when
+// `always_show_path`, and, only when `site.security` is not empty (not a
+// chrome: or phi: page), a separator and the connection row. Not built:
+// Share; there are no icons and no red text (the overlay's rows have
+// neither).
 MenuSpec BuildSiteMenu(const SiteInfo& site,
                        bool always_show_path,
                        int x,

@@ -20,6 +20,7 @@
   "browser.addressBarMenu.clearCacheAction": "Mac key; WebContentAddressBarMenu.swift:120-134. First row of that menu's Site Settings submenu; also the Extensions popup's Settings menu row (Mac's own key there, extensions.popover.siteSettings.clearCacheAction, ExtensionList.swift:725, has the same English).",
   "browser.addressBarMenu.clearCookiesAction": "Mac key; WebContentAddressBarMenu.swift:136-150. Second row of the Site Settings submenu; also the Extensions popup's Settings menu row (extensions.popover.siteSettings.clearCookiesAction, ExtensionList.swift:719, same English).",
   "browser.addressBarMenu.openBrowserSettingsAction": "Mac key; WebContentAddressBarMenu.swift:154-166. Last row of the Site Settings submenu; also the Extensions popup's Settings menu row (ExtensionList.swift:615-630 has the same English).",
+  "browser.addressBarMenu.contentBlocking.toggle": "Mac key; SiteContentBlockingToggle.swift:21-23, WebContentAddressBarMenu.swift:194-203. The checkmark row after Site Settings of the Balanced address bar menu, ticked while content blocking applies to the page's site.",
   "browser.addressBarMenu.showFullURLToggle": "Mac key; WebContentAddressBarMenu.swift:207-216. A checkmark row of the Balanced address bar menu.",
   "browser.addressBarMenu.security.unknownStatus": "Mac key; WebContentAddressBarMenu.swift:296-298. The connection row when the page's security is unknown.",
   "browser.addressBarMenu.security.partiallySecureStatus": "Mac key; WebContentAddressBarMenu.swift:299-301. The connection row, mixed content.",

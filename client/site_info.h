@@ -4,6 +4,7 @@
 #ifndef CLIENT_SITE_INFO_H_
 #define CLIENT_SITE_INFO_H_
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -27,6 +28,12 @@ struct SiteInfo {
   // The framework's Linux key certificateValid (phi_site_menu.cc): the
   // certificate's status holds no error. False when missing or not a bool.
   bool certificate_valid = false;
+  // The framework's contentBlocking: whether blocking applies to the page's
+  // site (false: the site is excepted). Nothing when the page has no such row
+  // (the framework leaves the member out: an off-the-record profile, every
+  // switch of the profile off, a page that is not http or https) or when the
+  // member is not {domain: a non-empty string, blocking: a bool}.
+  std::optional<bool> content_blocking;
 };
 
 // In client/store (the core's JSON reader).
@@ -36,6 +43,11 @@ SiteInfo ParseSiteMenu(std::string_view json);
 // "Certificate is valid / invalid", ExtensionList.swift:188-190), or "" for
 // no row (no section, or no certificate).
 std::string CertificateRow(const SiteInfo& info);
+
+// The content blocking row of the section: "on" (ticked: blocking applies to
+// the site) or "off" (the site is excepted), or "" for no row (no section, or
+// a page without the row; Mac ExtensionList.swift:160-164).
+std::string ContentBlockingRow(const SiteInfo& info);
 
 // The page "More Settings" opens for the page at `page_url`:
 // chrome://settings/content/siteDetails?site=<its origin, percent-escaped>.

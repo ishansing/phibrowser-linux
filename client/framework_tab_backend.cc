@@ -489,6 +489,12 @@ bool FrameworkTabBackend::ClearSiteData(int64_t window, bool cookies) {
   return framework_ && framework_->ClearActiveSiteData(window, cookies);
 }
 
+bool FrameworkTabBackend::SetSiteContentBlocking(int64_t window,
+                                                 bool blocking) {
+  return framework_ &&
+         framework_->SetActiveSiteContentBlocking(window, blocking);
+}
+
 bool FrameworkTabBackend::ShowSiteCertificate(int64_t window) {
   return framework_ && framework_->ShowActiveSiteCertificate(window);
 }

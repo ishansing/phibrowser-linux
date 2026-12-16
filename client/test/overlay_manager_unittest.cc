@@ -2047,7 +2047,8 @@ TEST_F(OverlayManagerTest, APinToggleReachesItsHandlerAndThePopupStays) {
            },
        .on_press = {},
        .on_site_settings = {},
-       .on_site_certificate = {}});
+       .on_site_certificate = {},
+       .on_site_content_blocking = {}});
   const auto pin = [](uint32_t item) {
     return "{\"v\":1,\"type\":\"extension_pin\",\"id\":" +
            std::to_string(item) + ",\"extension\":\"abc\",\"pinned\":true}";
@@ -2297,7 +2298,8 @@ TEST_F(OverlayManagerTest, TheSettingsRowReachesItsHandlerAndThePopupStays) {
            [&presses](phi_framework::ShellId, int32_t x, int32_t y) {
              presses.push_back(std::to_string(x) + "," + std::to_string(y));
            },
-       .on_site_certificate = {}});
+       .on_site_certificate = {},
+       .on_site_content_blocking = {}});
   const auto press = [](uint32_t item) {
     return "{\"v\":1,\"type\":\"site_settings\",\"id\":" +
            std::to_string(item) + ",\"x\":250,\"y\":120}";
@@ -2372,16 +2374,100 @@ TEST_F(OverlayManagerTest, TheCertificateRowReachesItsHandlerAndThePopupStays) {
   ExtensionsPanelSpec panel = Extensions(1);
   panel.site = "insecure";
   panel.certificate = "invalid";
+  const uint32_t id =
+      manager_.OpenExtensions(kShell, panel, answers_.Callback(),
+                              {.on_pin = {},
+                               .on_press = {},
+                               .on_site_settings = {},
+                               .on_site_certificate =
+                                   [&presses](phi_framework::ShellId shell) {
+                                     presses.push_back(shell);
+                                   },
+                               .on_site_content_blocking = {}});
+  const auto press = [](uint32_t item) {
+    return "{\"v\":1,\"type\":\"site_certificate\",\"id\":" +
+           std::to_string(item) + "}";
+  };
+  manager_.OnOverlayMessage(kShell, press(id + 1));  // Another item: dropped.
+  manager_.OnOverlayMessage(kShell, press(id));
+  EXPECT_EQ(presses, std::vector<phi_framework::ShellId>{kShell});
+  EXPECT_TRUE(manager_.ExtensionsOpen(kShell));
+  EXPECT_EQ(answers_.count(), 0u);
+}
+
+// --- the content blocking row ----------------------------------------------
+
+// Mac ExtensionList.swift:160-164, :566-630: one more row of 22 with the
+// section's gap of 4, beside the certificate row or without it.
+TEST_F(OverlayManagerTest, TheContentBlockingRowAddsItsRowToTheBox) {
+  const auto height = [this](const std::string& site,
+                             const std::string& certificate,
+                             const std::string& content_blocking) {
+    ExtensionsPanelSpec panel = Extensions(1);
+    panel.site = site;
+    panel.certificate = certificate;
+    panel.content_blocking = content_blocking;
+    manager_.OpenExtensions(kShell, panel, answers_.Callback());
+    return port_.shows.back().regions[0].height;
+  };
+  const int section = height("insecure", "", "");
+  EXPECT_EQ(section + 26, height("insecure", "", "on"));
+  EXPECT_EQ(section + 26, height("insecure", "", "off"));
+  EXPECT_EQ(section + 52, height("insecure", "invalid", "on"));
+  // No section, no row.
+  EXPECT_EQ(height("", "", ""), height("", "", "on"));
+}
+
+TEST_F(OverlayManagerTest,
+       TheOpenMessageCarriesTheContentBlockingRowWhenThereIsOne) {
+  ExtensionsPanelSpec panel = Extensions(1);
+  panel.site = "secure";
+  panel.content_blocking = "on";
+  const uint32_t id =
+      manager_.OpenExtensions(kShell, panel, answers_.Callback());
+  const std::string open = MakeOverlayOpenExtensions(id, panel);
+  EXPECT_TRUE(Has(TakePosts(), open));
+  EXPECT_EQ(OverlayMember(open, "content_blocking"), "\"on\"") << open;
+  panel.content_blocking = "";
+  EXPECT_EQ(
+      OverlayMember(MakeOverlayOpenExtensions(id, panel), "content_blocking"),
+      "");
+}
+
+TEST_F(OverlayManagerTest,
+       ANewContentBlockingRowGoesToTheOpenPopupAndItsBoxFollows) {
+  ExtensionsPanelSpec panel = Extensions(1);
+  panel.site = "partial";
+  const uint32_t id =
+      manager_.OpenExtensions(kShell, panel, answers_.Callback());
+  TakePosts();
+  const int section = port_.shows.back().regions[0].height;
+  EXPECT_TRUE(manager_.PostExtensionsSite(kShell, "partial", "", "off"));
+  const std::string post = MakeOverlayExtensionsSite(id, "partial", "", "off");
+  EXPECT_TRUE(Has(TakePosts(), post));
+  EXPECT_EQ(OverlayMember(post, "content_blocking"), "\"off\"");
+  EXPECT_EQ(port_.shows.back().regions[0].height, section + 26);
+  EXPECT_TRUE(manager_.PostExtensionsSite(kShell, "partial", "", ""));
+  EXPECT_EQ(port_.shows.back().regions[0].height, section);
+}
+
+TEST_F(OverlayManagerTest,
+       TheContentBlockingRowReachesItsHandlerAndThePopupStays) {
+  std::vector<phi_framework::ShellId> presses;
+  ExtensionsPanelSpec panel = Extensions(1);
+  panel.site = "insecure";
+  panel.content_blocking = "on";
   const uint32_t id = manager_.OpenExtensions(
       kShell, panel, answers_.Callback(),
       {.on_pin = {},
        .on_press = {},
        .on_site_settings = {},
-       .on_site_certificate = [&presses](phi_framework::ShellId shell) {
+       .on_site_certificate = {},
+       .on_site_content_blocking = [&presses](phi_framework::ShellId shell) {
          presses.push_back(shell);
        }});
   const auto press = [](uint32_t item) {
-    return "{\"v\":1,\"type\":\"site_certificate\",\"id\":" +
+    return "{\"v\":1,\"type\":\"site_content_blocking\",\"id\":" +
            std::to_string(item) + "}";
   };
   manager_.OnOverlayMessage(kShell, press(id + 1));  // Another item: dropped.
@@ -2531,7 +2617,8 @@ TEST_F(OverlayManagerTest, APressHandlerMayCloseItsOwnPopup) {
              pressed.push_back(extension + (left ? " left" : " right") + tail);
            },
        .on_site_settings = {},
-       .on_site_certificate = {}});
+       .on_site_certificate = {},
+       .on_site_content_blocking = {}});
   const std::string click =
       "{\"v\":1,\"type\":\"extension_action\",\"id\":" + std::to_string(id) +
       ",\"extension\":\"abc\",\"x\":5,\"y\":6}";

@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -255,12 +256,14 @@ void ExtensionsUi::OpenPopup(phi_framework::ShellId shell,
   const SiteInfo site = ReadPopupSite(shell);
   panel.site = site.security;
   panel.certificate = CertificateRow(site);
+  panel.content_blocking = ContentBlockingRow(site);
   state = Find(shell);
   if (!state) {
     return;
   }
   state->site = panel.site;
   state->certificate = panel.certificate;
+  state->content_blocking = panel.content_blocking;
   const uint32_t id = host_.Overlay().OpenExtensions(
       shell, std::move(panel),
       [this, shell](const OverlayResult& result) {
@@ -279,6 +282,10 @@ void ExtensionsUi::OpenPopup(phi_framework::ShellId shell,
        .on_site_certificate =
            [this](phi_framework::ShellId on_shell) {
              OnSiteCertificate(on_shell);
+           },
+       .on_site_content_blocking =
+           [this](phi_framework::ShellId on_shell) {
+             OnSiteContentBlocking(on_shell);
            }});
   if (id != 0) {
     // The row stays shown under an open popup (Mac
@@ -315,15 +322,20 @@ void ExtensionsUi::SyncSite(phi_framework::ShellId shell) {
   const SiteInfo read = ReadPopupSite(shell);
   const std::string& site = read.security;
   const std::string certificate = CertificateRow(read);
+  const std::string content_blocking = ContentBlockingRow(read);
   WindowExtensions* state = Find(shell);
-  if (!state || (state->site == site && state->certificate == certificate) ||
+  if (!state ||
+      (state->site == site && state->certificate == certificate &&
+       state->content_blocking == content_blocking) ||
       !host_.Overlay().ExtensionsOpen(shell)) {
     return;
   }
   // Kept before the post, which may re-enter.
   state->site = site;
   state->certificate = certificate;
-  host_.Overlay().PostExtensionsSite(shell, site, certificate);
+  state->content_blocking = content_blocking;
+  host_.Overlay().PostExtensionsSite(shell, site, certificate,
+                                     content_blocking);
 }
 
 void ExtensionsUi::OnSiteCertificate(phi_framework::ShellId shell) {
@@ -344,6 +356,19 @@ void ExtensionsUi::OnSiteCertificate(phi_framework::ShellId shell) {
   }
   // A false answer (no certificate any more) leaves nothing to do.
   tabs->ShowSiteCertificate(browser);
+}
+
+void ExtensionsUi::OnSiteContentBlocking(phi_framework::ShellId shell) {
+  const WindowExtensions* state = Find(shell);
+  const int64_t browser = host_.PresentedBrowser(shell);
+  // No row, nothing to press.
+  if (!state || state->content_blocking.empty() || browser == 0) {
+    return;
+  }
+  FlipContentBlocking(browser);
+  // The open popup's tick, at once (Mac: nothing closes the popover,
+  // ExtensionList.swift:590-596); the reload's navigation syncs it again.
+  SyncSite(shell);
 }
 
 void ExtensionsUi::OnSiteSettings(phi_framework::ShellId shell,
@@ -461,8 +486,28 @@ void ExtensionsUi::OnSiteBarMenuResult(phi_framework::ShellId shell,
         ParseSiteMenu(tabs->SiteMenu(browser)).has_certificate) {
       tabs->ShowSiteCertificate(browser);
     }
+  } else if (result.id == site_menu_id::kContentBlocking) {
+    if (Find(shell) && browser != 0 &&
+        host_.PresentedBrowser(shell) == browser) {
+      FlipContentBlocking(browser);
+    }
   } else {
     RunSiteSettingsRow(shell, browser, result.id);
+  }
+}
+
+void ExtensionsUi::FlipContentBlocking(int64_t browser) {
+  TabBackend* tabs = host_.Tabs();
+  if (!tabs) {
+    return;
+  }
+  // What is true now, not what the row showed: it may have changed since.
+  const std::optional<bool> blocking =
+      ParseSiteMenu(tabs->SiteMenu(browser)).content_blocking;
+  // The page picks up the new rule set on its next load; a refused change
+  // reloads nothing (Mac WebContentAddressBarMenu.swift:194-199).
+  if (blocking && tabs->SetSiteContentBlocking(browser, !*blocking)) {
+    tabs->Reload(browser);
   }
 }
 

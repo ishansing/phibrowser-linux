@@ -8,6 +8,7 @@
   "agent.handoffPrompt.switchToAgentSpaceButton": "Switch to Agent Space",
   "agent.handoffPrompt.title": "The agent needs you",
   "app.feedback.windowTitle": "Send Feedback to Phi",
+  "browser.addressBarMenu.contentBlocking.toggle": "Content blocking on this site",
   "browser.addressBarMenu.security.invalidCertificateStatus": "Certificate is invalid",
   "browser.addressBarMenu.security.validCertificateStatus": "Certificate is valid",
   "browser.tabGroupOverview.closeButton.accessibilityLabel": "Close Group Overview",

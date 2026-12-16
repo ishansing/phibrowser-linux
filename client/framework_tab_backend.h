@@ -138,6 +138,7 @@ class FrameworkTabBackend final : public TabBackend {
   std::string NotSecure(int64_t window) override;
   std::string SiteMenu(int64_t window) override;
   bool ClearSiteData(int64_t window, bool cookies) override;
+  bool SetSiteContentBlocking(int64_t window, bool blocking) override;
   bool ShowSiteCertificate(int64_t window) override;
   std::string ExtensionsJson(int64_t window) override;
   bool ExtensionIcon(const std::string& id, FaviconBitmap* out) override;

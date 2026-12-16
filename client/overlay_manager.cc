@@ -296,6 +296,9 @@ OverlayRect OverlayManager::ExtensionsRect(const ExtensionsPanelSpec& panel) {
     if (!panel.certificate.empty()) {
       height += kExtensionsCertificateHeight;
     }
+    if (!panel.content_blocking.empty()) {
+      height += kExtensionsContentBlockingHeight;
+    }
   }
   if (panel.max_height > 0) {
     height = std::min(height, panel.max_height);
@@ -680,7 +683,8 @@ bool OverlayManager::PostExtensionsList(phi_framework::ShellId shell,
 
 bool OverlayManager::PostExtensionsSite(phi_framework::ShellId shell,
                                         const std::string& site,
-                                        const std::string& certificate) {
+                                        const std::string& certificate,
+                                        const std::string& content_blocking) {
   const auto it = shells_.find(shell);
   if (it == shells_.end() || !it->second.has_modal ||
       it->second.modal.kind != Modal::Kind::kExtensions) {
@@ -689,11 +693,13 @@ bool OverlayManager::PostExtensionsSite(phi_framework::ShellId shell,
   Modal& modal = it->second.modal;
   modal.extensions.site = site;
   modal.extensions.certificate = certificate;
+  modal.extensions.content_blocking = content_blocking;
   if (it->second.presented_modal != modal.id) {
     return false;  // It opens with this state when it is shown.
   }
   const bool posted = port_->Post(
-      shell, MakeOverlayExtensionsSite(modal.id, site, certificate));
+      shell,
+      MakeOverlayExtensionsSite(modal.id, site, certificate, content_blocking));
   // The box follows its rows.
   Finish(shell, {});
   return posted;
@@ -1739,6 +1745,16 @@ void OverlayManager::OnOverlayMessage(phi_framework::ShellId shell,
           // A copy (ADR 0001): the handler closes the popup.
           const SiteCertificateHandler handler =
               state.modal.extensions_channel.on_site_certificate;
+          handler(shell);
+        }
+        break;
+      case OverlayPageMessage::Type::kSiteContentBlocking:
+        // The popup's business; it stays open.
+        if (extensions &&
+            state.modal.extensions_channel.on_site_content_blocking) {
+          // A copy (ADR 0001): the handler calls out.
+          const SiteContentBlockingHandler handler =
+              state.modal.extensions_channel.on_site_content_blocking;
           handler(shell);
         }
         break;

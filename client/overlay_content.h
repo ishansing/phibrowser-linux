@@ -227,6 +227,10 @@ struct ExtensionsPanelSpec {
   // "valid" or "invalid" (CertificateRow), "" for none. Only with a section.
   // The row sends site_certificate.
   std::string certificate;
+  // Its "Content blocking on this site" row (Mac ExtensionList.swift:160-164,
+  // :566-630): "on" (ticked) or "off" (ContentBlockingRow), "" for none. Only
+  // with a section. The row sends site_content_blocking.
+  std::string content_blocking;
 };
 
 // The Space icon picker: a modal item like the

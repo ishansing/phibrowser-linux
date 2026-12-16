@@ -58,6 +58,7 @@ TEST(FrameworkTabBackendTest, WithoutAFrameworkEveryCallFails) {
   EXPECT_FALSE(backend.ActivateSearchTab(2));
   EXPECT_EQ("", backend.SiteMenu(1));
   EXPECT_FALSE(backend.ClearSiteData(1, true));
+  EXPECT_FALSE(backend.SetSiteContentBlocking(1, true));
   EXPECT_FALSE(backend.ShowSiteCertificate(1));
   EXPECT_EQ("", backend.ExtensionsJson(1));
   EXPECT_FALSE(

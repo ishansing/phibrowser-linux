@@ -557,6 +557,7 @@ describe('client -> overlay fixtures', () => {
       maxHeight: 614,
       site: '',
       certificate: '',
+      contentBlocking: '',
     });
     const list = parseOverlayClientMessage(TO_OVERLAY.get('extensions-list')!);
     expect(list).toMatchObject({ type: 'extensions_list', id: 14 });
@@ -1311,16 +1312,18 @@ describe('overlay -> client', () => {
       id: 14,
       site: 'insecure',
       certificate: 'invalid',
+      contentBlocking: 'on',
     });
     expect(parseOverlayClientMessage(TO_OVERLAY.get('extensions-site')!)).toEqual({
       type: 'extensions_site',
       id: 14,
       site: 'insecure',
       certificate: 'invalid',
+      contentBlocking: 'on',
     });
     // "" removes the section; anything but a string is no message.
     expect(parseOverlayClientMessage('{"v":1,"type":"extensions_site","id":14,"site":""}')).toEqual(
-      { type: 'extensions_site', id: 14, site: '', certificate: '' },
+      { type: 'extensions_site', id: 14, site: '', certificate: '', contentBlocking: '' },
     );
     expect(parseOverlayClientMessage('{"v":1,"type":"extensions_site","id":14}')).toBeNull();
     expect(
@@ -1335,7 +1338,13 @@ describe('overlay -> client', () => {
       parseOverlayClientMessage(
         '{"v":1,"type":"extensions_site","id":14,"site":"secure","certificate":"valid"}',
       ),
-    ).toEqual({ type: 'extensions_site', id: 14, site: 'secure', certificate: 'valid' });
+    ).toEqual({
+      type: 'extensions_site',
+      id: 14,
+      site: 'secure',
+      certificate: 'valid',
+      contentBlocking: '',
+    });
     expect(
       parseOverlayClientMessage(
         '{"v":1,"type":"extensions_site","id":14,"site":"secure","certificate":1}',
@@ -1347,6 +1356,33 @@ describe('overlay -> client', () => {
           '"site":"secure","certificate":true,"json":"[]"}',
       ),
     ).toBeNull();
+  });
+
+  // The content blocking row: "on" or "off"; anything else is no row.
+  it.each([
+    ['"on"', 'on'],
+    ['"off"', 'off'],
+    ['""', ''],
+    ['"maybe"', ''],
+    ['true', ''],
+  ])('reads the content blocking row %s as "%s"', (value, row) => {
+    expect(
+      parseOverlayClientMessage(
+        `{"v":1,"type":"extensions_site","id":14,"site":"secure","content_blocking":${value}}`,
+      ),
+    ).toMatchObject({ type: 'extensions_site', contentBlocking: row });
+    expect(
+      parseOverlayClientMessage(
+        '{"v":1,"type":"open","id":14,"kind":"extensions","x":1,"y":2,"max_height":3,' +
+          `"site":"secure","content_blocking":${value},"json":"[]"}`,
+      ),
+    ).toMatchObject({ type: 'open_extensions_panel', contentBlocking: row });
+  });
+
+  it('writes a press on the content blocking row as the client reads it', () => {
+    expect(encodeOverlayMessage({ type: 'site_content_blocking', id: 14 })).toBe(
+      JSON.stringify(JSON.parse(TO_CLIENT.get('site-content-blocking')!)),
+    );
   });
 
   it('writes a press on the certificate row as the client reads it', () => {
@@ -1442,6 +1478,7 @@ describe('overlay -> client', () => {
       'overview-title',
       'pill-box',
       'site-certificate',
+      'site-content-blocking',
       'site-settings',
       'space-card-gone',
       'tab-search-close',

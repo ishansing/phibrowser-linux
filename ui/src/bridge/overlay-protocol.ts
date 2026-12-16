@@ -130,6 +130,7 @@ export interface OpenExtensionsPanelMessage {
    * Its certificate row: "valid" or "invalid"; "" for none.
    */
   readonly certificate: string;
+  readonly contentBlocking: ContentBlockingRow;
   readonly json: string;
 }
 /**
@@ -300,14 +301,21 @@ export interface ExtensionsListMessage {
   readonly json: string;
 }
 /**
- * The open extensions popup's new Website state ("" removes the section) and
- * its certificate row ("" for none).
+ * The Website section's content blocking row: ticked while blocking applies to
+ * the page's site ("on"), not ticked while the site is excepted ("off"), "" for
+ * no row.
+ */
+export type ContentBlockingRow = 'on' | 'off' | '';
+/**
+ * The open extensions popup's new Website state ("" removes the section), its
+ * certificate row ("" for none) and its content blocking row.
  */
 export interface ExtensionsSiteMessage {
   readonly type: 'extensions_site';
   readonly id: number;
   readonly site: string;
   readonly certificate: string;
+  readonly contentBlocking: ContentBlockingRow;
 }
 /** The client closed the open tab of the row `item` of tab search: drop that row. */
 export interface TabSearchClosedMessage {
@@ -717,9 +725,15 @@ export interface SiteCertificateMessage {
   readonly type: 'site_certificate';
   readonly id: number;
 }
+/** The content blocking row of the Website section was pressed. */
+export interface SiteContentBlockingMessage {
+  readonly type: 'site_content_blocking';
+  readonly id: number;
+}
 export type OverlayPageMessage =
   | SiteSettingsMessage
   | SiteCertificateMessage
+  | SiteContentBlockingMessage
   | ExtensionPressMessage
   | ExtensionPinMessage
   | ToastClosedMessage
@@ -751,6 +765,10 @@ function isCount(value: unknown): value is number {
 }
 function isInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value);
+}
+/** Anything but "on" and "off" is no row. */
+function contentBlockingRow(value: unknown): ContentBlockingRow {
+  return value === 'on' || value === 'off' ? value : '';
 }
 function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -1053,7 +1071,7 @@ function parseOpen(value: Record<string, unknown>): OverlayClientMessage | null 
     return { type: 'open_downloads_panel', id, x, y, maxHeight: max_height, fill, json };
   }
   if (kind === 'extensions') {
-    const { x, y, max_height, json, site, certificate } = value;
+    const { x, y, max_height, json, site, certificate, content_blocking } = value;
     if (!isInt(x) || !isInt(y) || !isCount(max_height) || typeof json !== 'string') return null;
     if (site !== undefined && typeof site !== 'string') return null;
     if (certificate !== undefined && typeof certificate !== 'string') return null;
@@ -1065,6 +1083,7 @@ function parseOpen(value: Record<string, unknown>): OverlayClientMessage | null 
       maxHeight: max_height,
       site: site ?? '',
       certificate: certificate ?? '',
+      contentBlocking: contentBlockingRow(content_blocking),
       json,
     };
   }
@@ -1291,10 +1310,16 @@ export function parseOverlayClientMessage(raw: unknown): OverlayClientMessage | 
       return isId(id) && typeof json === 'string' ? { type: 'extensions_list', id, json } : null;
     }
     case 'extensions_site': {
-      const { id, site, certificate } = value;
+      const { id, site, certificate, content_blocking } = value;
       if (!isId(id) || typeof site !== 'string') return null;
       if (certificate !== undefined && typeof certificate !== 'string') return null;
-      return { type: 'extensions_site', id, site, certificate: certificate ?? '' };
+      return {
+        type: 'extensions_site',
+        id,
+        site,
+        certificate: certificate ?? '',
+        contentBlocking: contentBlockingRow(content_blocking),
+      };
     }
     case 'agent_cursor': {
       const { x, y } = value;

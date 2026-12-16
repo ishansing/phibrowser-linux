@@ -8,5 +8,6 @@
   "max_height": 614,
   "site": "insecure",
   "certificate": "invalid",
+  "content_blocking": "on",
   "json": "[{\"id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"Alpha\",\"pinned\":true,\"pinned_index\":0,\"badge_text\":\"7\",\"badge_background\":\"#FFFF0000\",\"badge_text_color\":\"#FF202124\",\"visible\":true,\"enabled\":true,\"grayscale\":false,\"icon\":\"/exticon/1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/12345.png\"}]"
 }

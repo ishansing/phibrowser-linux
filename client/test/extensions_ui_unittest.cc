@@ -17,17 +17,20 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
 #include "client/extension_list.h"
 #include "client/extensions_ui.h"
+#include "client/layout_mode.h"
 #include "client/overlay_content.h"
 #include "client/overlay_manager.h"
 #include "client/overlay_port.h"
 #include "client/shell_feature_host.h"
 #include "client/shell_json.h"
+#include "client/site_menu.h"
 #include "client/test/fake_feature_host.h"
 #include "client/test/fake_overlay_port.h"
 #include "client/test/fake_tab_backend.h"
@@ -316,6 +319,264 @@ TEST_F(ExtensionsUiTest, AnOverlayItemOpeningClosesChromiumsUiWhileItLives) {
   extensions_.reset();
   host_.Overlay().OpenMenu(kShell, menu, {});
   EXPECT_EQ(host_.tabs.CountClosing("close_extension_popup 100"), 1);
+}
+
+// --- the content blocking row ----------------------------------------------
+//
+// "Content blocking on this site" of the Balanced site menu: a press flips
+// the site's exception and the page reloads once the framework accepted it
+// (Mac WebContentAddressBarMenu.swift:194-203,
+// SiteContentBlockingToggle.swift:51-57).
+
+// SiteMenuJson of an http page: "on" and "off" have the row, "" has none.
+std::string SiteJson(const std::string& blocking,
+                     const std::string& security = "insecure") {
+  std::string json = "{\"url\":\"http://a.test/x\",\"security\":\"" + security +
+                     "\",\"hasCertificate\":false";
+  if (!blocking.empty()) {
+    json += ",\"contentBlocking\":{\"domain\":\"a.test\",\"blocking\":";
+    json += blocking == "on" ? "true}" : "false}";
+  }
+  return json + "}";
+}
+
+class ContentBlockingRowTest : public ExtensionsUiTest {
+ protected:
+  // The framework as the row sees it: an accepted change is what the next
+  // SiteMenuJson says.
+  void KeepWhatIsSet() {
+    host_.tabs.on_set_content_blocking = [this](int64_t window, bool blocking) {
+      host_.tabs.site_menu_json[window] = SiteJson(blocking ? "on" : "off");
+    };
+  }
+  int Count(const std::string& call) { return host_.tabs.CountCalls(call); }
+  int Sets() { return Count("set_content_blocking"); }
+  int Reloads() { return Count("reload"); }
+
+  // The Balanced site menu, open over the page of Browser 100.
+  void OpenSiteMenu() {
+    host_.layout_mode = LayoutMode::kBalanced;
+    PageAction anchor;
+    anchor.x = 200;
+    anchor.y = 7;
+    anchor.width = 24;
+    anchor.height = 24;
+    extensions_->OpenSiteMenu(kShell, anchor);
+    menu_ = OverlayId(port_.posts.back().json);
+  }
+  void Choose(const std::string& row) {
+    host_.Overlay().OnOverlayMessage(
+        kShell, "{\"v\":1,\"type\":\"choose\",\"id\":" + std::to_string(menu_) +
+                    ",\"item\":\"" + row + "\"}");
+  }
+
+  uint32_t menu_ = 0;
+};
+
+TEST_F(ContentBlockingRowTest, TheMenusRowFlipsTheExceptionAndReloads) {
+  KeepWhatIsSet();
+  host_.tabs.site_menu_json[100] = SiteJson("on");
+  OpenSiteMenu();
+  Choose(site_menu_id::kContentBlocking);
+  EXPECT_EQ(1, Sets());
+  EXPECT_EQ(1, Count("set_content_blocking 100 off"));
+  EXPECT_EQ(1, Reloads());
+  EXPECT_EQ(1, Count("reload 100"));
+  // Excepted now: the next press takes it back.
+  OpenSiteMenu();
+  Choose(site_menu_id::kContentBlocking);
+  EXPECT_EQ(2, Sets());
+  EXPECT_EQ(1, Count("set_content_blocking 100 on"));
+  EXPECT_EQ(2, Reloads());
+}
+
+TEST_F(ContentBlockingRowTest, TheMenusRowAsksForTheOppositeOfWhatIsTrueNow) {
+  host_.tabs.site_menu_json[100] = SiteJson("on");
+  OpenSiteMenu();
+  // Excepted from somewhere else while the menu was open.
+  host_.tabs.site_menu_json[100] = SiteJson("off");
+  Choose(site_menu_id::kContentBlocking);
+  EXPECT_EQ(1, Sets());
+  EXPECT_EQ(1, Count("set_content_blocking 100 on"));
+}
+
+TEST_F(ContentBlockingRowTest, AFlipTheFrameworkRefusesReloadsNothing) {
+  host_.tabs.set_content_blocking_succeeds = false;
+  host_.tabs.site_menu_json[100] = SiteJson("on");
+  OpenSiteMenu();
+  Choose(site_menu_id::kContentBlocking);
+  EXPECT_EQ(1, Sets());
+  EXPECT_EQ(0, Reloads());
+}
+
+TEST_F(ContentBlockingRowTest, TheMenusRowDoesNothingOnceItIsGone) {
+  host_.tabs.site_menu_json[100] = SiteJson("on");
+  OpenSiteMenu();
+  host_.tabs.site_menu_json[100] = SiteJson("");
+  Choose(site_menu_id::kContentBlocking);
+  EXPECT_EQ(0, Sets());
+  EXPECT_EQ(0, Reloads());
+}
+
+TEST_F(ContentBlockingRowTest, TheMenusRowActsOnTheBrowserItWasOpenedForOnly) {
+  host_.tabs.site_menu_json[100] = SiteJson("on");
+  host_.tabs.site_menu_json[200] = SiteJson("on");
+  OpenSiteMenu();
+  host_.presented[kShell] = 200;
+  Choose(site_menu_id::kContentBlocking);
+  EXPECT_EQ(0, Sets());
+  // The window is gone.
+  host_.presented[kShell] = 100;
+  OpenSiteMenu();
+  CloseWindow();
+  Choose(site_menu_id::kContentBlocking);
+  EXPECT_EQ(0, Sets());
+  EXPECT_EQ(0, Reloads());
+}
+
+TEST_F(ContentBlockingRowTest, TheMenusOtherRowsFlipNothing) {
+  host_.tabs.site_menu_json[100] = SiteJson("on");
+  for (const char* row : {site_menu_id::kSecurity, site_menu_id::kShowPath,
+                          site_menu_id::kCache}) {
+    OpenSiteMenu();
+    Choose(row);
+  }
+  EXPECT_EQ(0, Sets());
+  EXPECT_EQ(0, Reloads());
+  EXPECT_TRUE(host_.always_show_url_path);
+  EXPECT_EQ(1, Count("clear_site 100 cache"));
+}
+
+// The same row in the extensions popup's Website section (Mac
+// ExtensionList.swift:160-164, :566-630): nothing closes the popup, and its
+// checkmark follows at once.
+class ContentBlockingPopupTest : public ContentBlockingRowTest {
+ protected:
+  void OpenPopupOver(const std::string& json) {
+    host_.layout_mode = LayoutMode::kPerformance;
+    host_.tabs.site_menu_json[100] = json;
+    OpenPopup();
+    popup_ = OverlayId(Last("open"));
+    EXPECT_TRUE(IsOpen());
+  }
+  bool IsOpen() { return host_.Overlay().ExtensionsOpen(kShell); }
+  // The last message of `type` the overlay page got, "" for none.
+  std::string Last(const std::string& type) {
+    for (const auto& post : std::views::reverse(port_.posts)) {
+      if (OverlayMember(post.json, "type") == "\"" + type + "\"") {
+        return post.json;
+      }
+    }
+    return "";
+  }
+  int SitePosts() {
+    int count = 0;
+    for (const auto& post : port_.posts) {
+      count += OverlayMember(post.json, "type") == "\"extensions_site\"";
+    }
+    return count;
+  }
+  std::string RowPosted() {
+    return OverlayMember(Last("extensions_site"), "content_blocking");
+  }
+  void Press() {
+    host_.Overlay().OnOverlayMessage(
+        kShell, "{\"v\":1,\"type\":\"site_content_blocking\",\"id\":" +
+                    std::to_string(popup_) + "}");
+  }
+
+  uint32_t popup_ = 0;
+};
+
+TEST_F(ContentBlockingPopupTest, ThePopupOpensWithTheRowsState) {
+  OpenPopupOver(SiteJson("on"));
+  EXPECT_EQ("\"on\"", OverlayMember(Last("open"), "content_blocking"));
+  OpenPopupOver(SiteJson("off"));
+  EXPECT_EQ("\"off\"", OverlayMember(Last("open"), "content_blocking"));
+  OpenPopupOver(SiteJson(""));
+  EXPECT_EQ("", OverlayMember(Last("open"), "content_blocking"));
+}
+
+TEST_F(ContentBlockingPopupTest, TheOpenPopupFollowsTheRowAlone) {
+  OpenPopupOver(SiteJson("on"));
+  extensions_->SyncSite(kShell);
+  EXPECT_EQ(0, SitePosts());  // Nothing changed.
+  host_.tabs.site_menu_json[100] = SiteJson("off");
+  extensions_->SyncSite(kShell);
+  EXPECT_EQ(1, SitePosts());
+  EXPECT_EQ("\"off\"", RowPosted());
+  extensions_->SyncSite(kShell);
+  EXPECT_EQ(1, SitePosts());
+  host_.tabs.site_menu_json[100] = SiteJson("");
+  extensions_->SyncSite(kShell);
+  EXPECT_EQ(2, SitePosts());
+  EXPECT_EQ("\"\"", RowPosted());
+}
+
+TEST_F(ContentBlockingPopupTest, APressFlipsReloadsAndMovesTheTick) {
+  KeepWhatIsSet();
+  OpenPopupOver(SiteJson("on"));
+  Press();
+  EXPECT_EQ(1, Sets());
+  EXPECT_EQ(1, Count("set_content_blocking 100 off"));
+  EXPECT_EQ(1, Reloads());
+  EXPECT_EQ(1, Count("reload 100"));
+  EXPECT_EQ("\"off\"", RowPosted());
+  EXPECT_TRUE(IsOpen());
+  Press();
+  EXPECT_EQ(1, Count("set_content_blocking 100 on"));
+  EXPECT_EQ(2, Reloads());
+  EXPECT_EQ("\"on\"", RowPosted());
+  EXPECT_TRUE(IsOpen());
+}
+
+TEST_F(ContentBlockingPopupTest, ARefusedPressReloadsNothingAndKeepsTheTick) {
+  host_.tabs.set_content_blocking_succeeds = false;
+  OpenPopupOver(SiteJson("on"));
+  Press();
+  EXPECT_EQ(1, Sets());
+  EXPECT_EQ(0, Reloads());
+  EXPECT_EQ(0, SitePosts());
+  EXPECT_TRUE(IsOpen());
+}
+
+TEST_F(ContentBlockingPopupTest, APressWithNoRowOrNoBrowserDoesNothing) {
+  OpenPopupOver(SiteJson(""));
+  // The row came since, but the popup has not shown it.
+  host_.tabs.site_menu_json[100] = SiteJson("on");
+  Press();
+  EXPECT_EQ(0, Sets());
+  OpenPopupOver(SiteJson("on"));
+  host_.presented[kShell] = 0;
+  Press();
+  EXPECT_EQ(0, Sets());
+  EXPECT_EQ(0, Reloads());
+}
+
+TEST_F(ContentBlockingPopupTest, APressOnARowThatWentTakesItAway) {
+  OpenPopupOver(SiteJson("on"));
+  host_.tabs.site_menu_json[100] = SiteJson("");
+  Press();
+  EXPECT_EQ(0, Sets());
+  EXPECT_EQ(0, Reloads());
+  EXPECT_EQ("\"\"", RowPosted());
+}
+
+TEST_F(ContentBlockingPopupTest, TheWindowGoingDuringTheFlipLeavesNothing) {
+  OpenPopupOver(SiteJson("on"));
+  host_.tabs.on_set_content_blocking = [this](int64_t, bool) { CloseWindow(); };
+  Press();
+  EXPECT_EQ(1, Sets());
+  EXPECT_EQ(0, SitePosts());
+}
+
+TEST_F(ContentBlockingPopupTest, TheBalancedPopupHasNoSectionAndNoRow) {
+  // Mac HeaderExtensionsView.swift:305: no Website section there.
+  OpenPopupOver(SiteJson("on"));
+  host_.layout_mode = LayoutMode::kBalanced;
+  OpenPopup();
+  EXPECT_EQ("", OverlayMember(Last("open"), "site"));
+  EXPECT_EQ("", OverlayMember(Last("open"), "content_blocking"));
 }
 
 }  // namespace

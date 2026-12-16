@@ -77,6 +77,13 @@ MenuSpec BuildSiteMenu(const SiteInfo& site,
                           "browser.addressBarMenu.siteSettingsAction");
   settings.submenu = SiteSettingsItems(SiteSettingsOrder::kCacheThenCookie);
   menu.items.push_back(std::move(settings));
+  // :194-203.
+  if (site.content_blocking) {
+    MenuItem blocking = Row(site_menu_id::kContentBlocking,
+                            "browser.addressBarMenu.contentBlocking.toggle");
+    blocking.checked = *site.content_blocking;
+    menu.items.push_back(std::move(blocking));
+  }
   menu.items.push_back(Separator());
   // :207-216.
   MenuItem path =

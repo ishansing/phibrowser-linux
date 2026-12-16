@@ -3,9 +3,9 @@
 
 // The extensions popup, from Mac ExtensionList.swift.
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { FakeOverlayBridge, type ExtensionItem } from '../bridge';
+import { FakeOverlayBridge, type ContentBlockingRow, type ExtensionItem } from '../bridge';
 import { ExtensionsMenu } from './ExtensionsMenu';
 import raw from './extensions-menu.css?raw';
 
@@ -37,12 +37,25 @@ function ext(n: number, over: Partial<ExtensionItem> = {}): ExtensionItem {
   };
 }
 
+const siteState = (
+  id: number,
+  site: string,
+  certificate = '',
+  contentBlocking: ContentBlockingRow = '',
+) => ({ type: 'extensions_site' as const, id, site, certificate, contentBlocking });
+
 const many = (count: number) => Array.from({ length: count }, (_, n) => ext(n));
 
-function setup(items: readonly ExtensionItem[], site = '', certificate = '') {
+function setup(
+  items: readonly ExtensionItem[],
+  site = '',
+  certificate = '',
+  contentBlocking: ContentBlockingRow = '',
+) {
   const bridge = new FakeOverlayBridge();
   const onSiteSettings = vi.fn();
   const onSiteCertificate = vi.fn();
+  const onSiteContentBlocking = vi.fn();
   const onPin = vi.fn();
   const onManage = vi.fn();
   const onDismiss = vi.fn();
@@ -57,6 +70,7 @@ function setup(items: readonly ExtensionItem[], site = '', certificate = '') {
         maxHeight: 614,
         site,
         certificate,
+        contentBlocking,
         json: JSON.stringify(items),
       }}
       origin={{ x: 89, y: 56 }}
@@ -67,6 +81,7 @@ function setup(items: readonly ExtensionItem[], site = '', certificate = '') {
       onPress={onPress}
       onSiteSettings={onSiteSettings}
       onSiteCertificate={onSiteCertificate}
+      onSiteContentBlocking={onSiteContentBlocking}
     />,
   );
   const cells = () => [
@@ -82,6 +97,7 @@ function setup(items: readonly ExtensionItem[], site = '', certificate = '') {
     onPress,
     onSiteSettings,
     onSiteCertificate,
+    onSiteContentBlocking,
     cells,
     names,
     pins,
@@ -293,7 +309,7 @@ describe('the Website section', () => {
   // is the overlay's danger colour, the secure look the secondary text colour.
   it('draws the rows as Mac does and colours them as the overlay does', () => {
     const both = rule(
-      '.extensions-site-status,\n.extensions-site-certificate,\n.extensions-site-settings',
+      '.extensions-site-status,\n.extensions-site-certificate,\n.extensions-site-blocking,\n.extensions-site-settings',
     );
     expect(both).toContain('height: 22px');
     expect(both).toContain('margin: 0 8px');
@@ -333,19 +349,19 @@ describe('the Website section', () => {
     const { bridge, view } = setup(many(1), 'secure');
     const status = () => view.container.querySelector('.extensions-site-status')?.textContent;
     act(() => {
-      bridge.emit({ type: 'extensions_site', id: 15, site: 'insecure', certificate: '' });
+      bridge.emit(siteState(15, 'insecure', ''));
     });
     expect(status()).toBe('Connection is secure');
     act(() => {
-      bridge.emit({ type: 'extensions_site', id: 14, site: 'insecure', certificate: '' });
+      bridge.emit(siteState(14, 'insecure', ''));
     });
     expect(status()).toBe('Connection is not secure');
     act(() => {
-      bridge.emit({ type: 'extensions_site', id: 14, site: '', certificate: '' });
+      bridge.emit(siteState(14, '', ''));
     });
     expect(screen.queryByText('Website')).toBeNull();
     act(() => {
-      bridge.emit({ type: 'extensions_site', id: 14, site: 'partial', certificate: '' });
+      bridge.emit(siteState(14, 'partial', ''));
     });
     expect(status()).toBe('Connection is not fully secure');
   });
@@ -393,13 +409,13 @@ describe('the certificate row', () => {
 
   it('is drawn as the other rows, red when invalid', () => {
     const rows = rule(
-      '.extensions-site-status,\n.extensions-site-certificate,\n.extensions-site-settings',
+      '.extensions-site-status,\n.extensions-site-certificate,\n.extensions-site-blocking,\n.extensions-site-settings',
     );
     expect(rows).toContain('height: 22px');
     expect(rows).toContain('margin: 0 8px');
-    expect(rule('.extensions-site-certificate,\n.extensions-site-settings')).toContain(
-      'color: var(--menu-muted)',
-    );
+    expect(
+      rule('.extensions-site-certificate,\n.extensions-site-blocking,\n.extensions-site-settings'),
+    ).toContain('color: var(--menu-muted)');
     expect(rule(".extensions-site-certificate[data-valid='false']")).toContain(
       'color: var(--danger)',
     );
@@ -415,13 +431,106 @@ describe('the certificate row', () => {
   it('follows the client: a new row, a row gone', () => {
     const { bridge, view } = setup(many(1), 'secure', 'valid');
     act(() => {
-      bridge.emit({ type: 'extensions_site', id: 14, site: 'insecure', certificate: 'invalid' });
+      bridge.emit(siteState(14, 'insecure', 'invalid'));
     });
     expect(row(view)?.textContent).toBe('Certificate is invalid');
     act(() => {
-      bridge.emit({ type: 'extensions_site', id: 14, site: 'partial', certificate: '' });
+      bridge.emit(siteState(14, 'partial', ''));
     });
     expect(row(view)).toBeNull();
     expect(screen.getByText('Connection is not fully secure')).toBeTruthy();
+  });
+});
+
+// Mac ExtensionList.swift:160-164, :566-630 (WebsiteContentBlockingButton).
+describe('the content blocking row', () => {
+  const TITLE = 'Content blocking on this site';
+  const row = () => screen.queryByRole('button', { name: TITLE });
+  const tick = () => row()?.querySelector('[data-icon="checkmark"]') ?? null;
+  const rows = (view: ReturnType<typeof setup>['view']) =>
+    [...view.container.querySelectorAll('.extensions-site > *')].map(
+      (element) => element.className,
+    );
+
+  it('is absent when the client names none, and without a section', () => {
+    setup(many(1), 'partial');
+    expect(row()).toBeNull();
+    cleanup();
+    setup(many(1), '', '', 'on');
+    expect(row()).toBeNull();
+  });
+
+  it('sits between the certificate row and the Settings row', () => {
+    const { view } = setup(many(1), 'secure', 'valid', 'on');
+    expect(rows(view)).toEqual([
+      'extensions-title',
+      'extensions-site-status',
+      'extensions-site-certificate',
+      'extensions-site-blocking',
+      'extensions-site-settings',
+    ]);
+  });
+
+  it('follows the status row when there is no certificate row', () => {
+    const { view } = setup(many(1), 'insecure', '', 'off');
+    expect(rows(view)).toEqual([
+      'extensions-title',
+      'extensions-site-status',
+      'extensions-site-blocking',
+      'extensions-site-settings',
+    ]);
+  });
+
+  // :598-614: the shield, the title, and the checkmark only while blocking.
+  it('has a shield, and a checkmark while blocking applies', () => {
+    setup(many(1), 'insecure', '', 'on');
+    expect(row()?.textContent).toBe(TITLE);
+    expect(row()?.querySelector('svg')?.dataset['icon']).toBe('shield');
+    expect(tick()).not.toBeNull();
+    expect(row()?.getAttribute('aria-pressed')).toBe('true');
+    cleanup();
+    setup(many(1), 'insecure', '', 'off');
+    expect(row()?.querySelector('svg')?.dataset['icon']).toBe('shield');
+    expect(tick()).toBeNull();
+    expect(row()?.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  // The client gives the row one line (22): the title never wraps into the rows
+  // beside it, whatever the system's font.
+  it('keeps its title on one line', () => {
+    const label = rule('.extensions-site-blocking .extensions-site-label');
+    expect(label).toContain('white-space: nowrap');
+    expect(label).toContain('text-overflow: ellipsis');
+    expect(label).toContain('overflow: hidden');
+  });
+
+  it('tells the client of a press and changes nothing by itself', () => {
+    const { onSiteContentBlocking, onSiteSettings, onDismiss } = setup(
+      many(1),
+      'insecure',
+      '',
+      'on',
+    );
+    fireEvent.click(row()!);
+    expect(onSiteContentBlocking).toHaveBeenCalledTimes(1);
+    expect(onSiteSettings).not.toHaveBeenCalled();
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(tick()).not.toBeNull();
+  });
+
+  it('follows the client: the tick goes, comes back, the row goes', () => {
+    const { bridge } = setup(many(1), 'insecure', '', 'on');
+    act(() => {
+      bridge.emit(siteState(14, 'insecure', '', 'off'));
+    });
+    expect(tick()).toBeNull();
+    act(() => {
+      bridge.emit(siteState(14, 'insecure', '', 'on'));
+    });
+    expect(tick()).not.toBeNull();
+    act(() => {
+      bridge.emit(siteState(14, 'insecure'));
+    });
+    expect(row()).toBeNull();
   });
 });

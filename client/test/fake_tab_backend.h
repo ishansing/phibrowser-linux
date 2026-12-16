@@ -347,6 +347,14 @@ class FakeTabBackend : public TabBackend {
            (cookies ? " cookies" : " cache"));
     return clear_site_succeeds;
   }
+  bool SetSiteContentBlocking(int64_t window, bool blocking) override {
+    Record("set_content_blocking " + std::to_string(window) +
+           (blocking ? " on" : " off"));
+    if (on_set_content_blocking) {
+      on_set_content_blocking(window, blocking);
+    }
+    return set_content_blocking_succeeds;
+  }
   bool ShowSiteCertificate(int64_t window) override {
     Record("show_certificate " + std::to_string(window));
     if (on_show_certificate) {
@@ -426,6 +434,10 @@ class FakeTabBackend : public TabBackend {
   std::map<int64_t, std::string> site_menu_json;
   // What ClearActiveSiteData answers.
   bool clear_site_succeeds = true;
+  // What SetActiveSiteContentBlocking answers, and a hook run inside the call
+  // (to change what SiteMenuJson says next).
+  bool set_content_blocking_succeeds = true;
+  std::function<void(int64_t, bool)> on_set_content_blocking;
   // What ShowActiveSiteCertificate answers, and a hook run inside the call
   // (to see the state the call is made in).
   bool show_certificate_succeeds = true;

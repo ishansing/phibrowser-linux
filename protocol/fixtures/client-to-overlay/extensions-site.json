@@ -3,5 +3,6 @@
   "type": "extensions_site",
   "id": 14,
   "site": "insecure",
-  "certificate": "invalid"
+  "certificate": "invalid",
+  "content_blocking": "on"
 }

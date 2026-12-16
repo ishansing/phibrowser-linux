@@ -294,6 +294,11 @@ class TabBackend {
   // (true) or cache (false); false when the framework refuses (no active tab,
   // a page without a host) or there is no framework.
   virtual bool ClearSiteData(int64_t window, bool cookies) = 0;
+  // SetActiveSiteContentBlocking(window, blocking): content blocking applies
+  // to the active page's site (true) or the site is excepted (false); the page
+  // takes it at its next load. False when the page has no such row
+  // (SiteMenuJson) or there is no framework.
+  virtual bool SetSiteContentBlocking(int64_t window, bool blocking) = 0;
   // ShowActiveSiteCertificate(window): Chromium's certificate viewer on the
   // active page's certificate (on Linux a dialog on that page's tab); false
   // when the page has none or there is no framework.

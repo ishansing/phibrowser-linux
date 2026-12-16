@@ -41,7 +41,8 @@ TEST(SiteMenuTest, SecureWithACertificateHasFourRowsInMacsOrder) {
   EXPECT_EQ(10, menu.x);
   EXPECT_EQ(20, menu.y);
   // Site Settings, a separator, Always Show URL Path, a separator, the
-  // connection row (:188-239; Share and content blocking are not built).
+  // connection row (:188-239; Share is not built, and this site has no content
+  // blocking row).
   EXPECT_EQ((std::vector<std::string>{"site_settings", "-", "show_path", "-",
                                       "security"}),
             Ids(menu.items));
@@ -113,12 +114,40 @@ TEST(SiteMenuTest, ThePopupsSettingsMenuKeepsItsOrder) {
   EXPECT_EQ("Clear Cache", items[1].label);
 }
 
-TEST(SiteMenuTest, HasNoShareContentBlockingOrExtensionsRow) {
+TEST(SiteMenuTest, HasNoShareOrExtensionsRow) {
   const MenuSpec menu = BuildSiteMenu(Site("secure", true), true, 0, 0);
   for (const MenuItem& item : menu.items) {
     EXPECT_EQ(std::string::npos, item.label.find("Share"));
-    EXPECT_EQ(std::string::npos, item.label.find("blocking"));
     EXPECT_EQ(std::string::npos, item.label.find("Extensions"));
+  }
+}
+
+TEST(SiteMenuTest, ASiteWithoutTheContentBlockingRowHasNone) {
+  const MenuSpec menu = BuildSiteMenu(Site("secure", true), true, 0, 0);
+  for (const MenuItem& item : menu.items) {
+    EXPECT_NE(site_menu_id::kContentBlocking, item.id);
+    EXPECT_EQ(std::string::npos, item.label.find("blocking"));
+  }
+}
+
+TEST(SiteMenuTest, TheContentBlockingRowFollowsSiteSettings) {
+  // After Site Settings, before the separator, ticked while blocking applies
+  // (WebContentAddressBarMenu.swift:188-205,
+  // SiteContentBlockingToggle.swift:41-47).
+  for (const bool blocking : {true, false}) {
+    SiteInfo site = Site("insecure");
+    site.content_blocking = blocking;
+    const MenuSpec menu = BuildSiteMenu(site, !blocking, 0, 0);
+    ASSERT_EQ((std::vector<std::string>{"site_settings", "content_blocking",
+                                        "-", "show_path", "-", "security"}),
+              Ids(menu.items));
+    const MenuItem& row = menu.items[1];
+    EXPECT_EQ("Content blocking on this site", row.label);
+    EXPECT_EQ(blocking, row.checked);
+    EXPECT_TRUE(row.enabled);
+    EXPECT_TRUE(row.submenu.empty());
+    // The path row's tick is its own.
+    EXPECT_EQ(!blocking, menu.items[3].checked);
   }
 }
 

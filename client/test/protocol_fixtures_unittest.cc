@@ -1489,6 +1489,7 @@ TEST(OverlayFixturesTest, ClientToOverlayFixturesAreTheOnesTheClientKnows) {
                 "extension-pin",
                 "site-settings",
                 "site-certificate",
+                "site-content-blocking",
                 "extension-action",
                 "extension-context",
                 "choose-icon",
@@ -3968,6 +3969,7 @@ TEST(OverlayFixturesTest, TheWebsiteSectionIsTheFixtures) {
   panel.max_height = 614;
   panel.site = "insecure";
   panel.certificate = "invalid";
+  panel.content_blocking = "on";
   ExtensionItem alpha;
   alpha.id = std::string(32, 'a');
   alpha.name = "Alpha";
@@ -3980,8 +3982,9 @@ TEST(OverlayFixturesTest, TheWebsiteSectionIsTheFixtures) {
   panel.items_json = ExtensionItemsJson({alpha});
   EXPECT_TRUE(JsonEq(LoadCompact("client-to-overlay", "open-extensions-site"),
                      MakeOverlayOpenExtensions(14, panel), {"json"}));
-  EXPECT_TRUE(JsonEq(LoadCompact("client-to-overlay", "extensions-site"),
-                     MakeOverlayExtensionsSite(14, "insecure", "invalid")));
+  EXPECT_TRUE(
+      JsonEq(LoadCompact("client-to-overlay", "extensions-site"),
+             MakeOverlayExtensionsSite(14, "insecure", "invalid", "on")));
 }
 
 TEST(OverlayFixturesTest, ThePressOnTheSettingsRowIsRead) {
@@ -4002,6 +4005,14 @@ TEST(OverlayFixturesTest, ThePressOnTheCertificateRowIsRead) {
   ASSERT_TRUE(ParseOverlayPageMessage(
       LoadCompact("overlay-to-client", "site-certificate"), &message));
   EXPECT_EQ(OverlayPageMessage::Type::kSiteCertificate, message.type);
+  EXPECT_EQ(14, message.id);
+}
+
+TEST(OverlayFixturesTest, ThePressOnTheContentBlockingRowIsRead) {
+  OverlayPageMessage message;
+  ASSERT_TRUE(ParseOverlayPageMessage(
+      LoadCompact("overlay-to-client", "site-content-blocking"), &message));
+  EXPECT_EQ(OverlayPageMessage::Type::kSiteContentBlocking, message.type);
   EXPECT_EQ(14, message.id);
 }
 

@@ -20,6 +20,7 @@
   "browser.addressBarMenu.clearCacheAction": "Clear Cache",
   "browser.addressBarMenu.clearCookiesAction": "Clear Cookie",
   "browser.addressBarMenu.openBrowserSettingsAction": "More Settings",
+  "browser.addressBarMenu.contentBlocking.toggle": "Content blocking on this site",
   "browser.addressBarMenu.showFullURLToggle": "Always Show URL Path",
   "browser.addressBarMenu.security.unknownStatus": "Unknown",
   "browser.addressBarMenu.security.partiallySecureStatus": "Connection is not fully secure",

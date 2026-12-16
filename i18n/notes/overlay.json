@@ -8,6 +8,7 @@
   "agent.handoffPrompt.switchToAgentSpaceButton": "Mac AgentSpaceManager.swift:1025.",
   "agent.handoffPrompt.title": "Mac AgentSpaceManager.swift:1023.",
   "app.feedback.windowTitle": "Mac SpaceSessionController+Actions.swift:745: the feedback window's title.",
+  "browser.addressBarMenu.contentBlocking.toggle": "Mac key; SiteContentBlockingToggle.swift:21-23, ExtensionList.swift:160-164, :604. The checkmark row of the extensions popup's Website section; also a row of the Balanced address bar menu (client.json, the same English).",
   "browser.addressBarMenu.security.invalidCertificateStatus": "Mac WebContentAddressBarMenu.swift:311. ExtensionList.swift:188-190 has the same words as literals; the same English.",
   "browser.addressBarMenu.security.validCertificateStatus": "Mac WebContentAddressBarMenu.swift:310. ExtensionList.swift:188-190 has the same words as literals; the same English.",
   "browser.tabGroupOverview.closeButton.accessibilityLabel": "Mac GroupOverviewView.swift:343.",

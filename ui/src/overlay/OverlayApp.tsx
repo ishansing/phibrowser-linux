@@ -524,6 +524,10 @@ export function OverlayApp({ bridge }: OverlayAppProps) {
               // The client closes the popup, then the viewer opens.
               bridge.send({ type: 'site_certificate', id: modal.id });
             }}
+            onSiteContentBlocking={() => {
+              // The popup stays; the client sends the row's new state.
+              bridge.send({ type: 'site_content_blocking', id: modal.id });
+            }}
             onPress={(extension, x, y, left) => {
               // The client closes the popup when the press wants that.
               bridge.send({

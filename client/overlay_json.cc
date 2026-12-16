@@ -358,6 +358,7 @@ std::string MakeOverlayOpenExtensions(uint32_t id,
                                 .Set("json", panel.items_json);
   SetUnlessEmpty("site", panel.site, &message);
   SetUnlessEmpty("certificate", panel.certificate, &message);
+  SetUnlessEmpty("content_blocking", panel.content_blocking, &message);
   return WriteJson(message);
 }
 
@@ -456,10 +457,12 @@ std::string MakeOverlayFeedbackState(uint32_t id,
 
 std::string MakeOverlayExtensionsSite(uint32_t id,
                                       const std::string& site,
-                                      const std::string& certificate) {
+                                      const std::string& certificate,
+                                      const std::string& content_blocking) {
   return WriteJson(Head("extensions_site", id)
                        .Set("site", site)
-                       .Set("certificate", certificate));
+                       .Set("certificate", certificate)
+                       .Set("content_blocking", content_blocking));
 }
 
 std::string MakeOverlayExtensionsList(uint32_t id,

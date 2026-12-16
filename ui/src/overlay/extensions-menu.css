@@ -202,7 +202,8 @@
  * sizes the overlay from the same numbers (OverlayManager::
  * kExtensionsSiteHeight: 8 + 20 + 4 + 22 + 4 + 22): change both together.
  * The certificate row between them (:146-158, :480-535) adds
- * 4 + 22 (kExtensionsCertificateHeight).
+ * 4 + 22 (kExtensionsCertificateHeight), and so does the content blocking row
+ * (:160-164, :566-630; kExtensionsContentBlockingHeight).
  */
 
 .extensions-site {
@@ -214,6 +215,7 @@
 
 .extensions-site-status,
 .extensions-site-certificate,
+.extensions-site-blocking,
 .extensions-site-settings {
   display: flex;
   align-items: center;
@@ -243,6 +245,7 @@
 }
 
 .extensions-site-certificate,
+.extensions-site-blocking,
 .extensions-site-settings {
   border: 0;
   border-radius: 6px;
@@ -252,6 +255,7 @@
 }
 
 .extensions-site-certificate:hover,
+.extensions-site-blocking:hover,
 .extensions-site-settings:hover {
   background: rgb(128 128 128 / 10%);
 }
@@ -263,4 +267,16 @@
 
 .extensions-site-label {
   flex: 1;
+}
+
+/* One line whatever the font: the client gives the row 22. The title comes
+   closer to the checkmark than the row's gap (the glyph has room of its own at
+   its left): in DejaVu Sans, the usual fallback, it is one pixel too wide
+   otherwise. */
+.extensions-site-blocking .extensions-site-label {
+  min-width: 0;
+  margin-right: -4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

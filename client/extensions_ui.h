@@ -117,6 +117,11 @@ class ExtensionsUi {
   // Browser's page (the popup's channel).
   void OnSiteCertificate(phi_framework::ShellId shell);
 
+  // The content blocking row of the section was pressed: the site's exception
+  // is flipped, the page reloads when the framework accepted it, and the
+  // popup, which stays open, shows the new state (the popup's channel).
+  void OnSiteContentBlocking(phi_framework::ShellId shell);
+
   // --- The Balanced address bar's site menu ---
 
   // The bar's site menu button was pressed (`anchor` is its box): the menu of
@@ -190,6 +195,8 @@ class ExtensionsUi {
     std::string site;
     // Its certificate row ("valid", "invalid", "" none; CertificateRow).
     std::string certificate;
+    // Its content blocking row ("on", "off", "" none; ContentBlockingRow).
+    std::string content_blocking;
   };
 
   // The state of the live window `shell`, made on first need; null when the
@@ -215,6 +222,11 @@ class ExtensionsUi {
   void RunSiteSettingsRow(phi_framework::ShellId shell,
                           int64_t browser,
                           const std::string& id);
+  // "Content blocking on this site" was pressed, in either menu: the
+  // exception of the site of `browser`'s page is flipped and the page reloads
+  // when the framework accepted it (Mac SiteContentBlockingToggle.swift:
+  // 51-57). Nothing when the page has no such row any more.
+  void FlipContentBlocking(int64_t browser);
   // The end of the bar's site menu, opened for `browser` with the setting at
   // `always_path`.
   void OnSiteBarMenuResult(phi_framework::ShellId shell,

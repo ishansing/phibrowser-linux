@@ -348,6 +348,8 @@ struct OverlayPageMessage {
     kSiteSettings,
     // The certificate row of that section: a press.
     kSiteCertificate,
+    // The content blocking row of that section: a press.
+    kSiteContentBlocking,
     // The page has drawn a picture without the Space card `id` (it was told
     // to close it).
     kSpaceCardGone,

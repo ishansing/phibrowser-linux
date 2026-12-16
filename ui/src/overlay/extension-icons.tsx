@@ -119,3 +119,49 @@ export function GearIcon() {
     </svg>
   );
 }
+
+/**
+ * shield.lefthalf.filled, the content blocking row's icon
+ * (ExtensionList.swift:599-602): a shield's outline with its left half filled.
+ * Phi's own drawing.
+ */
+export function ShieldIcon() {
+  return (
+    <svg
+      data-icon="shield"
+      width="11"
+      height="11"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M8 1.5l5.5 2v4c0 3.4-2.2 5.8-5.5 7-3.3-1.2-5.5-3.6-5.5-7v-4z" />
+      <path d="M8 1.5v13c-3.3-1.2-5.5-3.6-5.5-7v-4z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** checkmark, the content blocking row's tick (ExtensionList.swift:610-613). Phi's own drawing. */
+export function CheckmarkIcon() {
+  return (
+    <svg
+      data-icon="checkmark"
+      width="11"
+      height="11"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M3 8.5l3.5 3.5L13 4.5" />
+    </svg>
+  );
+}

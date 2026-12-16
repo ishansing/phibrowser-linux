@@ -2045,11 +2045,63 @@ body {
 /*
  * The hidden sidebar shown over the web content (App.tsx): out of the row, so that the web
  * content's area keeps its place and size; the framework cuts the web content above it.
+ * It floats as a panel of its own, as Mac's does.
  */
 .shell[data-sidebar-revealed] .sidebar {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: 5px auto 5px 5px;
   z-index: 10;
+
+  /* 7 and the border's 1 are the docked 8: the contents keep their width. */
+  padding: 7px;
+
+  /* Mac's border role, black or white 8% (DefaultColors.swift:69-72). */
+  --floating-sidebar-border: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 8%));
+
+  border: 1px solid var(--floating-sidebar-border);
+
+  /* The corner of the sidebar's rows; no overflow here, the contents are not clipped. */
+  border-radius: 8px;
+  box-shadow: 2px 0 8px light-dark(rgb(0 0 0 / 16%), rgb(0 0 0 / 40%));
+}
+
+/*
+ * The pointer in the gaps beside the panel or in its shadow is still in the sidebar, as it
+ * was before the panel stood off the edges. From the padding box: the border's 1, then the
+ * gap's 5 or the shadow's 10.
+ */
+.shell[data-sidebar-revealed] .sidebar::before {
+  position: absolute;
+  z-index: -1;
+  inset: -6px -11px -6px -6px;
+  content: '';
+}
+
+/* What of the cut strip the panel leaves shows the window's background, not the page below. */
+.shell[data-sidebar-revealed]::before {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 9;
+  width: calc(var(--sidebar-width) + 15px);
+  background: var(--space-window);
+  content: '';
+}
+
+/* The handle stays on the straight part of the edge, so that its focus ring does. */
+.shell[data-sidebar-revealed] .resize-edge {
+  top: 7px;
+  bottom: 7px;
+}
+
+/* The New Space form is a sheet of its own over the panel's lower part: rounded inside the border. */
+.shell[data-sidebar-revealed] .create-space-overlay {
+  border-radius: 0 0 7px 7px;
+}
+
+/* The dialog's scrim covers the panel, not the strip it stands in. */
+.shell[data-sidebar-revealed] .sidebar .scrim {
+  inset: 5px auto 5px 5px;
+  border-radius: 8px;
 }
 
 /*

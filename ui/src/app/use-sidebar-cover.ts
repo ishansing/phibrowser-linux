@@ -12,6 +12,12 @@ import {
 import type { ClientStore, PointerZone } from '../bridge';
 import { useSidebarReveal } from './use-sidebar-reveal';
 
+// The revealed sidebar stands this far inside the window's edges (Mac
+// FloatingSidebarHostViewController.swift:907), and its shadow reaches this far past its
+// right edge; the web content gives way to both (shell.css has the same two numbers).
+export const SIDEBAR_FLOAT_INSET = 5;
+export const SIDEBAR_FLOAT_SHADOW = 10;
+
 function subscribeVisibility(notify: () => void): () => void {
   document.addEventListener('visibilitychange', notify);
   return () => {
@@ -96,7 +102,7 @@ export function useSidebarCover({
       client.send({ type: 'content_cover', left, duration_ms: 0 });
     };
     const follow = () => {
-      tell(Math.round(aside.getBoundingClientRect().width));
+      tell(Math.round(aside.getBoundingClientRect().right) + SIDEBAR_FLOAT_SHADOW);
     };
     follow();
     const observer = new ResizeObserver(follow);

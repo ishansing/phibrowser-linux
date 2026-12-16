@@ -70,7 +70,8 @@ function ResizeEdge({ client, root, width, minWidth, maxWidth, inert, onDrag }: 
     if (event.button !== 0 || !shell || dragging.current) return;
     event.preventDefault();
     dragging.current = true;
-    const left = shell.getBoundingClientRect().left;
+    // The sidebar's own left edge: revealed over the web content it stands off the window's.
+    const left = event.currentTarget.closest('.sidebar')?.getBoundingClientRect().left ?? 0;
     let latest = width;
     onDrag(latest);
     const move = (moved: PointerEvent) => {

@@ -34,7 +34,11 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     // jsdom has no layout: everything else is empty.
-    return this.classList.contains('sidebar') ? new DOMRect(0, 0, drawnWidth, 800) : new DOMRect();
+    if (!this.classList.contains('sidebar')) return new DOMRect();
+    // The revealed sidebar stands 5 inside the window's edges, the docked one on them.
+    return this.closest('[data-sidebar-revealed]')
+      ? new DOMRect(5, 5, drawnWidth, 790)
+      : new DOMRect(0, 0, drawnWidth, 800);
   });
 });
 
@@ -98,7 +102,7 @@ function revealed(first?: Record<string, unknown>) {
 describe.each(['performance', 'balanced'])('the hidden sidebar at the left edge (%s)', (mode) => {
   const first = { ...HIDDEN, layout_mode: mode };
 
-  it('shows, usable, and takes its width of the web content, at once (no slide)', () => {
+  it('shows, usable, and takes its panel and shadow of the web content, at once (no slide)', () => {
     const s = setup(first);
     expect(s.covers()).toEqual([]);
     s.zone('left_edge');
@@ -108,7 +112,7 @@ describe.each(['performance', 'balanced'])('the hidden sidebar at the left edge 
     expect(s.shell().hasAttribute('data-sidebar-toggling')).toBe(false);
     expect(s.aside().hasAttribute('inert')).toBe(false);
     expect(document.querySelector('.resize-edge')).not.toBeNull();
-    expect(s.bridge.sent).toContainEqual({ type: 'content_cover', left: 260, duration_ms: 0 });
+    expect(s.bridge.sent).toContainEqual({ type: 'content_cover', left: 275, duration_ms: 0 });
   });
 
   it('goes after the pointer left it, and the web content is whole again', () => {
@@ -117,7 +121,28 @@ describe.each(['performance', 'balanced'])('the hidden sidebar at the left edge 
     s.pass(120);
     expect(s.shown()).toBe(false);
     expect(s.aside().hasAttribute('inert')).toBe(true);
-    expect(s.covers()).toEqual([260, 0]);
+    expect(s.covers()).toEqual([275, 0]);
+  });
+});
+
+/** The edge handle pressed and moved to |clientX|; the width the client is told. */
+function dragEdge(s: ReturnType<typeof setup>, clientX: number) {
+  fireEvent.pointerDown(document.querySelector('.resize-edge')!, { button: 0 });
+  act(() => {
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX }));
+    document.dispatchEvent(new MouseEvent('pointerup', { clientX }));
+  });
+  return s.bridge.sent.filter((m) => m.type === 'set_sidebar_width').map((m) => m.width);
+}
+
+describe('a drag of the edge', () => {
+  it('leaves the revealed panel edge under the pointer', () => {
+    expect(dragEdge(revealed(), 305)).toEqual([300]);
+  });
+
+  it('measures the docked sidebar from the window edge', () => {
+    const s = setup({ layout_mode: 'performance', sidebar: { width: 260 } });
+    expect(dragEdge(s, 300)).toEqual([300]);
   });
 });
 
@@ -129,7 +154,7 @@ describe('the cover', () => {
       for (const changed of observers) changed();
       for (const changed of observers) changed();
     });
-    expect(s.covers()).toEqual([260, 317]);
+    expect(s.covers()).toEqual([275, 332]);
   });
 
   it('is nothing for a sidebar that is not hidden', () => {
@@ -143,14 +168,14 @@ describe('the cover', () => {
     const s = revealed();
     s.emit({ sidebar: { width: 260 } });
     expect(s.shown()).toBe(false);
-    expect(s.covers()).toEqual([260, 0]);
+    expect(s.covers()).toEqual([275, 0]);
     expect(s.shell().hasAttribute('data-sidebar-toggling')).toBe(false);
   });
 
   it('ends when a page goes fullscreen, and none comes under it', () => {
     const s = revealed();
     s.emit({ content_fullscreen: { active: true } });
-    expect(s.covers()).toEqual([260, 0]);
+    expect(s.covers()).toEqual([275, 0]);
     s.zone('left_edge');
     s.pass(5000);
     expect(s.shown()).toBe(false);
@@ -160,7 +185,7 @@ describe('the cover', () => {
     const s = revealed();
     s.emit({ layout_mode: 'balanced' });
     expect(s.shown()).toBe(false);
-    expect(s.covers()).toEqual([260, 0]);
+    expect(s.covers()).toEqual([275, 0]);
     s.pass(1000);
     s.zone('left_edge');
     s.pass(100);
@@ -199,13 +224,13 @@ describe('the cover', () => {
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    expect(s.covers()).toEqual([260, 0]);
+    expect(s.covers()).toEqual([275, 0]);
   });
 
   it('ends with the page', () => {
     const s = revealed();
     s.unmount();
-    expect(s.covers()).toEqual([260, 0]);
+    expect(s.covers()).toEqual([275, 0]);
   });
 });
 

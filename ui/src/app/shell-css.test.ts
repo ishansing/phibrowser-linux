@@ -4,6 +4,7 @@
 // The stylesheet carries numbers the layout stands on; they are read from the
 // file the page ships.
 import { toggleFits } from './head-row';
+import { SIDEBAR_FLOAT_INSET, SIDEBAR_FLOAT_SHADOW } from './use-sidebar-cover';
 import { describe, expect, it } from 'vitest';
 import { rootTokens, styleValue, type Appearance } from '../shared/appearance-test-helpers';
 import moreButton from './MoreButton.tsx?raw';
@@ -806,7 +807,7 @@ describe('the sidebar toggle', () => {
   it('lays the revealed sidebar over the content area, which keeps its place', () => {
     const revealed = rule('.shell[data-sidebar-revealed] .sidebar');
     expect(revealed).toContain('position: fixed');
-    expect(revealed).toContain('inset: 0 auto 0 0');
+    expect(revealed).toContain('inset: 5px auto 5px 5px');
   });
 
   it("moves the width in 110 ms on Mac's curve only while a toggle is in flight (Mac PhiSplitView.swift:88-92)", () => {
@@ -1039,5 +1040,71 @@ describe("the header's right end", () => {
   // "..." took a press as a window drag; the header's other buttons do not.
   it('keeps "..." out of the window-drag area', () => {
     expect(rule(".shell[data-page-frame='true'] .header-more")).toContain('app-region: no-drag');
+  });
+});
+
+// The hidden sidebar shown over the web content is a panel of its own (Mac
+// FloatingSidebarHostViewController.swift:907 the inset 5, :1083-1084 a border of 1
+// in the border colour, DefaultColors.swift:69).
+describe('the revealed sidebar', () => {
+  const panel = () => rule('.shell[data-sidebar-revealed] .sidebar');
+
+  it('stands 5 inside the window, rounded like its rows, its contents as wide as docked', () => {
+    expect(panel()).toContain('inset: 5px auto 5px 5px');
+    expect(panel()).toContain('border-radius: 8px');
+    expect(panel()).toContain('border: 1px solid var(--floating-sidebar-border)');
+    // The docked padding is 8; the border takes 1 of it.
+    expect(panel()).toContain('padding: 7px');
+    expect(panel()).not.toContain('overflow');
+  });
+
+  it('borders the panel black or white 8%', () => {
+    expect(panel()).toContain(
+      '--floating-sidebar-border: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 8%))',
+    );
+  });
+
+  it('casts a shadow that ends within the room left for it', () => {
+    const shadow = /box-shadow: (\d+)px 0 (\d+)px/.exec(panel());
+    expect(Number(shadow?.[1]) + Number(shadow?.[2])).toBe(SIDEBAR_FLOAT_SHADOW);
+  });
+
+  it("paints the window's background under the whole cut strip", () => {
+    const backdrop = rule('.shell[data-sidebar-revealed]::before');
+    expect(backdrop).toContain('position: fixed');
+    expect(backdrop).toContain('background: var(--space-window)');
+    expect(backdrop).toContain(
+      `width: calc(var(--sidebar-width) + ${String(SIDEBAR_FLOAT_INSET + SIDEBAR_FLOAT_SHADOW)}px)`,
+    );
+  });
+
+  it('counts the gaps and the shadow strip as the sidebar for the pointer', () => {
+    // From the padding box: 1 of border, then 5 of gap or 10 of shadow.
+    expect(rule('.shell[data-sidebar-revealed] .sidebar::before')).toContain(
+      'inset: -6px -11px -6px -6px',
+    );
+  });
+
+  it('keeps the edge handle and the dialog scrim within the rounded panel', () => {
+    const edge = rule('.shell[data-sidebar-revealed] .resize-edge');
+    expect(edge).toContain('top: 7px');
+    expect(edge).toContain('bottom: 7px');
+    const scrim = rule('.shell[data-sidebar-revealed] .sidebar .scrim');
+    expect(scrim).toContain('inset: 5px auto 5px 5px');
+    expect(scrim).toContain('border-radius: 8px');
+  });
+
+  it('rounds the New Space form with the panel it covers', () => {
+    // The panel's 8 less its border's 1.
+    expect(rule('.shell[data-sidebar-revealed] .create-space-overlay')).toContain(
+      'border-radius: 0 0 7px 7px',
+    );
+  });
+
+  it('leaves the docked sidebar as it was', () => {
+    const sidebar = rule('.sidebar');
+    expect(sidebar).toContain('padding: 8px');
+    expect(sidebar).not.toMatch(/\bborder(-radius)?:/);
+    expect(sidebar).not.toContain('box-shadow');
   });
 });

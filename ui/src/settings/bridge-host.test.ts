@@ -33,6 +33,7 @@ describe('BridgeSettingsHost', () => {
       archiveAfter: null,
       archiveError: false,
       contentBlocking: null,
+      contentBlockingAdd: null,
       profiles: [],
       spaces: [],
       defaultSpace: '',
@@ -100,6 +101,31 @@ describe('BridgeSettingsHost', () => {
       { type: 'set_content_blocking_list_off', profile_id: 'P 1', text: 'custom-1' },
       { type: 'set_content_blocking_download', profile_id: 'P 1', text: 'easylist' },
       { type: 'set_content_blocking_open_source', profile_id: 'P 1', text: 'easylist' },
+    ]);
+  });
+
+  it('sends a custom list to add with its token and its one source, as typed', () => {
+    const bridge = new FakeBridge<SettingsState, SettingsPageMessage>();
+    const host = new BridgeSettingsHost(bridge);
+    host.addContentBlockingCustomList('P 1', 'r1', 'By address', { url: 'https://a.example/l' });
+    host.addContentBlockingCustomList('P 1', 'r2', 'Typed', { rules: ' ||a^\n\n! b ' });
+    host.removeContentBlockingCustomList('P 1', 'custom-1');
+    expect(bridge.sent).toEqual([
+      {
+        type: 'set_content_blocking_add',
+        profile_id: 'P 1',
+        request: 'r1',
+        text: 'By address',
+        url: 'https://a.example/l',
+      },
+      {
+        type: 'set_content_blocking_add',
+        profile_id: 'P 1',
+        request: 'r2',
+        text: 'Typed',
+        rules: ' ||a^\n\n! b ',
+      },
+      { type: 'set_content_blocking_remove', profile_id: 'P 1', text: 'custom-1' },
     ]);
   });
 

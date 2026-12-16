@@ -9,9 +9,11 @@ import {
   type AppearanceChoice,
   type PeekPanelSize,
   type AgentProfile,
+  type ContentBlockingAddAnswer,
   type ContentBlockingCategory,
   type ContentBlockingList,
   type ContentBlockingState,
+  type CustomListSource,
   type DataPage,
   type DefaultBrowserStatus,
   type DeleteFailure,
@@ -797,10 +799,18 @@ export type SettingsPageMessage =
         | 'set_content_blocking_list_on'
         | 'set_content_blocking_list_off'
         | 'set_content_blocking_download'
-        | 'set_content_blocking_open_source';
+        | 'set_content_blocking_open_source'
+        | 'set_content_blocking_remove';
       readonly profile_id: string;
       readonly text: string;
     }
+  | ({
+      // `text`: the name, trimmed. `request`: the page's token of this ask.
+      readonly type: 'set_content_blocking_add';
+      readonly profile_id: string;
+      readonly request: string;
+      readonly text: string;
+    } & CustomListSource)
   | { readonly type: 'set_profile_show'; readonly profile_id: string }
   | { readonly type: 'set_profile_hide'; readonly profile_id: string }
   | { readonly type: 'set_profile_create'; readonly text: string }
@@ -989,6 +999,20 @@ function spaceCreateOf(raw: unknown): SpaceCreateAnswer | undefined {
     : undefined;
 }
 
+/** "content_blocking_add": the token, the verdict and the reason; undefined for anything else. */
+function contentBlockingAddOf(raw: unknown): ContentBlockingAddAnswer | undefined {
+  if (!isRecord(raw)) return undefined;
+  const request = raw['request'];
+  const ok = raw['ok'];
+  const error = raw['error'];
+  return typeof request === 'string' &&
+    request !== '' &&
+    typeof ok === 'boolean' &&
+    typeof error === 'string'
+    ? { request, ok, error }
+    : undefined;
+}
+
 /**
  * "content_blocking": null when absent or no object. A member that is missing
  * or of another type has its default, a list without an id is skipped: one
@@ -1107,6 +1131,10 @@ export function parseSettingsState(raw: unknown): SettingsState | null {
   // Absent until the page has asked for a new Space.
   const rawSpaceCreate = value['space_create'];
   const spaceCreate = rawSpaceCreate === undefined ? null : spaceCreateOf(rawSpaceCreate);
+  // Absent until the client has answered an added custom list.
+  const rawContentBlockingAdd = value['content_blocking_add'];
+  const contentBlockingAdd =
+    rawContentBlockingAdd === undefined ? null : contentBlockingAddOf(rawContentBlockingAdd);
   // Left out of every state but the one that names the profile just created.
   const created = value['created'] ?? '';
   const renameFailed = value['rename_failed'] ?? false;
@@ -1198,6 +1226,7 @@ export function parseSettingsState(raw: unknown): SettingsState | null {
     pinScope === undefined ||
     pinScopeResult === undefined ||
     spaceCreate === undefined ||
+    contentBlockingAdd === undefined ||
     typeof created !== 'string' ||
     typeof renameFailed !== 'boolean' ||
     deleteFailed === undefined ||
@@ -1321,6 +1350,7 @@ export function parseSettingsState(raw: unknown): SettingsState | null {
     archiveAfter,
     archiveError,
     contentBlocking: contentBlockingOf(value['content_blocking']),
+    contentBlockingAdd,
     profiles,
     spaces,
     defaultSpace,

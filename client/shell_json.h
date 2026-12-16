@@ -591,6 +591,11 @@ std::string MakeOnboardingState(const OnboardingView& view);
 //                  a filter list: its tick, or its download now
 //   set_content_blocking_open_source: as set_content_blocking_download: that
 //                  list's home page is opened
+//   set_content_blocking_add: profile_id (not empty), text (the list's name),
+//                  request (1 to 128 bytes) and exactly one of url and rules
+//                  as a string that is not empty
+//   set_content_blocking_remove: as set_content_blocking_download: that
+//                  list is removed
 //   set_sync_request_approve: request_id (1 to 128 bytes, the core's
 //                  bound) and verification_code (1 to 64 bytes), the code
 //                  the row showed
@@ -668,6 +673,8 @@ struct SettingsMessage {
     kContentBlockingListOff,
     kContentBlockingDownload,
     kContentBlockingOpenSource,
+    kContentBlockingAdd,
+    kContentBlockingRemove,
     // The Sync pane: mounted (and the window's
     // focus while it is), unmounted, and its buttons.
     kSyncPaneShow,
@@ -750,6 +757,11 @@ struct SettingsMessage {
   std::string theme;
   std::string color;
   std::string request;
+  // kContentBlockingAdd (with `text`, the name, `profile_id` and `request`,
+  // the page's token): the list's address or its rules as typed, which may be
+  // long; the other is "".
+  std::string url;
+  std::string rules;
   // kSyncSetupConfirm: a secret; the receiver wipes it (WipeSecret).
   std::string code;
   // kSyncRequestApprove, kSyncRequestDeny: the request's id; with
@@ -861,6 +873,14 @@ struct SettingsContentBlockingList {
   int64_t total_bytes = -1;   // -1: the server gave no size.
   int64_t fetched_at_ms = 0;  // ms since 1970; 0: never.
 };
+// Member "content_blocking_add": `request` is the page's token of the ask,
+// `error` why it was not added (the framework's text or the client's, in
+// English), "" when `ok`.
+struct SettingsContentBlockingAdd {
+  std::string request;
+  bool ok = false;
+  std::string error;
+};
 // Member "content_blocking": the three switches and the lists as the
 // framework has them (phi_framework_api.h RequestContentBlockingSettings).
 struct SettingsContentBlocking {
@@ -902,6 +922,9 @@ struct SettingsView {
   bool archive_error = false;
   // "content_blocking": the profile's; left out until it was read.
   std::optional<SettingsContentBlocking> content_blocking;
+  // "content_blocking_add": the answer to the last custom list the page asked
+  // to add; left out before the first.
+  std::optional<SettingsContentBlockingAdd> content_blocking_add;
   // "profiles": every profile the framework lists, with the number of Spaces
   // bound to it and the default's flag; the page shows them as they are.
   std::vector<ProfileEntry> profiles;

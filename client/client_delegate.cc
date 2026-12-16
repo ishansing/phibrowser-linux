@@ -793,6 +793,41 @@ struct ClientDelegate::Account final
       owner->shell_->content_blocking()->DownloadLists(profile, {list_id});
     }
   }
+  void AddContentBlockingCustomList(const std::string& profile,
+                                    const std::string& name,
+                                    const std::string& url,
+                                    const std::string& rules,
+                                    const std::string& request) override {
+    if (!owner->shell_) {
+      return;
+    }
+    // The controller's model can outlive the delegate, and the window may be
+    // gone by the time of the answer.
+    owner->shell_->content_blocking()->AddCustomList(
+        profile, name, url, rules,
+        [this, held = std::weak_ptr<bool>(alive), request](
+            bool ok, const std::string& text) {
+          if (!held.expired() && owner->settings_) {
+            owner->settings_->ContentBlockingAdded(request, ok,
+                                                   ok ? std::string() : text);
+          }
+        });
+  }
+  void RemoveContentBlockingCustomList(const std::string& profile,
+                                       const std::string& list_id) override {
+    if (!owner->shell_) {
+      return;
+    }
+    // A refusal changes no state, so none would follow; the page, which hides
+    // the row until the next one, is sent it again.
+    owner->shell_->content_blocking()->RemoveCustomList(
+        profile, list_id,
+        [this, held = std::weak_ptr<bool>(alive)](bool ok, const std::string&) {
+          if (!ok && !held.expired() && owner->settings_) {
+            owner->settings_->Refresh();
+          }
+        });
+  }
   // ContentBlockingObserver: the settings page alone shows it.
   void OnContentBlockingStateChanged(const std::string&) override {
     if (owner->settings_) {
@@ -1259,6 +1294,8 @@ struct ClientDelegate::Account final
   AccessController access;
   // The metrics consent this run pushed to the framework, if any.
   std::optional<bool> pushed_metrics_reporting;
+  // Gone with this object: an answer that comes later does nothing then.
+  std::shared_ptr<bool> alive = std::make_shared<bool>(true);
   std::string authorize_url;
   std::string submitted_name;
   // The signing-in page's 90 s: over the shell host's PostTask, as the

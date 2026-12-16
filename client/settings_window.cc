@@ -60,9 +60,22 @@ struct SettingsWindow::Posted {
   // kSaveUrlRules.
   std::vector<UrlRuleRow> rows;
   std::vector<std::string> removed_ids;
+  // kContentBlockingAdd (with `text`, `profile_id` and `request`): the one of
+  // the two that is not empty.
+  struct ListSource {
+    std::string url;
+    std::string rules;
+  };
+  std::optional<ListSource> source = std::nullopt;
 };
 
 namespace {
+
+// The longest typed rules of a custom filter list: what the framework takes
+// of a downloaded one (content_blocking/list_store.h kMaxListBytes). It sets
+// no bound on typed ones, nor does Mac; this only stops a message of hundreds
+// of megabytes from being copied on.
+constexpr size_t kMaxFilterRulesBytes = size_t{50} * 1024 * 1024;
 
 // The members of a Posted that only kSaveUrlRules fills.
 std::vector<UrlRuleRow> NoRows() {
@@ -316,6 +329,7 @@ void SettingsWindow::Send() {
   view.created = created_;
   view.space_create_request = space_create_request_;
   view.space_create_ok = space_create_ok_;
+  view.content_blocking_add = content_blocking_add_;
   view.rename_failed = rename_failed_;
   view.delete_failed = delete_failed_;
   view.pin_scope_result = pin_scope_result_;
@@ -438,6 +452,16 @@ void SettingsWindow::ProfileCreated(const std::string& profile_id) {
   created_ = profile_id;
   Send();
   created_.clear();
+}
+
+void SettingsWindow::ContentBlockingAdded(const std::string& request,
+                                          bool ok,
+                                          const std::string& error) {
+  if (one_.shell() == 0) {
+    return;
+  }
+  content_blocking_add_ = {.request = request, .ok = ok, .error = error};
+  Send();
 }
 
 void SettingsWindow::RenameFailed() {
@@ -655,6 +679,24 @@ void SettingsWindow::OnPageMessage(phi_framework::ShellId shell,
       break;
     case SettingsMessage::Type::kContentBlockingOpenSource:
       intent = Intent::kContentBlockingOpenSource;
+      break;
+    case SettingsMessage::Type::kContentBlockingAdd:
+      // Checked again when it runs; here so that no long text waits for that.
+      if (!Listed(message.profile_id)) {
+        return;
+      }
+      host_->PostTask(
+          &SettingsWindow::RunPosted,
+          new Posted{this, shell, Intent::kContentBlockingAdd, message.text,
+                     message.profile_id, std::string(), 0, std::string(),
+                     std::string(), std::string(), message.request, NoRows(),
+                     NoIds(),
+                     Posted::ListSource{std::move(message.url),
+                                        std::move(message.rules)}},
+          0);
+      return;
+    case SettingsMessage::Type::kContentBlockingRemove:
+      intent = Intent::kContentBlockingRemove;
       break;
     case SettingsMessage::Type::kPinScope:
       if (!PinScopeOf(message.text)) {
@@ -1304,6 +1346,29 @@ void SettingsWindow::RunPosted(void* context) {
         window->actions_->OpenDataPage(posted->profile_id, list->homepage);
       }
       break;
+    case Intent::kContentBlockingAdd:
+      if (const std::optional<Posted::ListSource> source =
+              std::move(posted->source);
+          source && window->Listed(posted->profile_id)) {
+        if (source->rules.size() > kMaxFilterRulesBytes) {
+          window->ContentBlockingAdded(posted->request, false,
+                                       "the rules are too long");
+        } else {
+          window->actions_->AddContentBlockingCustomList(
+              posted->profile_id, posted->text, source->url, source->rules,
+              posted->request);
+        }
+      }
+      break;
+    case Intent::kContentBlockingRemove:
+      // The catalog's lists stay: only the user's own can be removed.
+      if (const std::optional<SettingsContentBlockingList> list =
+              window->FilterList(posted->profile_id, posted->text);
+          list && list->custom) {
+        window->actions_->RemoveContentBlockingCustomList(posted->profile_id,
+                                                          posted->text);
+      }
+      break;
     case Intent::kPinScope:
       // Answered in the state that follows, whatever came of it (no actions:
       // no store): the page waits for it, its picker disabled meanwhile (Mac
@@ -1507,6 +1572,7 @@ void SettingsWindow::Forget() {
   folder_shell_ = 0;
   folder_profile_.clear();
   archive_failed_.clear();
+  content_blocking_add_.reset();
   // The pane's source and its tick go with the window.
   sync_.Forget();
 }

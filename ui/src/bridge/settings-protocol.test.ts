@@ -33,6 +33,7 @@ describe('parseSettingsState', () => {
       archiveAfter: null,
       archiveError: false,
       contentBlocking: null,
+      contentBlockingAdd: null,
       profiles: [
         { id: 'Default', name: 'Person 1', isDefault: true, spaceCount: 2 },
         { id: 'P 1', name: 'Work', isDefault: false, spaceCount: 0 },
@@ -85,6 +86,7 @@ describe('parseSettingsState', () => {
       archiveAfter: null,
       archiveError: false,
       contentBlocking: null,
+      contentBlockingAdd: null,
       profiles: [],
       spaces: [],
       defaultSpace: '',
@@ -795,6 +797,8 @@ describe('the shared settings fixtures', () => {
     expect([...TO_PAGE.keys()].sort()).toEqual([
       'state',
       'state-content-blocking',
+      'state-content-blocking-add-failed',
+      'state-content-blocking-add-ok',
       'state-content-blocking-degraded',
       'state-no-sign-in',
       'state-skill-failed',
@@ -830,12 +834,15 @@ describe('the shared settings fixtures', () => {
       'appearance',
       'archive-after',
       'close',
+      'content-blocking-add-rules',
+      'content-blocking-add-url',
       'content-blocking-download',
       'content-blocking-list-off',
       'content-blocking-list-on',
       'content-blocking-off',
       'content-blocking-on',
       'content-blocking-open-source',
+      'content-blocking-remove',
       'default-browser',
       'default-browser-check',
       'developer-mode',
@@ -937,6 +944,7 @@ describe('the shared settings fixtures', () => {
       archiveAfter: 4320,
       archiveError: true,
       contentBlocking: null,
+      contentBlockingAdd: null,
       profiles: [
         { id: 'Default', name: 'Person 1', isDefault: true, spaceCount: 2 },
         { id: 'Profile 1', name: 'Work', isDefault: false, spaceCount: 0 },
@@ -1735,6 +1743,20 @@ describe('the shared settings fixtures', () => {
     });
   });
 
+  it('read the answer to an added custom list', () => {
+    const answer = (name: string) => parseSettingsState(TO_PAGE.get(name)!)?.contentBlockingAdd;
+    expect(answer('state-content-blocking-add-ok')).toEqual({
+      request: 'r1k2-1-ab12cd',
+      ok: true,
+      error: '',
+    });
+    expect(answer('state-content-blocking-add-failed')).toEqual({
+      request: 'r1k2-1-ab12cd',
+      ok: false,
+      error: 'the URL must start with http(s)',
+    });
+  });
+
   it('are the content blocking messages the page sends', () => {
     const messages: Record<string, SettingsPageMessage> = {
       'content-blocking-on': {
@@ -1766,6 +1788,25 @@ describe('the shared settings fixtures', () => {
         type: 'set_content_blocking_open_source',
         profile_id: 'Profile 1',
         text: 'easylist',
+      },
+      'content-blocking-add-url': {
+        type: 'set_content_blocking_add',
+        profile_id: 'Profile 1',
+        request: 'r1k2-1-ab12cd',
+        text: 'My filter',
+        url: 'https://lists.example/filters.txt',
+      },
+      'content-blocking-add-rules': {
+        type: 'set_content_blocking_add',
+        profile_id: 'Profile 1',
+        request: 'r1k2-1-ab12cd',
+        text: 'Typed',
+        rules: '||ads.example^\n@@||allowed.example^\n\n! a comment\n',
+      },
+      'content-blocking-remove': {
+        type: 'set_content_blocking_remove',
+        profile_id: 'Profile 1',
+        text: 'custom-1',
       },
     };
     for (const [name, message] of Object.entries(messages)) {
@@ -1970,6 +2011,27 @@ describe('parseSettingsState: space_create', () => {
       '"space_create":"r"',
     ]) {
       expect(parseSettingsState(STATE(`,${bad}`))).toBeNull();
+    }
+  });
+});
+
+// The answer to the last custom list added, kept in the states after it.
+describe('parseSettingsState: content_blocking_add', () => {
+  it('is null when the client has not answered one', () => {
+    expect(parseSettingsState(STATE(''))?.contentBlockingAdd).toBeNull();
+  });
+
+  it('refuses a state whose answer is malformed', () => {
+    for (const bad of [
+      '{"request":"","ok":true,"error":""}',
+      '{"request":"r","ok":"yes","error":""}',
+      '{"request":"r","ok":false}',
+      '{"request":"r","ok":false,"error":3}',
+      '{"ok":true,"error":""}',
+      '"r"',
+      'null',
+    ]) {
+      expect(parseSettingsState(STATE(`,"content_blocking_add":${bad}`))).toBeNull();
     }
   });
 });

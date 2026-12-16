@@ -14,6 +14,7 @@
 #include "base/json/json_reader.h"
 #include "base/values.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
+#include "client/json_write.h"
 #include "client/layout_mode.h"
 #include "client/store/sync_pane_source.h"
 #include "client/store/sync_setup_source.h"
@@ -1437,6 +1438,109 @@ TEST(ShellJsonTest,
   view.space_create_ok = false;
   EXPECT_TRUE(JsonEq(R"({"request":"r 1","ok":false})",
                      Member(MakeSettingsState(view), "space_create")));
+}
+
+// A custom filter list to add: the page's token and exactly one source.
+std::string ContentBlockingAdd(const std::string& members) {
+  return R"({"v":1,"type":"set_content_blocking_add",)" + members + "}";
+}
+
+TEST(ShellJsonTest, ParsesAnAddedCustomListWithItsTokenAndItsOneSource) {
+  SettingsMessage m;
+  ASSERT_TRUE(ParseSettingsMessage(
+      ContentBlockingAdd(
+          R"("profile_id":"P 1","request":"r1","text":"Mine","url":"http://a/l.txt")"),
+      &m));
+  EXPECT_EQ(m.type, SettingsMessage::Type::kContentBlockingAdd);
+  EXPECT_EQ(m.profile_id, "P 1");
+  EXPECT_EQ(m.request, "r1");
+  EXPECT_EQ(m.text, "Mine");
+  EXPECT_EQ(m.url, "http://a/l.txt");
+  EXPECT_EQ(m.rules, "");
+  ASSERT_TRUE(ParseSettingsMessage(
+      ContentBlockingAdd(
+          R"("profile_id":"P 1","request":"r2","text":"Typed","url":"","rules":" ||a^\n\n! \u00e9 ")"),
+      &m));
+  EXPECT_EQ(m.request, "r2");
+  EXPECT_EQ(m.url, "");
+  EXPECT_EQ(m.rules, " ||a^\n\n! \xc3\xa9 ");
+}
+
+TEST(ShellJsonTest, DropsAnAddedCustomListWithoutATokenOrWithoutOneSource) {
+  const std::string longest(128, 'r');
+  SettingsMessage m;
+  EXPECT_TRUE(ParseSettingsMessage(
+      ContentBlockingAdd(
+          R"("profile_id":"P","text":"n","url":"u","request":")" + longest +
+          "\""),
+      &m));
+  EXPECT_FALSE(ParseSettingsMessage(
+      ContentBlockingAdd(
+          R"("profile_id":"P","text":"n","url":"u","request":"r)" + longest +
+          "\""),
+      &m));
+  for (const char* members : {
+           R"("profile_id":"P","text":"n","url":"u")",
+           R"("profile_id":"P","text":"n","url":"u","request":"")",
+           R"("profile_id":"P","text":"n","url":"u","request":7)",
+           R"("profile_id":"P","request":"r","url":"u")",
+           R"("text":"n","request":"r","url":"u")",
+           R"("profile_id":"","text":"n","request":"r","url":"u")",
+           R"("profile_id":"P","text":"n","request":"r")",
+           R"("profile_id":"P","text":"n","request":"r","url":"","rules":"")",
+           R"("profile_id":"P","text":"n","request":"r","url":["u"])",
+           R"("profile_id":"P","text":"n","request":"r","url":"u","rules":"x")",
+       }) {
+    EXPECT_FALSE(ParseSettingsMessage(ContentBlockingAdd(members), &m))
+        << members;
+  }
+}
+
+// Rules are often pasted whole: many lines, which arrive byte for byte.
+TEST(ShellJsonTest, ReadsAMegabyteOfTypedRulesByteForByte) {
+  std::string rules;
+  for (int i = 0; rules.size() < size_t{1024} * 1024; ++i) {
+    rules += "||host-" + std::to_string(i) + ".example^\n";
+  }
+  base::DictValue message = base::DictValue()
+                                .Set("v", 1)
+                                .Set("type", "set_content_blocking_add")
+                                .Set("profile_id", "P")
+                                .Set("request", "r")
+                                .Set("text", "Big")
+                                .Set("rules", rules);
+  SettingsMessage m;
+  ASSERT_TRUE(ParseSettingsMessage(WriteJson(message), &m));
+  EXPECT_TRUE(m.rules == rules) << m.rules.size() << " bytes";
+}
+
+TEST(ShellJsonTest, ParsesTheCustomListToRemove) {
+  SettingsMessage m;
+  ASSERT_TRUE(ParseSettingsMessage(
+      R"({"v":1,"type":"set_content_blocking_remove","profile_id":"P","text":"custom-1"})",
+      &m));
+  EXPECT_EQ(m.type, SettingsMessage::Type::kContentBlockingRemove);
+  EXPECT_EQ(m.profile_id, "P");
+  EXPECT_EQ(m.text, "custom-1");
+  EXPECT_FALSE(ParseSettingsMessage(
+      R"({"v":1,"type":"set_content_blocking_remove","profile_id":"","text":"custom-1"})",
+      &m));
+  EXPECT_FALSE(ParseSettingsMessage(
+      R"({"v":1,"type":"set_content_blocking_remove","profile_id":"P"})", &m));
+}
+
+// The answer to the last added list, named by the page's request.
+TEST(ShellJsonTest, TheSettingsStateCarriesTheLastAddAnswerOnlyWhenThereIsOne) {
+  SettingsView view;
+  EXPECT_EQ(Member(MakeSettingsState(view), "content_blocking_add"),
+            "(absent)");
+  view.content_blocking_add = {.request = "r 1", .ok = true, .error = ""};
+  EXPECT_TRUE(JsonEq(R"({"request":"r 1","ok":true,"error":""})",
+                     Member(MakeSettingsState(view), "content_blocking_add")));
+  view.content_blocking_add = {
+      .request = "r 2", .ok = false, .error = "not \"added\""};
+  EXPECT_TRUE(JsonEq(R"({"request":"r 2","ok":false,"error":"not \"added\""})",
+                     Member(MakeSettingsState(view), "content_blocking_add")));
 }
 
 // The Space and the profile the user confirmed in the

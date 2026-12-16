@@ -637,6 +637,12 @@ class ContentBlockingPaneTest : public ProfilesPaneTest {
                   key);
   }
 
+  static constexpr char kAddTyped[] =
+      R"({"v":1,"type":"set_content_blocking_add","profile_id":"Default",)"
+      R"("request":"r1","text":"Typed","rules":"||a^\n! b"})";
+  static constexpr char kOneCustom[] =
+      R"({"lists":[{"id":"custom-7","category":"custom",)"
+      R"("name":"Typed","custom":true,"checked":true}]})";
   static constexpr char kMissing[] =
       R"({"status":"disabled","lists":[{"id":"easylist","category":"ads",)"
       R"("lastError":"http 500"}]})";
@@ -697,6 +703,131 @@ TEST_F(ContentBlockingPaneTest, WhatThePageAsksReachesTheFramework) {
                    {"download", "Default", R"(["easylist"])"}}));
   Answer("");  // The download ends with it.
   Answer(kMissing);
+}
+
+// The whole way of an added custom list: to the framework as the page sent
+// it, and its answer under the page's token to the page.
+TEST_F(ContentBlockingPaneTest, AnAddedListIsAnsweredUnderThePagesToken) {
+  OpenWithAList();
+  Send(kAddTyped);
+  ASSERT_EQ(content_blocking_.calls,
+            (Calls{{"add", "Default", "Typed", "", "||a^\n! b"}}));
+  EXPECT_EQ(Member(Last(), "content_blocking_add"), "(absent)") << Last();
+  Answer("custom-7");  // The new list's id is not the page's affair.
+  EXPECT_TRUE(JsonEq(R"({"request":"r1","ok":true,"error":""})",
+                     Member(Last(), "content_blocking_add")))
+      << Last();
+  // The state read after the answer brings the list, the answer still in it.
+  EXPECT_EQ(content_blocking_.calls.back(),
+            (FakeContentBlockingBackend::Call{"read", "Default"}));
+  Answer(kOneCustom);
+  EXPECT_TRUE(JsonEq(
+      R"("Typed")",
+      Member(Item(Member(Last(), "content_blocking"), "lists", "custom-7"),
+             "name")))
+      << Last();
+  EXPECT_TRUE(JsonEq(R"({"request":"r1","ok":true,"error":""})",
+                     Member(Last(), "content_blocking_add")))
+      << Last();
+  content_blocking_.calls.clear();
+  Send(Ask("remove", "custom-7"));
+  EXPECT_EQ(content_blocking_.calls,
+            (Calls{{"remove", "Default", "custom-7"}}));
+}
+
+// The page hides the row it removed until the next state: a refusal, which
+// changes nothing, must bring one too (Mac puts the row back,
+// ContentBlockingSettings.swift:389-403).
+TEST_F(ContentBlockingPaneTest, ARefusedRemoveSendsTheListAgain) {
+  Start();
+  OpenSettings();
+  Answer(kOneCustom);
+  host_.RunTasks();  // The card's two later reads send the state as well.
+  size_t before = host_.posts.size();
+  Send(Ask("remove", "custom-7"));
+  EXPECT_EQ(host_.posts.size(), before) << "not answered yet";
+  Answer("unknown list", /*success=*/false);
+  EXPECT_EQ(host_.posts.size(), before + 1);
+  EXPECT_TRUE(JsonEq(
+      R"("Typed")",
+      Member(Item(Member(Last(), "content_blocking"), "lists", "custom-7"),
+             "name")))
+      << Last();
+  Answer(kOneCustom);
+  // One that was not even started.
+  content_blocking_.refuse = true;
+  before = host_.posts.size();
+  Send(Ask("remove", "custom-7"));
+  host_.RunTasks();
+  EXPECT_EQ(host_.posts.size(), before + 1);
+}
+
+TEST_F(ContentBlockingPaneTest, AnAddThatFailedSaysWhyInTheFrameworksWords) {
+  OpenWithAList();
+  Send(R"({"v":1,"type":"set_content_blocking_add","profile_id":"Default",)"
+       R"("request":"r2","text":"By address","url":"http://127.0.0.1/l"})");
+  ASSERT_EQ(
+      content_blocking_.calls,
+      (Calls{{"add", "Default", "By address", "http://127.0.0.1/l", ""}}));
+  Answer("the URL must start with http(s)", /*success=*/false);
+  EXPECT_TRUE(JsonEq(R"({"request":"r2","ok":false,)"
+                     R"x("error":"the URL must start with http(s)"})x",
+                     Member(Last(), "content_blocking_add")))
+      << Last();
+  // One the framework did not start is answered too.
+  content_blocking_.refuse = true;
+  Send(kAddTyped);
+  host_.RunTasks();
+  EXPECT_TRUE(JsonEq(R"({"request":"r1","ok":false,"error":"unavailable"})",
+                     Member(Last(), "content_blocking_add")))
+      << Last();
+}
+
+TEST_F(ContentBlockingPaneTest, AnAddAnsweredWhileNoWindowIsOpenIsForNobody) {
+  OpenWithAList();
+  Send(kAddTyped);
+  settings_.Close();
+  const size_t before = host_.posts.size();
+  Answer("custom-7");
+  EXPECT_EQ(host_.posts.size(), before);
+  OpenSettings();
+  EXPECT_EQ(Member(Last(), "content_blocking_add"), "(absent)") << Last();
+}
+
+// The controller with the model outlives the delegate, and tells of an add
+// that was not started from a task: by then nobody is there to hear it.
+TEST_F(ContentBlockingPaneTest, AnAddAnsweredAfterTheDelegateWentIsDropped) {
+  SaveGuestChoice();
+  FakeShellHost host;
+  LinuxShellController shell(&host, &NoResource, 10, 11);
+  shell.SetDownloadsSource(&downloads_);
+  SettingsWindow settings(&host);
+  FakeContentBlockingBackend backend;
+  size_t posts = 0;
+  {
+    ClientDelegate delegate;
+    delegate.EnableSpaces();
+    delegate.SetShell(&shell);
+    delegate.SetFrameworkPortForTest(&port_);
+    delegate.SetInstanceHostForTest(&instances_);
+    delegate.SetContentBlockingBackendForTest(&backend);
+    delegate.SetSettingsWindow(&settings);
+    shell.SetSettings(&settings);
+    delegate.EnableAccess({"chrome"});
+    delegate.SetOnboardingPresenter(&presenter_);
+    delegate.OnFrameworkReady(FakeFramework(), root_.c_str());
+    delegate.OnProfileLoaded("Default");
+    settings.Open();
+    shell.OnShellPageReady(settings.shell());
+    backend.refuse = true;
+    shell.OnShellPageMessage(settings.shell(), kAddTyped);
+    host.RunTasks();  // The add is refused; its answer waits for a task.
+    ASSERT_EQ(backend.calls.back()[0], "add");
+    posts = host.posts.size();
+  }
+  host.RunTasks();
+  EXPECT_EQ(host.posts.size(), posts);
+  shell.SetSettings(nullptr);
 }
 
 // Done's wait: the page is told that the download began and, though the

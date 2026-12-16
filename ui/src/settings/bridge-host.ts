@@ -10,6 +10,7 @@ import {
   type PeekPanelSize,
   type ArchiveInterval,
   type ContentBlockingCategory,
+  type CustomListSource,
   type DataPage,
   type NewSpace,
   type NewTabBehaviour,
@@ -113,6 +114,27 @@ export class BridgeSettingsHost implements SettingsHost {
   openContentBlockingSource(profileId: string, listId: string): void {
     this.bridge.send({
       type: 'set_content_blocking_open_source',
+      profile_id: profileId,
+      text: listId,
+    });
+  }
+  addContentBlockingCustomList(
+    profileId: string,
+    request: string,
+    name: string,
+    source: CustomListSource,
+  ): void {
+    this.bridge.send({
+      type: 'set_content_blocking_add',
+      profile_id: profileId,
+      request,
+      text: name,
+      ...source,
+    });
+  }
+  removeContentBlockingCustomList(profileId: string, listId: string): void {
+    this.bridge.send({
+      type: 'set_content_blocking_remove',
       profile_id: profileId,
       text: listId,
     });

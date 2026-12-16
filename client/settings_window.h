@@ -100,6 +100,17 @@ class SettingsActions : public SyncPaneActions {
                                       bool checked) = 0;
   virtual void DownloadContentBlockingList(const std::string& profile,
                                            const std::string& list_id) = 0;
+  // A custom list from an address or from typed rules: exactly one of `url`
+  // and `rules` is not empty. The answer comes later, in
+  // SettingsWindow::ContentBlockingAdded with the page's token `request`.
+  virtual void AddContentBlockingCustomList(const std::string& profile,
+                                            const std::string& name,
+                                            const std::string& url,
+                                            const std::string& rules,
+                                            const std::string& request) = 0;
+  // A refusal sends the state again, with the list in it.
+  virtual void RemoveContentBlockingCustomList(const std::string& profile,
+                                               const std::string& list_id) = 0;
   // Every profile the framework knows, with the number of Spaces bound to
   // each (the Profiles pane, Mac ProfilesSettingsView.swift:170-190).
   virtual std::vector<ProfileEntry> Profiles() const = 0;
@@ -342,6 +353,12 @@ class SettingsWindow {
   // created, which the page selects. Only this state names it, so what the
   // user picks next is not undone by a later one.
   void ProfileCreated(const std::string& profile_id);
+  // The answer to AddContentBlockingCustomList's `request`: added, or why
+  // not. This state and every later one of the window carries it, until the
+  // next answer. Nothing when no window is open.
+  void ContentBlockingAdded(const std::string& request,
+                            bool ok,
+                            const std::string& error);
   // Sends the state once more saying the rename did not take; the page tells
   // the user. Only this state says so.
   void RenameFailed();
@@ -414,6 +431,8 @@ class SettingsWindow {
     kContentBlockingListOff,
     kContentBlockingDownload,
     kContentBlockingOpenSource,
+    kContentBlockingAdd,
+    kContentBlockingRemove,
     kSaveUrlRules,
     kSyncPaneShow,
     kSyncPaneHide,
@@ -551,6 +570,9 @@ class SettingsWindow {
   // after it, named by the page's request ("" before the first).
   std::string space_create_request_;
   bool space_create_ok_ = false;
+  // The last answer to an added custom list, in every state of this window
+  // after it.
+  std::optional<SettingsContentBlockingAdd> content_blocking_add_;
   SettingsView::DeleteFailure delete_failed_ =
       SettingsView::DeleteFailure::kNone;
   // The answer to the change of the pinned tab scope just made, for the one

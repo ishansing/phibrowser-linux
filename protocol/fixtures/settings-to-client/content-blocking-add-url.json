@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "type": "set_content_blocking_add",
+  "profile_id": "Profile 1",
+  "request": "r1k2-1-ab12cd",
+  "text": "My filter",
+  "url": "https://lists.example/filters.txt"
+}

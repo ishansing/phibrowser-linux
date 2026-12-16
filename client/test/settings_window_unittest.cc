@@ -25,9 +25,11 @@
 #include <utility>
 #include <vector>
 
+#include "base/values.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
 #include "client/content_blocking.h"
 #include "client/default_browser.h"
+#include "client/json_write.h"
 #include "client/layout_mode.h"
 #include "client/peek.h"
 #include "client/pin_store.h"
@@ -498,6 +500,26 @@ class FakeSettingsActions final : public SettingsActions {
                                    const std::string& list_id) override {
     calls.push_back("blocking_download:" + of + ":" + list_id);
   }
+  struct AddedList {
+    std::string profile;
+    std::string name;
+    std::string url;
+    std::string rules;
+    std::string request;
+    bool operator==(const AddedList&) const = default;
+  };
+  void AddContentBlockingCustomList(const std::string& of,
+                                    const std::string& name,
+                                    const std::string& url,
+                                    const std::string& rules,
+                                    const std::string& request) override {
+    added_lists.push_back({of, name, url, rules, request});
+  }
+  void RemoveContentBlockingCustomList(const std::string& of,
+                                       const std::string& list_id) override {
+    calls.push_back("blocking_remove:" + of + ":" + list_id);
+  }
+  std::vector<AddedList> added_lists;
   std::map<std::string, SettingsContentBlocking> blocking;
   mutable std::vector<std::string> blocking_reads;
   std::vector<std::string> blocking_refreshes;
@@ -2390,6 +2412,134 @@ TEST_F(ContentBlockingSettingsTest,
   window_.OnPageMessage(shell,
                         Ask("open_source", "Profile 1", "easylist").c_str());
   actions_.profiles.pop_back();
+  host_.RunTasks();
+  EXPECT_TRUE(actions_.calls.empty()) << actions_.calls.front();
+}
+
+// A custom list to add: what the page sent reaches the actions, whole.
+class ContentBlockingAddTest : public ContentBlockingSettingsTest {
+ protected:
+  using Lists = std::vector<FakeSettingsActions::AddedList>;
+
+  // `source` is "url" or "rules".
+  static std::string Add(const std::string& profile,
+                         const std::string& request,
+                         const std::string& source,
+                         const std::string& value) {
+    base::DictValue message = base::DictValue()
+                                  .Set("v", 1)
+                                  .Set("type", "set_content_blocking_add")
+                                  .Set("profile_id", profile)
+                                  .Set("request", request)
+                                  .Set("text", "Mine")
+                                  .Set(source, value);
+    return WriteJson(message);
+  }
+};
+
+TEST_F(ContentBlockingAddTest, AnAddedListIsAskedForFromALaterTask) {
+  const ShellId shell = Up();
+  window_.OnPageMessage(
+      shell, Add("Profile 1", "r1", "url", "http://a.example/l.txt").c_str());
+  EXPECT_TRUE(actions_.added_lists.empty()) << "not inside the callback";
+  host_.RunTasks();
+  EXPECT_EQ(actions_.added_lists,
+            (Lists{{"Profile 1", "Mine", "http://a.example/l.txt", "", "r1"}}));
+  actions_.added_lists.clear();
+  Post(shell, Add("Default", "r2", "rules", " ||a^\n\n! b "));
+  EXPECT_EQ(actions_.added_lists,
+            (Lists{{"Default", "Mine", "", " ||a^\n\n! b ", "r2"}}));
+  // Nothing was answered yet.
+  EXPECT_EQ(Member(LastPost(), "content_blocking_add"), "(absent)");
+}
+
+TEST_F(ContentBlockingAddTest, AnAddForAnUnknownProfileIsDroppedAsItComes) {
+  const ShellId shell = Up();
+  const size_t tasks = host_.tasks.size();
+  window_.OnPageMessage(shell,
+                        Add("Profile 9", "r1", "url", "http://a/l").c_str());
+  EXPECT_EQ(host_.tasks.size(), tasks);
+  window_.OnPageMessage(shell + 99,
+                        Add("Profile 1", "r1", "url", "http://a/l").c_str());
+  EXPECT_EQ(host_.tasks.size(), tasks);
+}
+
+TEST_F(ContentBlockingAddTest, AnAddForAProfileGoneBeforeTheTaskIsDropped) {
+  const ShellId shell = Up();
+  window_.OnPageMessage(shell,
+                        Add("Profile 1", "r1", "url", "http://a/l").c_str());
+  actions_.profiles.pop_back();
+  host_.RunTasks();
+  EXPECT_TRUE(actions_.added_lists.empty());
+}
+
+TEST_F(ContentBlockingAddTest, TheAnswerStaysUntilTheNextOneReplacesIt) {
+  Up();
+  window_.ContentBlockingAdded("r1", true, "");
+  EXPECT_TRUE(Posted("content_blocking_add",
+                     R"({"request":"r1","ok":true,"error":""})"))
+      << LastPost();
+  window_.Refresh();
+  EXPECT_TRUE(Posted("content_blocking_add",
+                     R"({"request":"r1","ok":true,"error":""})"))
+      << LastPost();
+  window_.ContentBlockingAdded("r2", false, "not added");
+  EXPECT_TRUE(Posted("content_blocking_add",
+                     R"({"request":"r2","ok":false,"error":"not added"})"))
+      << LastPost();
+}
+
+TEST_F(ContentBlockingAddTest, TheAnswerGoesWithTheWindowItWasFor) {
+  Up();
+  window_.ContentBlockingAdded("r1", true, "");
+  window_.Close();
+  // An answer that comes when no window is open is for nobody.
+  const size_t posts = host_.posts.size();
+  window_.ContentBlockingAdded("r2", true, "");
+  EXPECT_EQ(host_.posts.size(), posts);
+  Up();
+  EXPECT_EQ(Member(LastPost(), "content_blocking_add"), "(absent)")
+      << LastPost();
+}
+
+// The framework takes a downloaded list of at most 50 MiB
+// (content_blocking/list_store.h kMaxListBytes); typed rules have the same
+// bound here.
+TEST_F(ContentBlockingAddTest, RulesOverTheBoundAreAnsweredAndNotAskedFor) {
+  const ShellId shell = Up();
+  std::string rules(size_t{50} * 1024 * 1024, 'a');
+  Post(shell, Add("Profile 1", "r1", "rules", rules));
+  ASSERT_EQ(actions_.added_lists.size(), 1u);
+  EXPECT_EQ(actions_.added_lists[0].rules.size(), rules.size());
+  EXPECT_EQ(Member(LastPost(), "content_blocking_add"), "(absent)");
+  actions_.added_lists.clear();
+  rules += 'a';
+  Post(shell, Add("Profile 1", "r2", "rules", rules));
+  EXPECT_TRUE(actions_.added_lists.empty());
+  EXPECT_TRUE(Posted(
+      "content_blocking_add",
+      R"({"request":"r2","ok":false,"error":"the rules are too long"})"));
+}
+
+TEST_F(ContentBlockingSettingsTest, ACustomListIsRemovedFromALaterTask) {
+  const ShellId shell = Up();
+  window_.OnPageMessage(shell, Ask("remove", "Profile 1", "custom-1").c_str());
+  EXPECT_TRUE(actions_.calls.empty()) << actions_.calls.front();
+  host_.RunTasks();
+  EXPECT_EQ(actions_.calls,
+            std::vector<std::string>{"blocking_remove:Profile 1:custom-1"});
+}
+
+TEST_F(ContentBlockingSettingsTest, OnlyACustomListOfTheProfileIsRemoved) {
+  const ShellId shell = Up();
+  Post(shell, Ask("remove", "Profile 1", "easylist"));  // The catalog's.
+  Post(shell, Ask("remove", "Profile 1", "unknown"));
+  Post(shell, Ask("remove", "Profile 1", ""));
+  Post(shell, Ask("remove", "", "custom-1"));
+  Post(shell, Ask("remove", "Profile 9", "custom-1"));
+  Post(shell, Ask("remove", "Default", "custom-1"));  // No state read.
+  window_.OnPageMessage(shell, Ask("remove", "Profile 1", "custom-1").c_str());
+  actions_.profiles.pop_back();  // Gone before the task.
   host_.RunTasks();
   EXPECT_TRUE(actions_.calls.empty()) << actions_.calls.front();
 }

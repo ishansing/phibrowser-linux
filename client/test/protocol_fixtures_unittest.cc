@@ -2458,6 +2458,8 @@ TEST(OnboardingFixturesTest, ThePageFixturesAreRead) {
 TEST(SettingsFixturesTest, TheFixturesAreTheOnesThisTestKnows) {
   EXPECT_EQ((std::set<std::string>{"state",
                                    "state-content-blocking",
+                                   "state-content-blocking-add-failed",
+                                   "state-content-blocking-add-ok",
                                    "state-content-blocking-degraded",
                                    "state-no-sign-in",
                                    "state-skill-failed",
@@ -2492,12 +2494,15 @@ TEST(SettingsFixturesTest, TheFixturesAreTheOnesThisTestKnows) {
                                    "appearance",
                                    "archive-after",
                                    "close",
+                                   "content-blocking-add-rules",
+                                   "content-blocking-add-url",
                                    "content-blocking-download",
                                    "content-blocking-list-off",
                                    "content-blocking-list-on",
                                    "content-blocking-off",
                                    "content-blocking-on",
                                    "content-blocking-open-source",
+                                   "content-blocking-remove",
                                    "default-browser",
                                    "default-browser-check",
                                    "developer-mode",
@@ -2725,6 +2730,12 @@ TEST(SettingsFixturesTest, TheContentBlockingMessagesAreRead) {
        SettingsMessage::Type::kContentBlockingDownload, "easylist"},
       {"content-blocking-open-source",
        SettingsMessage::Type::kContentBlockingOpenSource, "easylist"},
+      {"content-blocking-remove", SettingsMessage::Type::kContentBlockingRemove,
+       "custom-1"},
+      {"content-blocking-add-url", SettingsMessage::Type::kContentBlockingAdd,
+       "My filter"},
+      {"content-blocking-add-rules", SettingsMessage::Type::kContentBlockingAdd,
+       "Typed"},
   };
   for (const auto& expected : kMessages) {
     SettingsMessage message;
@@ -2735,6 +2746,38 @@ TEST(SettingsFixturesTest, TheContentBlockingMessagesAreRead) {
     EXPECT_EQ(message.profile_id, "Profile 1") << expected.fixture;
     EXPECT_EQ(message.text, expected.text) << expected.fixture;
   }
+}
+
+TEST(SettingsFixturesTest, TheAddedCustomListsSourcesAreRead) {
+  SettingsMessage message;
+  ASSERT_TRUE(ParseSettingsMessage(
+      LoadCompact("settings-to-client", "content-blocking-add-url"), &message));
+  EXPECT_EQ(message.request, "r1k2-1-ab12cd");
+  EXPECT_EQ(message.url, "https://lists.example/filters.txt");
+  EXPECT_EQ(message.rules, "");
+  ASSERT_TRUE(ParseSettingsMessage(
+      LoadCompact("settings-to-client", "content-blocking-add-rules"),
+      &message));
+  EXPECT_EQ(message.request, "r1k2-1-ab12cd");
+  EXPECT_EQ(message.url, "");
+  EXPECT_EQ(message.rules,
+            "||ads.example^\n@@||allowed.example^\n\n! a comment\n");
+}
+
+TEST(SettingsFixturesTest, TheAnswersToAnAddedCustomListAreTheFixtures) {
+  SettingsView view;
+  view.settings_profile = "Profile 1";
+  view.content_blocking_add = {
+      .request = "r1k2-1-ab12cd", .ok = true, .error = ""};
+  EXPECT_TRUE(
+      JsonEq(LoadCompact("client-to-settings", "state-content-blocking-add-ok"),
+             MakeSettingsState(view)));
+  view.content_blocking_add = {.request = "r1k2-1-ab12cd",
+                               .ok = false,
+                               .error = "the URL must start with http(s)"};
+  EXPECT_TRUE(JsonEq(
+      LoadCompact("client-to-settings", "state-content-blocking-add-failed"),
+      MakeSettingsState(view)));
 }
 
 // A build without sign-in says so, and the page then shows no account card

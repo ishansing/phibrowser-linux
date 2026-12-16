@@ -735,12 +735,17 @@ struct MessageEntry {
   // As needs_request_id, from the member "join_request_id" (the answer to
   // a request to start sync over).
   bool needs_join_request_id = false;
+  // A string "request" of 1 to 128 bytes and exactly one of the strings
+  // "url" and "rules" (the other absent, "" or no string) are required and
+  // kept as they came (settings, a custom filter list).
+  bool needs_custom_list = false;
 };
 
 // The longest recovery code a setup message carries.
 constexpr size_t kMaxSetupCodeBytes = 4096;
 // The longest request id (the core's valid_request_id bound, keys/join.rs)
-// and compared code a decision message carries.
+// and compared code a decision message carries. The page's token of a custom
+// filter list has the same bound.
 constexpr size_t kMaxRequestIdBytes = 128;
 constexpr size_t kMaxVerificationCodeBytes = 64;
 
@@ -807,6 +812,20 @@ bool ParseByTable(std::string_view json,
         result.icon = top.create[1];
         result.theme = top.create[2];
         result.color = top.create[3];
+      }
+    }
+    if constexpr (requires { result.rules; }) {
+      if (entry.needs_custom_list) {
+        const std::string* request =
+            BoundedString(top, "request", kMaxRequestIdBytes);
+        std::string url = std::move(top.strings["url"]);
+        std::string rules = std::move(top.strings["rules"]);
+        if (!request || url.empty() == rules.empty()) {
+          return false;
+        }
+        result.request = *request;
+        result.url = std::move(url);
+        result.rules = std::move(rules);
       }
     }
     if constexpr (requires { result.code; }) {
@@ -1044,6 +1063,13 @@ bool ParseSettingsMessage(std::string_view json, SettingsMessage* message) {
        SettingsMessage::Type::kContentBlockingDownload, true, true},
       {"set_content_blocking_open_source",
        SettingsMessage::Type::kContentBlockingOpenSource, true, true},
+      {.name = "set_content_blocking_add",
+       .type = SettingsMessage::Type::kContentBlockingAdd,
+       .needs_text = true,
+       .needs_profile_id = true,
+       .needs_custom_list = true},
+      {"set_content_blocking_remove",
+       SettingsMessage::Type::kContentBlockingRemove, true, true},
       // The Sync pane.
       {"set_sync_pane_show", SettingsMessage::Type::kSyncPaneShow, false},
       {"set_sync_pane_hide", SettingsMessage::Type::kSyncPaneHide, false},
@@ -1584,6 +1610,13 @@ std::string MakeSettingsState(const SettingsView& view) {
   if (view.content_blocking) {
     state.Set("content_blocking",
               ContentBlockingMember(*view.content_blocking));
+  }
+  if (view.content_blocking_add) {
+    state.Set("content_blocking_add",
+              base::DictValue()
+                  .Set("request", view.content_blocking_add->request)
+                  .Set("ok", view.content_blocking_add->ok)
+                  .Set("error", view.content_blocking_add->error));
   }
   base::ListValue profiles;
   for (const ProfileEntry& profile : view.profiles) {

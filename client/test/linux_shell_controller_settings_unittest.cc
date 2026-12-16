@@ -119,6 +119,13 @@ class NoActions final : public SettingsActions {
                               bool) override {}
   void DownloadContentBlockingList(const std::string&,
                                    const std::string&) override {}
+  void AddContentBlockingCustomList(const std::string&,
+                                    const std::string&,
+                                    const std::string&,
+                                    const std::string&,
+                                    const std::string&) override {}
+  void RemoveContentBlockingCustomList(const std::string&,
+                                       const std::string&) override {}
   std::string DownloadDirectory(const std::string&) const override {
     return "";
   }

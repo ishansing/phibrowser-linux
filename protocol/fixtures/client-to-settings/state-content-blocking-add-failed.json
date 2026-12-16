@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "guest",
+  "new_tab": "ntp",
+  "settings_profile": "Profile 1",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "content_blocking_add": {
+    "request": "r1k2-1-ab12cd",
+    "ok": false,
+    "error": "the URL must start with http(s)"
+  }
+}

@@ -72,6 +72,18 @@ export interface SpaceCreateAnswer {
   readonly ok: boolean;
 }
 
+/** Where a custom filter list comes from: an address, or rules as typed. */
+export type CustomListSource = { readonly url: string } | { readonly rules: string };
+
+/** The answer to a custom filter list the page asked to add. */
+export interface ContentBlockingAddAnswer {
+  /** The token the page sent with the ask. */
+  readonly request: string;
+  readonly ok: boolean;
+  /** Why it was not added, in English, to show as it is; "" when `ok`. */
+  readonly error: string;
+}
+
 /** What the new Space dialog asks for (the client checks all of it again). */
 export interface NewSpace {
   /** A token of this ask alone: the answer carries it back. */
@@ -703,6 +715,13 @@ export interface SettingsState {
   readonly archiveError: boolean;
   /** That profile's content blocking; null until the client has read it. */
   readonly contentBlocking: ContentBlockingState | null;
+  /**
+   * The client's answer to the last custom filter list the page asked to add,
+   * under the token the page sent with it; it stays in every state after it
+   * until the next answer replaces it. Null before the first. The list itself
+   * is in `contentBlocking`, maybe only a state later.
+   */
+  readonly contentBlockingAdd: ContentBlockingAddAnswer | null;
   /** Every profile, in the framework's order. */
   readonly profiles: readonly ProfileSummary[];
   /** Every stored Space, in the Space strip's order. */
@@ -853,6 +872,23 @@ export interface SettingsHost {
   downloadContentBlockingList(profileId: string, listId: string): void;
   /** Opens one filter list's home page in a tab of `profileId`; nothing for a list without one. */
   openContentBlockingSource(profileId: string, listId: string): void;
+  /**
+   * Adds a custom filter list named `name` (trimmed by the caller) to
+   * `profileId`. `request` is a token of this ask alone, of 1 to 128 bytes;
+   * the answer is the `contentBlockingAdd` that names it.
+   */
+  addContentBlockingCustomList(
+    profileId: string,
+    request: string,
+    name: string,
+    source: CustomListSource,
+  ): void;
+  /**
+   * Removes one of `profileId`'s custom filter lists. No answer of its own:
+   * a state follows without it, or still with it when it was refused. None
+   * follows for a list that the client does not have as a custom one.
+   */
+  removeContentBlockingCustomList(profileId: string, listId: string): void;
   /** The create dialog's Create: a profile named `name` (trimmed here, checked again by the client). */
   createProfile(name: string): void;
   /** Return in a row's name field with a new, valid name (the client checks it again). */
@@ -1036,6 +1072,7 @@ export const INITIAL_STATE: SettingsState = {
   archiveAfter: null,
   archiveError: false,
   contentBlocking: null,
+  contentBlockingAdd: null,
   profiles: [],
   spaces: [],
   defaultSpace: '',

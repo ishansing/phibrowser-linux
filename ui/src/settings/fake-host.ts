@@ -7,6 +7,7 @@ import {
   type LayoutMode,
   type ArchiveInterval,
   type ContentBlockingCategory,
+  type CustomListSource,
   type DataPage,
   type NewSpace,
   type NewTabBehaviour,
@@ -115,6 +116,18 @@ export class FakeSettingsHost implements SettingsHost {
   }
   openContentBlockingSource(profileId: string, listId: string): void {
     this.calls.push(`openContentBlockingSource:${listId}${suffix(profileId)}`);
+  }
+  addContentBlockingCustomList(
+    profileId: string,
+    request: string,
+    name: string,
+    source: CustomListSource,
+  ): void {
+    const from = 'url' in source ? `url|${source.url}` : `rules|${source.rules}`;
+    this.calls.push(`addContentBlockingCustomList:${request}|${name}|${from}${suffix(profileId)}`);
+  }
+  removeContentBlockingCustomList(profileId: string, listId: string): void {
+    this.calls.push(`removeContentBlockingCustomList:${listId}${suffix(profileId)}`);
   }
   createProfile(name: string): void {
     this.calls.push(`createProfile:${name}`);

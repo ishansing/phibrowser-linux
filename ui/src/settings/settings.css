@@ -1704,6 +1704,8 @@ body {
 }
 
 .dialog.rule-set-dialog {
+  /* What the details of a list are placed in and kept inside of. */
+  position: relative;
   display: flex;
   box-sizing: border-box;
   width: 480px;
@@ -1762,11 +1764,106 @@ body {
   accent-color: var(--accent);
 }
 
+.rule-set-row .toggle-text {
+  flex: 1;
+}
+
 .rule-set-title {
   overflow-wrap: anywhere;
+}
+
+/* One line, cut at its end (:287-292). */
+.rule-set-row .toggle-text .hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The download and info buttons: a glyph without a frame (:299-304, :322-328). */
+.rule-set-glyph {
+  display: flex;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+
+.rule-set-progress {
+  flex: none;
+  width: 72px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.rule-set-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+/*
+ * A list's details (Mac ContentBlockingListInfoPopover.swift:13-44): 280
+ * wide with 12 inside, its lines 8 apart, on the left of the info button and
+ * centred on it as far as the sheet has room. The sheet, not the scrolling
+ * lists, is what they are placed in, so that the lists do not cut them; they
+ * move with the button.
+ */
+.rule-set-glyph[aria-expanded='true'] {
+  anchor-name: --rule-set-info;
+}
+
+.rule-set-details {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  box-sizing: border-box;
+  width: 280px;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  margin-right: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+  overflow-wrap: anywhere;
+  position-anchor: --rule-set-info;
+  position-area: left span-all;
+  align-self: anchor-center;
+}
+
+.rule-set-details-title {
+  font-weight: 600;
+}
+
+.rule-set-details-text {
+  font-size: 12px;
+}
+
+/* Two lines, cut at the end of the second; Mac cuts in the middle
+   (ContentBlockingListInfoPopover.swift:22-27). */
+.rule-set-details-address {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-family: monospace;
+  font-size: 11px;
+  color: var(--muted);
+  user-select: text;
 }
 
 .rule-set-foot {
   display: flex;
   justify-content: flex-end;
+}
+
+/* Update Downloaded, at the other end than Done
+   (ContentBlockingRuleSetSheet.swift:155-163). */
+.rule-set-update {
+  margin-right: auto;
 }

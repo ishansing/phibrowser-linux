@@ -1,14 +1,17 @@
 // Copyright 2026 Phinomenon Inc.
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
-import { useEffect, useEffectEvent, useId, useRef } from 'react';
+import { type UIEvent, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import {
   anyDownloading,
   availabilityLine,
   catalogLists,
   customLists,
+  downloadedIds,
   listTitle,
   missingIds,
+  rowControl,
+  shownLists,
 } from './content-blocking-rules';
 import type {
   ContentBlockingCategory,
@@ -17,6 +20,7 @@ import type {
   SettingsHost,
 } from './host';
 import { t } from './i18n';
+import { RuleSetInfo } from './RuleSetDetails';
 
 const TITLES: Readonly<Record<ContentBlockingCategory, string>> = {
   ads: t('settings.privacy.contentBlocking.ruleSets.title.ads'),
@@ -24,13 +28,104 @@ const TITLES: Readonly<Record<ContentBlockingCategory, string>> = {
   trackers: t('settings.privacy.contentBlocking.ruleSets.title.trackers'),
 };
 
-/** One list: its tick, its name and, until it is on disk, how far it is (Mac :225-294). */
-function RuleSetRow({
+/** An arrow down in a circle (Mac's SF Symbol "arrow.down.circle", :300). */
+function DownloadIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="8" cy="8" r="6.4" />
+        <path d="M8 4.7v6.4M5.4 8.6L8 11.2l2.6-2.6" />
+      </g>
+    </svg>
+  );
+}
+
+/**
+ * The one control at the end of a list, before the info button (Mac
+ * :295-321): a download's progress, or the offer to start one. The removal
+ * of a custom list is not offered yet.
+ */
+function RowControl({
   list,
-  onCheck,
+  titleId,
+  onDownload,
 }: {
   readonly list: ContentBlockingList;
+  readonly titleId: string;
+  readonly onDownload: () => void;
+}) {
+  switch (rowControl(list)) {
+    case 'downloading': {
+      const label = t('settings.privacy.contentBlocking.list.downloading');
+      if (list.totalBytes <= 0) {
+        return (
+          <span
+            className="spinner"
+            role="progressbar"
+            aria-label={label}
+            aria-describedby={titleId}
+          />
+        );
+      }
+      // A compressed answer unpacks to more than its announced size.
+      const received = Math.min(list.downloadedBytes, list.totalBytes);
+      return (
+        <span
+          className="rule-set-progress"
+          role="progressbar"
+          aria-label={label}
+          aria-describedby={titleId}
+          aria-valuemin={0}
+          aria-valuemax={list.totalBytes}
+          aria-valuenow={received}
+        >
+          <span style={{ width: `${String((100 * received) / list.totalBytes)}%` }} />
+        </span>
+      );
+    }
+    case 'download':
+      return (
+        <button
+          type="button"
+          className="rule-set-glyph"
+          title={t('settings.privacy.contentBlocking.list.download')}
+          aria-label={t('settings.privacy.contentBlocking.list.download')}
+          aria-describedby={titleId}
+          onClick={onDownload}
+        >
+          <DownloadIcon />
+        </button>
+      );
+    case 'remove':
+    case 'none':
+      return null;
+  }
+}
+
+/**
+ * One list (Mac :225-334): its tick, its name with how far it is until it is
+ * on disk, its control and the button of its details.
+ */
+function RuleSetRow({
+  list,
+  detailsOpen,
+  onCheck,
+  onDownload,
+  onDetails,
+  onSource,
+}: {
+  readonly list: ContentBlockingList;
+  readonly detailsOpen: boolean;
   readonly onCheck: (checked: boolean) => void;
+  readonly onDownload: () => void;
+  readonly onDetails: (open: boolean) => void;
+  readonly onSource: () => void;
 }) {
   const titleId = useId();
   const lineId = useId();
@@ -56,6 +151,14 @@ function RuleSetRow({
           </span>
         )}
       </div>
+      <RowControl list={list} titleId={titleId} onDownload={onDownload} />
+      <RuleSetInfo
+        list={list}
+        rowTitleId={titleId}
+        open={detailsOpen}
+        onOpen={onDetails}
+        onSource={onSource}
+      />
     </div>
   );
 }
@@ -65,9 +168,11 @@ function RuleSetRow({
  * layer over the window: a tick for each of the switch's lists and the
  * user's own, applied as it is made. Done fetches the ticked lists that are
  * not on disk and closes the sheet once all have landed; after a failure the
- * sheet stays with the error, and Done tries again. Escape closes it at any
- * time (Windows phi_content_blocking_window.cc OnEscape; Mac has no key for
- * it); running downloads go on.
+ * sheet stays with the error, and Done tries again. A list's own button and
+ * Update Downloaded fetch at once and close nothing. Escape closes the open
+ * details of a list, else the sheet, at any time (Windows
+ * phi_content_blocking_window.cc OnEscape; Mac has no key for it); running
+ * downloads go on.
  */
 export function RuleSetSheet({
   host,
@@ -96,6 +201,15 @@ export function RuleSetSheet({
     readonly begun: boolean;
   } | null>(null);
   const downloading = state !== null && anyDownloading(category, state);
+  const downloaded = state === null ? [] : downloadedIds(category, state);
+  // The list whose details are open; they do not outlive it.
+  const [details, setDetails] = useState<string | null>(null);
+  if (
+    details !== null &&
+    !(state !== null && shownLists(category, state).some((list) => list.id === details))
+  ) {
+    setDetails(null);
+  }
 
   useEffect(() => {
     dialog.current?.focus();
@@ -120,6 +234,9 @@ export function RuleSetSheet({
     onState(state);
   }, [state]);
 
+  const download = (ids: readonly string[]) => {
+    for (const id of ids) host.downloadContentBlockingList(profileId, id);
+  };
   const done = () => {
     if (downloading) return;
     // Pressed twice with nothing new in between.
@@ -130,14 +247,23 @@ export function RuleSetSheet({
       return;
     }
     waiting.current = { ids, against: state, begun: false };
-    for (const id of ids) host.downloadContentBlockingList(profileId, id);
+    download(ids);
   };
 
   // Caught before the window's own Escape, which closes the window.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === 'Escape') {
       event.preventDefault();
-      onClose();
+      // The key held down is one Escape: for the details or for the sheet.
+      if (event.repeat) return;
+      if (details === null) {
+        onClose();
+        return;
+      }
+      // The keyboard goes from what is in the details back to their button.
+      const info = document.activeElement?.closest('.rule-set-info');
+      info?.querySelector('button')?.focus();
+      setDetails(null);
       return;
     }
     if (event.key !== 'Enter') return;
@@ -157,14 +283,33 @@ export function RuleSetSheet({
     };
   }, []);
 
+  // Details whose row is scrolled away cannot be seen and are closed.
+  const onScroll = (event: UIEvent<HTMLDivElement>) => {
+    const button = event.currentTarget.querySelector('.rule-set-info [aria-expanded="true"]');
+    if (button === null) return;
+    const area = event.currentTarget.getBoundingClientRect();
+    const at = button.getBoundingClientRect();
+    if (at.bottom <= area.top || at.top >= area.bottom) setDetails(null);
+  };
+
   const card = (lists: readonly ContentBlockingList[]) => (
     <div className="rule-set-card">
       {lists.map((list) => (
         <RuleSetRow
           key={list.id}
           list={list}
+          detailsOpen={list.id === details}
           onCheck={(checked) => {
             onCheck(list.id, checked);
+          }}
+          onDownload={() => {
+            download([list.id]);
+          }}
+          onDetails={(open) => {
+            setDetails(open ? list.id : null);
+          }}
+          onSource={() => {
+            host.openContentBlockingSource(profileId, list.id);
           }}
         />
       ))}
@@ -188,7 +333,7 @@ export function RuleSetSheet({
         <p id={introId} className="rule-set-intro">
           {t('settings.privacy.contentBlocking.ruleSets.intro')}
         </p>
-        <div className="rule-set-lists">
+        <div className="rule-set-lists" onScroll={onScroll}>
           {state !== null && card(catalogLists(category, state))}
           {state !== null && customLists(state).length > 0 && (
             <>
@@ -200,6 +345,19 @@ export function RuleSetSheet({
           )}
         </div>
         <div className="rule-set-foot">
+          {downloaded.length > 0 && (
+            <button
+              type="button"
+              className="button rule-set-update"
+              title={t('settings.privacy.contentBlocking.ruleSets.update.help')}
+              disabled={downloading}
+              onClick={() => {
+                download(downloaded);
+              }}
+            >
+              {t('settings.privacy.contentBlocking.ruleSets.update')}
+            </button>
+          )}
           <button type="button" className="button primary" disabled={downloading} onClick={done}>
             {downloading
               ? t('settings.privacy.contentBlocking.ruleSets.downloading')

@@ -2,16 +2,23 @@
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
 // Content blocking in a profile's card. The expectations are Mac's
-// ContentBlockingSettingsSection.swift (S) and
-// ContentBlockingRuleSetSheet.swift (R), and Windows'
+// ContentBlockingSettingsSection.swift (S), ContentBlockingRuleSetSheet.swift
+// (R) and ContentBlockingListInfoPopover.swift (P), and Windows'
 // phi_content_blocking_window.cc where Mac is silent.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { pinDateLocaleForTesting } from '../shared/i18n/format';
 import { FakeSettingsHost } from './fake-host';
 import type { ContentBlockingList, ContentBlockingState, SettingsState } from './host';
 import { SettingsApp } from './SettingsApp';
 
-afterEach(cleanup);
+beforeEach(() => {
+  pinDateLocaleForTesting('en-US');
+});
+afterEach(() => {
+  cleanup();
+  pinDateLocaleForTesting(undefined);
+});
 
 function list(
   id: string,
@@ -87,7 +94,10 @@ const isOn = (name: string) => toggle(name).getAttribute('aria-checked') === 'tr
 const row = (name: string) => toggle(name).closest<HTMLElement>('.row') ?? document.body;
 const sheet = () => screen.queryByRole('dialog');
 const ruleSets = (name: string) => within(row(name)).getByRole('button', { name: HELP });
-const done = () => within(screen.getByRole('dialog')).getByRole<HTMLButtonElement>('button');
+const done = () =>
+  within(screen.getByRole('dialog')).getByRole<HTMLButtonElement>('button', {
+    name: /^(Done|Downloading\u2026)$/,
+  });
 const HELP = 'Choose and download rule sets';
 const SWITCHES = ['Block ads', 'Block cookie banners', 'Block trackers'];
 
@@ -458,6 +468,243 @@ describe('the rule set sheet (R:80-206)', () => {
       expect(done().disabled).toBe(true);
       say(host, { contentBlocking: READY });
       expect(sheet()).not.toBeNull();
+    });
+  });
+
+  describe('the control at the end of a list (R:295-321)', () => {
+    const DOWNLOAD = 'Download this list';
+    const offers = () => screen.queryAllByRole('button', { name: DOWNLOAD });
+    const bar = () => within(screen.getByRole('dialog')).queryByRole('progressbar');
+
+    it('offers to download a catalog list that is not on disk, and nothing for the others', () => {
+      general(
+        blocking({
+          lists: [
+            EASY,
+            { ...GERMAN, available: true },
+            list('adguard-french', 'regional', { downloading: true }),
+            MINE,
+          ],
+        }),
+      );
+      fireEvent.click(ruleSets('Block ads'));
+      expect(offers()).toEqual([
+        screen.getByRole('button', { name: DOWNLOAD, description: 'EasyList' }),
+      ]);
+      expect(offers()[0]?.title).toBe(DOWNLOAD);
+    });
+
+    it('downloads that one list and waits for nothing (R:126)', () => {
+      const host = general(blocking());
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(screen.getByRole('button', { name: DOWNLOAD, description: 'EasyList' }));
+      expect(host.calls).toEqual(['downloadContentBlockingList:easylist@Default']);
+      say(host, { contentBlocking: blocking({ lists: [downloading(EASY)] }) });
+      say(host, { contentBlocking: blocking({ lists: [{ ...EASY, available: true }] }) });
+      expect(sheet()).not.toBeNull();
+      expect(offers()).toEqual([]);
+    });
+
+    it('is a bar as far as the size is known', () => {
+      const run = { ...downloading(EASY), downloadedBytes: 10000, totalBytes: 40000 };
+      const host = general(blocking({ lists: [run] }));
+      fireEvent.click(ruleSets('Block ads'));
+      const values = () => [
+        bar()?.getAttribute('aria-valuenow'),
+        bar()?.getAttribute('aria-valuemax'),
+        bar()?.querySelector<HTMLElement>('span')?.style.width,
+      ];
+      expect(values()).toEqual(['10000', '40000', '25%']);
+      expect(boxes()).toEqual(['EasyListDownloading\u2026 10 kB of 40 kB']);
+      // A compressed answer is longer than its announced size.
+      say(host, { contentBlocking: blocking({ lists: [{ ...run, downloadedBytes: 90000 }] }) });
+      expect(values()).toEqual(['40000', '40000', '100%']);
+    });
+
+    it('is a spinner without a size, for a custom list too', () => {
+      general(blocking({ lists: [{ ...downloading(MINE), downloadedBytes: 1200000 }] }));
+      fireEvent.click(ruleSets('Block ads'));
+      expect(bar()?.className).toBe('spinner');
+      expect(bar()?.getAttribute('aria-label')).toBe('Downloading\u2026');
+      expect(bar()?.hasAttribute('aria-valuenow')).toBe(false);
+      expect(boxes()).toEqual(['MineDownloading\u2026 1.2 MB']);
+    });
+  });
+
+  describe('the details of a list (P:13-65)', () => {
+    const about = (name: string) =>
+      screen.getByRole('button', { name: 'About this list', description: name });
+    const details = (name: string) => screen.queryByRole('group', { name });
+    const lines = (name: string) => [...(details(name)?.children ?? [])].map((e) => e.textContent);
+    const CATALOG = {
+      ...EASY,
+      homepage: 'https://easylist.to',
+      license: 'GPL-3.0 / CC-BY-SA-3.0',
+    };
+    const ADDRESS = 'https://lists.test/mine.txt';
+
+    it('are opened and closed by the button of its row, one at a time', () => {
+      general(blocking());
+      fireEvent.click(ruleSets('Block ads'));
+      expect(about('EasyList').title).toBe('About this list');
+      expect(about('EasyList').getAttribute('aria-expanded')).toBe('false');
+      about('EasyList').focus();
+      fireEvent.click(about('EasyList'));
+      expect(details('EasyList')).not.toBeNull();
+      expect(about('EasyList').getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe(about('EasyList'));
+      fireEvent.pointerDown(about('AdGuard German (Deutsch)'));
+      fireEvent.click(about('AdGuard German (Deutsch)'));
+      expect(details('EasyList')).toBeNull();
+      expect(details('AdGuard German (Deutsch)')).not.toBeNull();
+      fireEvent.pointerDown(about('AdGuard German (Deutsch)'));
+      fireEvent.click(about('AdGuard German (Deutsch)'));
+      expect(details('AdGuard German (Deutsch)')).toBeNull();
+    });
+
+    it('name a catalog list\u2019s description, home page, state and licence', () => {
+      const host = general(blocking({ lists: [CATALOG] }));
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(about('EasyList'));
+      expect(lines('EasyList')).toEqual([
+        'EasyList',
+        'The most widely used list of ad servers and ad elements.',
+        'Source',
+        'Not downloaded yet',
+        'License: GPL-3.0 / CC-BY-SA-3.0',
+      ]);
+      fireEvent.click(screen.getByRole('button', { name: 'Source' }));
+      expect(host.calls).toEqual(['openContentBlockingSource:easylist@Default']);
+      expect(sheet()).not.toBeNull();
+    });
+
+    it('name a custom list\u2019s address, and nothing more of a pasted one than its time', () => {
+      const fetched = { available: true, fetchedAt: Date.now() - 3 * 3600 * 1000 - 5000 };
+      general(
+        blocking({
+          lists: [
+            { ...MINE, ...fetched, sourceUrl: ADDRESS },
+            list('custom-2', 'custom', { ...fetched, name: 'Pasted' }),
+          ],
+        }),
+      );
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(about('Mine'));
+      expect(lines('Mine')).toEqual(['Mine', ADDRESS, 'Updated 3 hours ago']);
+      expect(screen.getByText(ADDRESS).title).toBe(ADDRESS);
+      fireEvent.click(about('Pasted'));
+      expect(lines('Pasted')).toEqual(['Pasted', 'Updated 3 hours ago']);
+    });
+
+    it('follow the state and go with their list', () => {
+      const host = general(blocking({ lists: [CATALOG, MINE] }));
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(about('EasyList'));
+      say(host, { contentBlocking: blocking({ lists: [downloading(CATALOG), MINE] }) });
+      expect(lines('EasyList')[3]).toBe('Downloading\u2026');
+      say(host, {
+        contentBlocking: blocking({
+          lists: [{ ...CATALOG, available: true, fetchedAt: Date.now() }, MINE],
+        }),
+      });
+      expect(lines('EasyList')[3]).toBe('Updated 0 seconds ago');
+      say(host, { contentBlocking: blocking({ lists: [MINE] }) });
+      expect(details('EasyList')).toBeNull();
+      // They do not come back with it, and Escape is the sheet's again.
+      say(host, { contentBlocking: blocking({ lists: [CATALOG, MINE] }) });
+      expect(details('EasyList')).toBeNull();
+      press('Escape');
+      expect(sheet()).toBeNull();
+    });
+
+    it('are closed by Escape before the sheet is', () => {
+      general(blocking({ lists: [CATALOG] }));
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(about('EasyList'));
+      screen.getByRole('button', { name: 'Source' }).focus();
+      press('Escape');
+      expect(details('EasyList')).toBeNull();
+      expect(sheet()).not.toBeNull();
+      // The keyboard does not stay on what is gone.
+      expect(document.activeElement).toBe(about('EasyList'));
+      press('Escape');
+      expect(sheet()).toBeNull();
+    });
+
+    it('take one Escape however long it is held', () => {
+      general(blocking({ lists: [CATALOG] }));
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(about('EasyList'));
+      press('Escape');
+      fireEvent.keyDown(document.body, { key: 'Escape', repeat: true });
+      expect(details('EasyList')).toBeNull();
+      expect(sheet()).not.toBeNull();
+    });
+
+    it('are closed when their row is scrolled out of the lists, not before', () => {
+      general(blocking({ lists: [CATALOG] }));
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(about('EasyList'));
+      const lists = document.querySelector('.rule-set-lists') ?? document.body;
+      lists.getBoundingClientRect = () => new DOMRect(0, 100, 400, 300);
+      const scrollTo = (y: number) => {
+        about('EasyList').getBoundingClientRect = () => new DOMRect(380, y, 16, 16);
+        fireEvent.scroll(lists);
+      };
+      scrollTo(90);
+      expect(details('EasyList')).not.toBeNull();
+      scrollTo(80);
+      expect(details('EasyList')).toBeNull();
+      // Nothing that cannot be seen keeps the next Escape from the sheet.
+      press('Escape');
+      expect(sheet()).toBeNull();
+    });
+
+    it('are closed by a press outside them, not by one in them', () => {
+      general(blocking({ lists: [CATALOG] }));
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(about('EasyList'));
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Source' }));
+      expect(details('EasyList')).not.toBeNull();
+      fireEvent.pointerDown(screen.getByRole('heading', { name: 'Rule sets for blocking ads' }));
+      expect(details('EasyList')).toBeNull();
+      expect(sheet()).not.toBeNull();
+    });
+  });
+
+  describe('Update Downloaded (R:155-162)', () => {
+    const update = () => screen.queryByRole<HTMLButtonElement>('button', { name: UPDATE });
+    const UPDATE = 'Update Downloaded';
+    const GOT = { ...EASY, ...USABLE };
+    const LINKED = { ...MINE, available: true, sourceUrl: 'https://lists.test/mine.txt' };
+
+    it('is there only with a list on disk that has an address', () => {
+      const host = general(blocking({ lists: [EASY, { ...MINE, available: true }] }));
+      fireEvent.click(ruleSets('Block ads'));
+      expect(update()).toBeNull();
+      say(host, { contentBlocking: blocking({ lists: [GOT] }) });
+      expect(update()?.title).toBe('Fetch the latest rules for the lists downloaded here');
+      expect(update()?.disabled).toBe(false);
+      say(host, { contentBlocking: blocking({ lists: [GOT, downloading(GERMAN)] }) });
+      expect(update()?.disabled).toBe(true);
+      say(host, { contentBlocking: null });
+      expect(update()).toBeNull();
+    });
+
+    it('fetches each of them again and leaves the sheet open', () => {
+      const host = general(blocking({ lists: [GOT, GERMAN, LINKED] }));
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(update() ?? document.body);
+      expect(host.calls).toEqual([
+        'downloadContentBlockingList:easylist@Default',
+        'downloadContentBlockingList:custom-1@Default',
+      ]);
+      say(host, { contentBlocking: blocking({ lists: [downloading(GOT), downloading(LINKED)] }) });
+      say(host, { contentBlocking: blocking({ lists: [GOT, LINKED] }) });
+      expect(sheet()).not.toBeNull();
+      // Return is still Done's.
+      press('Enter');
+      expect(sheet()).toBeNull();
     });
   });
 

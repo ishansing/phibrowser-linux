@@ -25,6 +25,8 @@ export interface MenuEntry {
   readonly copy: string;
   readonly enabled: boolean;
   readonly checked: boolean;
+  /** The row's label is drawn in the danger colour. Absent: false. */
+  readonly critical?: boolean;
   readonly separator: boolean;
   /** A page the row stands for: the row shows that page's favicon in its icon place. Absent: none. */
   readonly pageUrl?: string;
@@ -816,6 +818,7 @@ function parseEntry(value: unknown, depth: number): MenuEntry | null {
   const copy = optionalString(value['copy'], '');
   const enabled = optionalBool(value['enabled'], true);
   const checked = optionalBool(value['checked'], false);
+  const critical = optionalBool(value['critical'], false);
   const pageUrl = optionalString(value['page_url'], '');
   const tooltip = optionalString(value['tooltip'], '');
   const swatch = optionalString(value['swatch'], '');
@@ -833,7 +836,8 @@ function parseEntry(value: unknown, depth: number): MenuEntry | null {
     shortcut === null ||
     copy === null ||
     enabled === null ||
-    checked === null
+    checked === null ||
+    critical === null
   ) {
     return null;
   }
@@ -855,6 +859,7 @@ function parseEntry(value: unknown, depth: number): MenuEntry | null {
     checked,
     separator: false,
     items,
+    ...(critical ? { critical } : {}),
     ...(pageUrl === '' ? {} : { pageUrl }),
     ...(tooltip === '' ? {} : { tooltip }),
     ...(swatch === '' ? {} : { swatch }),

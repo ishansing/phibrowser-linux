@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "client/overlay_content.h"
@@ -78,6 +79,25 @@ TEST(SiteMenuTest, TheConnectionRowIsDrawnEnabledWithOrWithoutACertificate) {
   EXPECT_TRUE(with.items[4].enabled);
   EXPECT_TRUE(without.items[4].enabled);
   EXPECT_TRUE(with.items[4].submenu.empty());
+}
+
+// Mac WebContentAddressBarMenu.swift:218-239, :389-395: the title is red
+// for every state that is not "secure".
+TEST(SiteMenuTest, TheConnectionRowIsCriticalUnlessTheConnectionIsSecure) {
+  for (const char* state : {"insecure", "partial", "unknown", "secure"}) {
+    const MenuSpec menu = BuildSiteMenu(Site(state), false, 0, 0);
+    ASSERT_EQ(5u, menu.items.size()) << state;
+    EXPECT_EQ(std::string_view(state) != "secure", menu.items[4].critical)
+        << state;
+    EXPECT_EQ("", menu.items[4].icon) << state;
+  }
+}
+
+TEST(SiteMenuTest, NoRowOfAPageWithoutAConnectionStateIsCritical) {
+  const MenuSpec menu = BuildSiteMenu(Site(""), false, 0, 0);
+  for (const MenuItem& item : menu.items) {
+    EXPECT_FALSE(item.critical) << item.id;
+  }
 }
 
 TEST(SiteMenuTest, TheCheckmarkFollowsTheSetting) {

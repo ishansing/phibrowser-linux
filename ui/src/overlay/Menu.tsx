@@ -279,6 +279,7 @@ function Panel(props: PanelProps) {
           'aria-disabled': entry.enabled ? undefined : true,
           'aria-haspopup': parent ? ('menu' as const) : undefined,
           'aria-expanded': parent ? submenuOf === index : undefined,
+          'data-critical': entry.critical ? true : undefined,
           tabIndex: -1,
           title: entry.tooltip,
           className: 'menu-item',

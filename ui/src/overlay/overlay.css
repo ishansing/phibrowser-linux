@@ -248,6 +248,12 @@ body {
   text-overflow: ellipsis;
 }
 
+/* A state to look at, as an insecure connection: the label alone, under the
+   focus too (Mac WebContentAddressBarMenu.swift:389-395). */
+.menu-item[data-critical='true'] .menu-label {
+  color: var(--danger);
+}
+
 /* A row's grey text at the right end (Mac SpacesStripView.swift:2497-2501: 11 pt, secondary). */
 .menu-detail {
   max-width: 40%;

@@ -57,6 +57,9 @@ base::ListValue Items(const std::vector<MenuItem>& items) {
     if (item.checked) {
       entry.Set("checked", true);
     }
+    if (item.critical) {
+      entry.Set("critical", true);
+    }
     if (!item.submenu.empty()) {
       entry.Set("items", Items(item.submenu));
     }

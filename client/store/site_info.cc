@@ -17,15 +17,32 @@ namespace phi_client {
 
 namespace {
 
-// The origin of `url` ("https://example.com:8080"), or `url` itself when it
-// has no authority to cut at (Windows phi_shell_window.cc:6518-6527).
-std::string Origin(const std::string& url) {
+// "https://example.com:8080" for an http or https address: no user info and
+// no default port. "" for every other address. The framework's addresses are
+// canonical (GURL), so only the scheme's case is not taken for granted.
+std::string WebOrigin(const std::string& url) {
   const size_t scheme_end = url.find("://");
   if (scheme_end == std::string::npos) {
-    return url;
+    return "";
   }
-  const size_t path = url.find_first_of("/?#", scheme_end + 3);
-  return path == std::string::npos ? url : url.substr(0, path);
+  std::string scheme = url.substr(0, scheme_end);
+  for (char& c : scheme) {
+    c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+  }
+  if (scheme != "http" && scheme != "https") {
+    return "";
+  }
+  const size_t start = scheme_end + 3;
+  std::string host = url.substr(start, url.find_first_of("/?#", start) - start);
+  const size_t at = host.rfind('@');
+  if (at != std::string::npos) {
+    host.erase(0, at + 1);
+  }
+  const std::string_view default_port = scheme == "https" ? ":443" : ":80";
+  if (host.ends_with(default_port)) {
+    host.resize(host.size() - default_port.size());
+  }
+  return host.empty() ? "" : scheme + "://" + host;
 }
 
 // A query value, percent-encoded but for the unreserved characters
@@ -91,8 +108,11 @@ std::string ContentBlockingRow(const SiteInfo& info) {
 }
 
 std::string SiteDetailsUrl(const std::string& page_url) {
-  return "chrome://settings/content/siteDetails?site=" +
-         EscapeQueryValue(Origin(page_url));
+  const std::string settings = "chrome://settings/content";
+  const std::string origin = WebOrigin(page_url);
+  return origin.empty()
+             ? settings
+             : settings + "/siteDetails?site=" + EscapeQueryValue(origin);
 }
 
 }  // namespace phi_client

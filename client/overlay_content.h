@@ -32,6 +32,8 @@ struct MenuItem {
   std::string detail;
   bool enabled = true;
   bool checked = false;
+  // The page draws the row's label in the danger colour.
+  bool critical = false;
   bool separator = false;
   // Text the page puts on the clipboard when the item is chosen, in the same
   // click (Copy Link). Empty: nothing is copied.

@@ -1730,6 +1730,21 @@ TEST_F(SiteBarMenuTest, ClearCacheAndCookieAndMoreActOnThePresentedBrowser) {
                    "http%3A%2F%2F127.0.0.1%3A8080"));
 }
 
+// Mac WebContentAddressBarMenu.swift:159-162: More Settings opens a page for
+// any address, an empty one too.
+TEST_F(SiteBarMenuTest, MoreSettingsOffTheWebOpensTheGeneralSettingsPage) {
+  const ShellId shell = StartBalanced(SiteMenu(""));
+  for (const char* url : {"chrome://version/", ""}) {
+    backend_.site_menu_json[100] = SiteMenu("", url);
+    PressSiteButton(shell);
+    backend_.calls.clear();
+    Choose(shell, "more");
+    EXPECT_EQ(1, backend_.CountCalls("open 100 chrome://settings/content"))
+        << url;
+    EXPECT_EQ(1, backend_.CountCalls("open ")) << url;
+  }
+}
+
 TEST_F(SiteBarMenuTest, TheConnectionRowShowsTheCertificateWhenThereIsOne) {
   const ShellId shell = StartBalanced(CertificateMenu("secure", true, true));
   PressSiteButton(shell);

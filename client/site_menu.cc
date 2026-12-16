@@ -99,6 +99,8 @@ MenuSpec BuildSiteMenu(const SiteInfo& site,
     MenuItem security;
     security.id = site_menu_id::kSecurity;
     security.label = label;
+    // :222-237, :389-395: red for every state but "secure"; no icon here.
+    security.critical = site.security != "secure";
     menu.items.push_back(std::move(security));
   }
   return menu;

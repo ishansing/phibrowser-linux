@@ -29,6 +29,11 @@ describe('overlay.css', () => {
     expect(rule('.omni-list')).not.toMatch(/border(-top)?:/);
   });
 
+  // Mac WebContentAddressBarMenu.swift:389-395: the title alone is red.
+  it("draws a critical menu row's label in the danger colour", () => {
+    expect(rule(".menu-item[data-critical='true'] .menu-label")).toContain('color: var(--danger)');
+  });
+
   // Mac's shadow, OmniBoxViewController.swift:33-38 (black, 20 down,
   // blur 50; alpha 0.30 light, 0.50 dark) and its 1 px border (:20-27, 20%).
   it("draws the input panel's outer shadow and a 1 px border as Mac does, in both looks", () => {

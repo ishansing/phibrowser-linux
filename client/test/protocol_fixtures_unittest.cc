@@ -1656,6 +1656,8 @@ TEST(OverlayFixturesTest, AMenuRowCanNameAPageAndCarryATooltip) {
   row.label = "Alpha";
   row.page_url = "https://a.example/p?q=1";
   row.tooltip = "Alpha\nhttps://a.example/p?q=1";
+  // Written only when set: the head row has none.
+  row.critical = true;
   menu.items = {head, row};
   EXPECT_TRUE(JsonEq(LoadCompact("client-to-overlay", "open-menu-pages"),
                      MakeOverlayOpenMenu(8, menu)));

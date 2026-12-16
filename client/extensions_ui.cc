@@ -428,10 +428,10 @@ void ExtensionsUi::RunSiteSettingsRow(phi_framework::ShellId shell,
     tabs->ClearSiteData(browser, id == site_menu_id::kCookie);
   } else if (id == site_menu_id::kMore) {
     // The page's own address now, not the one the menu opened with.
-    const std::string url = ParseSiteMenu(tabs->SiteMenu(browser)).url;
-    if (!url.empty()) {
-      tabs->OpenTab(browser, SiteDetailsUrl(url));
-    }
+    // With no address it is the general settings page (Mac
+    // WebContentAddressBarMenu.swift:159-162).
+    tabs->OpenTab(browser,
+                  SiteDetailsUrl(ParseSiteMenu(tabs->SiteMenu(browser)).url));
   }
 }
 

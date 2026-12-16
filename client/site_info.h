@@ -49,10 +49,11 @@ std::string CertificateRow(const SiteInfo& info);
 // a page without the row; Mac ExtensionList.swift:160-164).
 std::string ContentBlockingRow(const SiteInfo& info);
 
-// The page "More Settings" opens for the page at `page_url`:
-// chrome://settings/content/siteDetails?site=<its origin, percent-escaped>.
-// The origin, not the whole address, and escaped, as Windows does
-// (phi_shell_window.cc:6518-6552, :6599-6603; Mac passes the whole address).
+// The page "More Settings" opens for the page at `page_url` (Mac
+// URLProcessor.siteSettingsURL(for:)): for http and https
+// chrome://settings/content/siteDetails?site=<the origin, percent-escaped>,
+// without user info and default port; for every other address, "" included,
+// chrome://settings/content.
 std::string SiteDetailsUrl(const std::string& page_url);
 
 }  // namespace phi_client

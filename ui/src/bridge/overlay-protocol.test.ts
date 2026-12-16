@@ -158,9 +158,24 @@ describe('client -> overlay fixtures', () => {
           items: [],
           pageUrl: 'https://a.example/p?q=1',
           tooltip: 'Alpha\nhttps://a.example/p?q=1',
+          critical: true,
         },
       ],
     });
+  });
+
+  it('reads the critical mark of a row and drops a menu whose mark is not a boolean', () => {
+    const json = (member: string) =>
+      `{"v":1,"type":"open","id":1,"kind":"menu","x":0,"y":0,"items":[{"id":"a","label":"A"${member}}]}`;
+    const first = (member: string) => {
+      const read = parseOverlayClientMessage(json(member));
+      return read?.type === 'open_menu' ? read.items[0] : null;
+    };
+    expect(first('')).not.toHaveProperty('critical');
+    expect(first(',"critical":true')?.critical).toBe(true);
+    expect(first(',"critical":false')).not.toHaveProperty('critical');
+    expect(parseOverlayClientMessage(json(',"critical":"true"'))).toBeNull();
+    expect(parseOverlayClientMessage(json(',"critical":1'))).toBeNull();
   });
 
   it('reads a swatch and drops a menu whose swatch is not a string', () => {

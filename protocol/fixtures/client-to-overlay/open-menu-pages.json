@@ -11,7 +11,8 @@
       "id": "closed:56",
       "label": "Alpha",
       "page_url": "https://a.example/p?q=1",
-      "tooltip": "Alpha\nhttps://a.example/p?q=1"
+      "tooltip": "Alpha\nhttps://a.example/p?q=1",
+      "critical": true
     }
   ]
 }

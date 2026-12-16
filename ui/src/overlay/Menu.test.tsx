@@ -688,3 +688,12 @@ describe("a row of an agent's Space", () => {
     }
   });
 });
+
+describe('a critical row', () => {
+  it('carries the mark the style rule reads, and another row does not', () => {
+    const { root } = setup([entry('bad', { critical: true }), entry('fine')]);
+    const [bad, fine] = within(root).getAllByRole('menuitem');
+    expect(bad?.getAttribute('data-critical')).toBe('true');
+    expect(fine?.hasAttribute('data-critical')).toBe(false);
+  });
+});

@@ -49,28 +49,53 @@ TEST(SiteMenuParseTest, BadJsonIsNoSection) {
   EXPECT_EQ("", ParseSiteMenu("secure").security);
 }
 
-TEST(SiteMenuParseTest, MoreSettingsPassesTheEscapedOriginWithItsPort) {
-  EXPECT_EQ(
-      "chrome://settings/content/"
-      "siteDetails?site=http%3A%2F%2F127.0.0.1%3A8080",
-      SiteDetailsUrl("http://127.0.0.1:8080/a/b?x=1#y"));
+// Mac URLProcessor.siteSettingsURL(for:) and its tests: the site details of
+// an http(s) page's origin, the general page for everything else. The
+// framework hands over a canonical address (GURL's), so lower-case hosts,
+// punycode and no default port.
+std::string Details(const std::string& escaped_origin) {
+  return "chrome://settings/content/siteDetails?site=" + escaped_origin;
 }
 
-TEST(SiteMenuParseTest, MoreSettingsEscapesWhatAnOriginCanCarry) {
-  EXPECT_EQ(
-      "chrome://settings/content/siteDetails?site=https%3A%2F%2Fa-b_c.example."
-      "com",
-      SiteDetailsUrl("https://a-b_c.example.com"));
-  // An address with a user part or a space in the host name: every byte that
-  // is not unreserved is escaped.
-  EXPECT_EQ(
-      "chrome://settings/content/siteDetails?site=https%3A%2F%2Fu%40h%20x",
-      SiteDetailsUrl("https://u@h x/p"));
+TEST(MoreSettingsUrlTest, AWebPageGivesTheSiteDetailsOfItsOriginAlone) {
+  EXPECT_EQ(Details("https%3A%2F%2Fwww.example.com"),
+            SiteDetailsUrl("https://www.example.com/docs/"
+                           "page?mode=compact&sort=title#section"));
+  EXPECT_EQ(Details("http%3A%2F%2F127.0.0.1%3A8080"),
+            SiteDetailsUrl("http://127.0.0.1:8080/a/b?x=1#y"));
+  EXPECT_EQ(Details("http%3A%2F%2Flocalhost%3A8080"),
+            SiteDetailsUrl("http://localhost:8080/path"));
 }
 
-TEST(SiteMenuParseTest, MoreSettingsOfAnAddressWithoutAuthorityPassesItWhole) {
-  EXPECT_EQ("chrome://settings/content/siteDetails?site=about%3Ablank",
-            SiteDetailsUrl("about:blank"));
+TEST(MoreSettingsUrlTest, TheUserInfoIsLeftOut) {
+  EXPECT_EQ(
+      Details("https%3A%2F%2Fexample.com"),
+      SiteDetailsUrl("https://sample-user:sample-value@example.com/docs"));
+  // An "@" after the authority is not user info.
+  EXPECT_EQ(Details("https%3A%2F%2Fexample.com"),
+            SiteDetailsUrl("https://example.com/a@b"));
+}
+
+TEST(MoreSettingsUrlTest, TheSchemesDefaultPortIsLeftOut) {
+  EXPECT_EQ(Details("https%3A%2F%2Fexample.com"),
+            SiteDetailsUrl("https://example.com:443/path"));
+  EXPECT_EQ(Details("http%3A%2F%2F%5B%3A%3A1%5D"),
+            SiteDetailsUrl("http://[::1]:80/path"));
+  // Another scheme's default port is not.
+  EXPECT_EQ(Details("http%3A%2F%2Fexample.com%3A443"),
+            SiteDetailsUrl("http://example.com:443/"));
+}
+
+TEST(MoreSettingsUrlTest, TheSchemeIsReadInEitherCase) {
+  EXPECT_EQ(Details("https%3A%2F%2Fexample.com%3A8443"),
+            SiteDetailsUrl("HTTPS://example.com:8443/docs"));
+}
+
+TEST(MoreSettingsUrlTest, APageWithoutAWebOriginGivesTheGeneralPage) {
+  for (const char* page : {"", "about:blank", "chrome://settings",
+                           "file:///tmp/test.html", "https://"}) {
+    EXPECT_EQ("chrome://settings/content", SiteDetailsUrl(page)) << page;
+  }
 }
 
 // --- the content blocking row ----------------------------------------------

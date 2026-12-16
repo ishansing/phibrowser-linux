@@ -2210,11 +2210,32 @@ TEST_F(ArchiveSettingsTest, ARefusedSaveShowsTheOldValueAndTheError) {
 class ContentBlockingSettingsTest : public ProfileSettingsTest {
  protected:
   ContentBlockingSettingsTest() {
-    actions_.blocking["Profile 1"] = {
-        .block_ads = true,
-        .status = "active",
-        .status_detail = "",
-        .lists = {{"easylist", "ads", "", false, false, true, false, ""}}};
+    SettingsContentBlockingList catalog;
+    catalog.id = "easylist";
+    catalog.category = "ads";
+    catalog.available = true;
+    catalog.homepage = "https://easylist.to";
+    catalog.license = "GPL";
+    catalog.downloaded_bytes = 7;
+    catalog.total_bytes = 9;
+    catalog.fetched_at_ms = 1765871999123;
+    SettingsContentBlockingList custom;
+    custom.id = "custom-1";
+    custom.category = "custom";
+    custom.name = "Mine";
+    custom.custom = true;
+    custom.source_url = "https://lists.example/a.txt";
+    actions_.blocking["Profile 1"] = {.block_ads = true,
+                                      .status = "active",
+                                      .status_detail = "",
+                                      .lists = {catalog, custom}};
+  }
+  static SettingsContentBlockingList WithHomepage(const std::string& id,
+                                                  const std::string& homepage) {
+    SettingsContentBlockingList list;
+    list.id = id;
+    list.homepage = homepage;
+    return list;
   }
   static std::string Ask(const std::string& type,
                          const std::string& id,
@@ -2236,7 +2257,16 @@ TEST_F(ContentBlockingSettingsTest, TheStateCarriesTheCardProfilesAlone) {
              R"("block_trackers":false,"status":"active","status_detail":"",)"
              R"("lists":[{"id":"easylist","category":"ads","name":"",)"
              R"("custom":false,"checked":false,"available":true,)"
-             R"("downloading":false,"last_error":""}]})"))
+             R"("downloading":false,"last_error":"","source_url":"",)"
+             R"("homepage":"https://easylist.to","license":"GPL",)"
+             R"("downloaded_bytes":7,"total_bytes":9,)"
+             R"("fetched_at":1765871999123},)"
+             R"({"id":"custom-1","category":"custom","name":"Mine",)"
+             R"("custom":true,"checked":false,"available":false,)"
+             R"("downloading":false,"last_error":"",)"
+             R"("source_url":"https://lists.example/a.txt","homepage":"",)"
+             R"("license":"","downloaded_bytes":0,"total_bytes":-1,)"
+             R"("fetched_at":0}]})"))
       << LastPost();
 }
 
@@ -2302,6 +2332,63 @@ TEST_F(ContentBlockingSettingsTest, AProfileGoneBeforeTheTaskIsLeftAlone) {
   for (const char* type : {"list_on", "list_off", "download"}) {
     window_.OnPageMessage(shell, Ask(type, "Profile 1", "easylist").c_str());
   }
+  actions_.profiles.pop_back();
+  host_.RunTasks();
+  EXPECT_TRUE(actions_.calls.empty()) << actions_.calls.front();
+}
+
+// "Source" of a list's details (Mac
+// ContentBlockingListInfoPopover.swift:29-33): the client opens the home page
+// it knows of the list, in a tab of the card's profile.
+TEST_F(ContentBlockingSettingsTest, SourceOpensTheListsHomePageFromALaterTask) {
+  const ShellId shell = Up();
+  actions_.profiles[1].space_count = 1;
+  window_.OnPageMessage(shell,
+                        Ask("open_source", "Profile 1", "easylist").c_str());
+  EXPECT_TRUE(actions_.calls.empty()) << actions_.calls.front();
+  host_.RunTasks();
+  EXPECT_EQ(actions_.calls,
+            std::vector<std::string>{"open:Profile 1:https://easylist.to"});
+}
+
+TEST_F(ContentBlockingSettingsTest, SourceOpensOnlyAHomePageOfAWebAddress) {
+  const ShellId shell = Up();
+  actions_.profiles[1].space_count = 1;
+  SettingsContentBlocking& blocking = actions_.blocking["Profile 1"];
+  blocking.lists = {WithHomepage("plain", "http://lists.example/")};
+  Post(shell, Ask("open_source", "Profile 1", "plain"));
+  EXPECT_EQ(actions_.calls,
+            std::vector<std::string>{"open:Profile 1:http://lists.example/"});
+  actions_.calls.clear();
+  for (const char* homepage :
+       {"", "javascript:alert(1)", "file:///etc/passwd", "chrome://settings",
+        "easylist.to", "https:easylist.to"}) {
+    blocking.lists = {WithHomepage("odd", homepage)};
+    Post(shell, Ask("open_source", "Profile 1", "odd"));
+  }
+  EXPECT_TRUE(actions_.calls.empty()) << actions_.calls.front();
+}
+
+TEST_F(ContentBlockingSettingsTest, SourceOfWhatIsNotThereIsDropped) {
+  const ShellId shell = Up();
+  // No Space uses the profile: there is no tab to open in.
+  Post(shell, Ask("open_source", "Profile 1", "easylist"));
+  actions_.profiles[1].space_count = 1;
+  Post(shell, Ask("open_source", "", "easylist"));
+  Post(shell, Ask("open_source", "Profile 9", "easylist"));
+  Post(shell, Ask("open_source", "Profile 1", ""));
+  Post(shell, Ask("open_source", "Profile 1", "unknown"));
+  Post(shell, Ask("open_source", "Profile 1", "custom-1"));  // No home page.
+  Post(shell, Ask("open_source", "Default", "easylist"));    // No state read.
+  EXPECT_TRUE(actions_.calls.empty()) << actions_.calls.front();
+}
+
+TEST_F(ContentBlockingSettingsTest,
+       SourceOfAProfileGoneBeforeTheTaskIsNotOpened) {
+  const ShellId shell = Up();
+  actions_.profiles[1].space_count = 1;
+  window_.OnPageMessage(shell,
+                        Ask("open_source", "Profile 1", "easylist").c_str());
   actions_.profiles.pop_back();
   host_.RunTasks();
   EXPECT_TRUE(actions_.calls.empty()) << actions_.calls.front();

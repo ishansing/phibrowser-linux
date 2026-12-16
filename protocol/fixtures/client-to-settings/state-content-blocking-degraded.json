@@ -28,7 +28,13 @@
         "checked": true,
         "available": true,
         "downloading": false,
-        "last_error": ""
+        "last_error": "",
+        "source_url": "",
+        "homepage": "https://secure.fanboy.co.nz",
+        "license": "CC BY 3.0",
+        "downloaded_bytes": 0,
+        "total_bytes": -1,
+        "fetched_at": 1765871999123
       }
     ]
   }

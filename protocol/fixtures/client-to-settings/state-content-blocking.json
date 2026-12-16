@@ -28,7 +28,13 @@
         "checked": true,
         "available": false,
         "downloading": true,
-        "last_error": ""
+        "last_error": "",
+        "source_url": "",
+        "homepage": "https://easylist.to",
+        "license": "GPL-3.0 / CC BY-SA 3.0",
+        "downloaded_bytes": 1200000,
+        "total_bytes": 3000000,
+        "fetched_at": 0
       },
       {
         "id": "easyprivacy",
@@ -38,7 +44,13 @@
         "checked": false,
         "available": false,
         "downloading": false,
-        "last_error": "http 500"
+        "last_error": "http 500",
+        "source_url": "",
+        "homepage": "https://easylist.to",
+        "license": "GPL-3.0 / CC BY-SA 3.0",
+        "downloaded_bytes": 0,
+        "total_bytes": -1,
+        "fetched_at": 0
       },
       {
         "id": "easylist-cookie",
@@ -48,7 +60,13 @@
         "checked": false,
         "available": false,
         "downloading": false,
-        "last_error": ""
+        "last_error": "",
+        "source_url": "",
+        "homepage": "",
+        "license": "",
+        "downloaded_bytes": 0,
+        "total_bytes": -1,
+        "fetched_at": 0
       },
       {
         "id": "custom-1",
@@ -58,7 +76,45 @@
         "checked": true,
         "available": true,
         "downloading": false,
-        "last_error": ""
+        "last_error": "",
+        "source_url": "",
+        "homepage": "",
+        "license": "",
+        "downloaded_bytes": 0,
+        "total_bytes": -1,
+        "fetched_at": 1765871999123
+      },
+      {
+        "id": "custom-2",
+        "category": "custom",
+        "name": "From an address",
+        "custom": true,
+        "checked": true,
+        "available": false,
+        "downloading": true,
+        "last_error": "",
+        "source_url": "https://lists.example/custom-2.txt",
+        "homepage": "",
+        "license": "",
+        "downloaded_bytes": 4096,
+        "total_bytes": 52428800,
+        "fetched_at": 0
+      },
+      {
+        "id": "custom-3",
+        "category": "custom",
+        "name": "Size unknown",
+        "custom": true,
+        "checked": true,
+        "available": false,
+        "downloading": true,
+        "last_error": "",
+        "source_url": "https://lists.example/custom-3.txt",
+        "homepage": "",
+        "license": "",
+        "downloaded_bytes": 4096,
+        "total_bytes": -1,
+        "fetched_at": 0
       }
     ]
   }

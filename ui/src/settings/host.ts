@@ -141,6 +141,18 @@ export interface ContentBlockingList {
   readonly downloading: boolean;
   /** Why the last download failed; "" for no failure. */
   readonly lastError: string;
+  /** A custom list's address; "" for a catalog list and for pasted rules. */
+  readonly sourceUrl: string;
+  /** A catalog list's home page; "" for none. */
+  readonly homepage: string;
+  /** The catalog's licence text; "" for none. */
+  readonly license: string;
+  /** Bytes received so far; 0 when not downloading. */
+  readonly downloadedBytes: number;
+  /** The announced size; -1 when the server gave none. */
+  readonly totalBytes: number;
+  /** When it was last fetched or confirmed (pasted rules: added), ms since 1970; 0 for never. */
+  readonly fetchedAt: number;
 }
 
 /** A profile's content blocking (Mac ContentBlockingState, ContentBlockingSettings.swift). */
@@ -839,6 +851,8 @@ export interface SettingsHost {
    * follows, and later one that does not, whatever came of it.
    */
   downloadContentBlockingList(profileId: string, listId: string): void;
+  /** Opens one filter list's home page in a tab of `profileId`; nothing for a list without one. */
+  openContentBlockingSource(profileId: string, listId: string): void;
   /** The create dialog's Create: a profile named `name` (trimmed here, checked again by the client). */
   createProfile(name: string): void;
   /** Return in a row's name field with a new, valid name (the client checks it again). */

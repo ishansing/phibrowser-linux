@@ -714,6 +714,12 @@ describe('parseSettingsState, content_blocking', () => {
           available: false,
           downloading: false,
           lastError: '',
+          sourceUrl: '',
+          homepage: '',
+          license: '',
+          downloadedBytes: 0,
+          totalBytes: -1,
+          fetchedAt: 0,
         },
       ],
     });
@@ -721,6 +727,36 @@ describe('parseSettingsState, content_blocking', () => {
     expect(parse('{"status":"building","lists":{}}')).toMatchObject({
       status: 'building',
       lists: [],
+    });
+  });
+
+  it('reads where a list comes from and how far its download is', () => {
+    const [list] = parse(
+      '{"lists":[{"id":"a","source_url":"http://127.0.0.1/l.txt","homepage":"https://a.example",' +
+        '"license":"GPL","downloaded_bytes":1200000,"total_bytes":52428800,"fetched_at":1765871999123}]}',
+    )!.lists;
+    expect(list).toMatchObject({
+      sourceUrl: 'http://127.0.0.1/l.txt',
+      homepage: 'https://a.example',
+      license: 'GPL',
+      downloadedBytes: 1200000,
+      totalBytes: 52428800,
+      fetchedAt: 1765871999123,
+    });
+  });
+
+  it('takes the none value of a member of another type', () => {
+    const [list] = parse(
+      '{"lists":[{"id":"a","source_url":1,"homepage":null,"license":[],' +
+        '"downloaded_bytes":"12","total_bytes":null,"fetched_at":true}]}',
+    )!.lists;
+    expect(list).toMatchObject({
+      sourceUrl: '',
+      homepage: '',
+      license: '',
+      downloadedBytes: 0,
+      totalBytes: -1,
+      fetchedAt: 0,
     });
   });
 
@@ -799,6 +835,7 @@ describe('the shared settings fixtures', () => {
       'content-blocking-list-on',
       'content-blocking-off',
       'content-blocking-on',
+      'content-blocking-open-source',
       'default-browser',
       'default-browser-check',
       'developer-mode',
@@ -1615,6 +1652,21 @@ describe('the shared settings fixtures', () => {
       available: false,
       downloading: false,
       lastError: '',
+      sourceUrl: '',
+      homepage: '',
+      license: '',
+      downloadedBytes: 0,
+      totalBytes: -1,
+      fetchedAt: 0,
+    };
+    const easylist = { homepage: 'https://easylist.to', license: 'GPL-3.0 / CC BY-SA 3.0' };
+    const address = {
+      ...list,
+      category: 'custom',
+      custom: true,
+      checked: true,
+      downloading: true,
+      downloadedBytes: 4096,
     };
     expect(parseSettingsState(TO_PAGE.get('state-content-blocking')!)?.contentBlocking).toEqual({
       blockAds: true,
@@ -1623,8 +1675,17 @@ describe('the shared settings fixtures', () => {
       status: 'active',
       statusDetail: '',
       lists: [
-        { ...list, id: 'easylist', category: 'ads', checked: true, downloading: true },
-        { ...list, id: 'easyprivacy', category: 'trackers', lastError: 'http 500' },
+        {
+          ...list,
+          ...easylist,
+          id: 'easylist',
+          category: 'ads',
+          checked: true,
+          downloading: true,
+          downloadedBytes: 1200000,
+          totalBytes: 3000000,
+        },
+        { ...list, ...easylist, id: 'easyprivacy', category: 'trackers', lastError: 'http 500' },
         { ...list, id: 'easylist-cookie', category: 'cookies' },
         {
           ...list,
@@ -1634,6 +1695,20 @@ describe('the shared settings fixtures', () => {
           custom: true,
           checked: true,
           available: true,
+          fetchedAt: 1765871999123,
+        },
+        {
+          ...address,
+          id: 'custom-2',
+          name: 'From an address',
+          sourceUrl: 'https://lists.example/custom-2.txt',
+          totalBytes: 52428800,
+        },
+        {
+          ...address,
+          id: 'custom-3',
+          name: 'Size unknown',
+          sourceUrl: 'https://lists.example/custom-3.txt',
         },
       ],
     });
@@ -1646,7 +1721,16 @@ describe('the shared settings fixtures', () => {
       status: 'degraded',
       statusDetail: 'rules not compiled',
       lists: [
-        { ...list, id: 'easylist-cookie', category: 'cookies', checked: true, available: true },
+        {
+          ...list,
+          id: 'easylist-cookie',
+          category: 'cookies',
+          checked: true,
+          available: true,
+          homepage: 'https://secure.fanboy.co.nz',
+          license: 'CC BY 3.0',
+          fetchedAt: 1765871999123,
+        },
       ],
     });
   });
@@ -1675,6 +1759,11 @@ describe('the shared settings fixtures', () => {
       },
       'content-blocking-download': {
         type: 'set_content_blocking_download',
+        profile_id: 'Profile 1',
+        text: 'easylist',
+      },
+      'content-blocking-open-source': {
+        type: 'set_content_blocking_open_source',
         profile_id: 'Profile 1',
         text: 'easylist',
       },

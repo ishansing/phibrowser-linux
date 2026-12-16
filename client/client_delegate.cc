@@ -758,7 +758,13 @@ struct ClientDelegate::Account final
                                 .checked = list.checked,
                                 .available = list.available,
                                 .downloading = list.downloading,
-                                .last_error = list.last_error});
+                                .last_error = list.last_error,
+                                .source_url = list.source_url,
+                                .homepage = list.homepage,
+                                .license = list.license,
+                                .downloaded_bytes = list.downloaded_bytes,
+                                .total_bytes = list.total_bytes,
+                                .fetched_at_ms = list.fetched_at_ms});
     }
     return blocking;
   }

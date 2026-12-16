@@ -10,6 +10,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -116,6 +117,10 @@ std::string DataPageUrl(const std::string& page) {
     return "chrome://settings/content/notifications";
   }
   return std::string();
+}
+
+bool IsWebAddress(std::string_view url) {
+  return url.starts_with("https://") || url.starts_with("http://");
 }
 
 // The page's word for a pinned tab scope (Mac PinnedTabScope's raw values,
@@ -405,18 +410,23 @@ bool SettingsWindow::HasStoredSpace(const std::string& id) const {
   return false;
 }
 
-bool SettingsWindow::HasFilterList(const std::string& profile,
-                                   const std::string& list_id) const {
+std::optional<SettingsContentBlockingList> SettingsWindow::FilterList(
+    const std::string& profile,
+    const std::string& list_id) const {
   if (!Listed(profile)) {
-    return false;
+    return std::nullopt;
   }
   const std::optional<SettingsContentBlocking> blocking =
       actions_->ContentBlockingOf(profile);
-  return blocking &&
-         std::ranges::any_of(blocking->lists,
-                             [&](const SettingsContentBlockingList& list) {
-                               return list.id == list_id;
-                             });
+  if (!blocking) {
+    return std::nullopt;
+  }
+  const auto list = std::ranges::find(blocking->lists, list_id,
+                                      &SettingsContentBlockingList::id);
+  if (list == blocking->lists.end()) {
+    return std::nullopt;
+  }
+  return *list;
 }
 
 std::string SettingsWindow::CardProfile() const {
@@ -642,6 +652,9 @@ void SettingsWindow::OnPageMessage(phi_framework::ShellId shell,
       break;
     case SettingsMessage::Type::kContentBlockingDownload:
       intent = Intent::kContentBlockingDownload;
+      break;
+    case SettingsMessage::Type::kContentBlockingOpenSource:
+      intent = Intent::kContentBlockingOpenSource;
       break;
     case SettingsMessage::Type::kPinScope:
       if (!PinScopeOf(message.text)) {
@@ -1269,16 +1282,26 @@ void SettingsWindow::RunPosted(void* context) {
       break;
     case Intent::kContentBlockingListOn:
     case Intent::kContentBlockingListOff:
-      if (window->HasFilterList(posted->profile_id, posted->text)) {
+      if (window->FilterList(posted->profile_id, posted->text)) {
         window->actions_->SetContentBlockingList(
             posted->profile_id, posted->text,
             posted->intent == Intent::kContentBlockingListOn);
       }
       break;
     case Intent::kContentBlockingDownload:
-      if (window->HasFilterList(posted->profile_id, posted->text)) {
+      if (window->FilterList(posted->profile_id, posted->text)) {
         window->actions_->DownloadContentBlockingList(posted->profile_id,
                                                       posted->text);
+      }
+      break;
+    case Intent::kContentBlockingOpenSource:
+      // The address is the framework's, never the page's, and only a web one
+      // is opened; the Space is checked as for set_open.
+      if (const std::optional<SettingsContentBlockingList> list =
+              window->FilterList(posted->profile_id, posted->text);
+          list && IsWebAddress(list->homepage) &&
+          window->HasSpace(posted->profile_id)) {
+        window->actions_->OpenDataPage(posted->profile_id, list->homepage);
       }
       break;
     case Intent::kPinScope:

@@ -796,7 +796,8 @@ export type SettingsPageMessage =
       readonly type:
         | 'set_content_blocking_list_on'
         | 'set_content_blocking_list_off'
-        | 'set_content_blocking_download';
+        | 'set_content_blocking_download'
+        | 'set_content_blocking_open_source';
       readonly profile_id: string;
       readonly text: string;
     }
@@ -996,6 +997,7 @@ function spaceCreateOf(raw: unknown): SpaceCreateAnswer | undefined {
 function contentBlockingOf(raw: unknown): ContentBlockingState | null {
   if (!isRecord(raw)) return null;
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  const number = (value: unknown, none: number) => (typeof value === 'number' ? value : none);
   const lists: ContentBlockingList[] = [];
   for (const item of Array.isArray(raw['lists']) ? (raw['lists'] as unknown[]) : []) {
     if (!isRecord(item) || typeof item['id'] !== 'string') continue;
@@ -1008,6 +1010,12 @@ function contentBlockingOf(raw: unknown): ContentBlockingState | null {
       available: item['available'] === true,
       downloading: item['downloading'] === true,
       lastError: text(item['last_error']),
+      sourceUrl: text(item['source_url']),
+      homepage: text(item['homepage']),
+      license: text(item['license']),
+      downloadedBytes: number(item['downloaded_bytes'], 0),
+      totalBytes: number(item['total_bytes'], -1),
+      fetchedAt: number(item['fetched_at'], 0),
     });
   }
   return {

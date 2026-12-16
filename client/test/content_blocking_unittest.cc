@@ -151,6 +151,16 @@ TEST_F(ContentBlockingTest, ObserversHearNothingOfAnEqualState) {
   EXPECT_EQ(log_, (Lines{"refresh ok "}));
 }
 
+TEST_F(ContentBlockingTest, ObserversHearOfADownloadThatOnlyMovedOn) {
+  Known("Default",
+        R"({"lists":[{"id":"a","downloading":true,"downloadedBytes":1}]})");
+  model_->OnChanged("Default");
+  model_->OnReply(
+      100, true,
+      R"({"lists":[{"id":"a","downloading":true,"downloadedBytes":2}]})");
+  EXPECT_EQ(log_, (Lines{"changed Default"}));
+}
+
 TEST_F(ContentBlockingTest, ObserversHearBeforeTheOneWhoAsked) {
   Known("Default");
   model_->Refresh("Default", Log("refresh"));

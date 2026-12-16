@@ -652,13 +652,20 @@ TEST_F(ContentBlockingPaneTest, TheStateFollowsWhatTheFrameworkSays) {
          R"("status":"no_lists","statusDetail":"why","generationId":3,)"
          R"("lists":[{"id":"custom-1","category":"custom","name":"Mine",)"
          R"("custom":true,"checked":true,"available":true,"downloading":true,)"
-         R"("lastError":"late"}]})");
+         R"("lastError":"late","sourceUrl":"http://127.0.0.1/l.txt",)"
+         R"("homepage":"https://lists.example","license":"GPL",)"
+         R"("downloadedBytes":5,"totalBytes":52428800,)"
+         R"("fetchedAt":1765871999123}]})");
   EXPECT_TRUE(JsonEq(R"({"block_ads":true,"block_cookie_banners":true,)"
                      R"("block_trackers":true,"status":"no_lists",)"
                      R"("status_detail":"why","lists":[{"id":"custom-1",)"
                      R"("category":"custom","name":"Mine","custom":true,)"
                      R"("checked":true,"available":true,"downloading":true,)"
-                     R"("last_error":"late"}]})",
+                     R"("last_error":"late",)"
+                     R"("source_url":"http://127.0.0.1/l.txt",)"
+                     R"("homepage":"https://lists.example","license":"GPL",)"
+                     R"("downloaded_bytes":5,"total_bytes":52428800,)"
+                     R"("fetched_at":1765871999123}]})",
                      Member(Last(), "content_blocking")))
       << Last();
   for (const char* status : {"active", "building", "degraded", "disabled"}) {

@@ -52,6 +52,8 @@ TEST(ContentBlockingStateTest, ReadsTheSwitchesTheStatusAndTheLists) {
   EXPECT_EQ(catalog.name, "");
   EXPECT_FALSE(catalog.custom);
   EXPECT_EQ(catalog.source_url, "");
+  EXPECT_EQ(catalog.homepage, "https://easylist.to");
+  EXPECT_EQ(catalog.license, "GPL");
   EXPECT_TRUE(catalog.checked);
   EXPECT_FALSE(catalog.available);
   EXPECT_TRUE(catalog.downloading);
@@ -66,6 +68,8 @@ TEST(ContentBlockingStateTest, ReadsTheSwitchesTheStatusAndTheLists) {
   EXPECT_EQ(custom.name, "Mine");
   EXPECT_TRUE(custom.custom);
   EXPECT_EQ(custom.source_url, "http://127.0.0.1/list.txt");
+  EXPECT_EQ(custom.homepage, "");
+  EXPECT_EQ(custom.license, "");
   EXPECT_FALSE(custom.checked);
   EXPECT_TRUE(custom.available);
   EXPECT_FALSE(custom.downloading);
@@ -102,6 +106,18 @@ TEST(ContentBlockingStateTest, WhatIsMissingOrOfAnotherTypeIsTheDefault) {
   expected.lists[0].id = "a";
   EXPECT_EQ(state, expected);
   EXPECT_EQ(state.lists[0].total_bytes, -1);
+}
+
+TEST(ContentBlockingStateTest, AHomepageOrLicenceThatIsNoTextIsNone) {
+  const ContentBlockingState state =
+      ParseContentBlockingState(
+          R"({"lists":[{"id":"a","homepage":1,"license":[]},{"id":"b"}]})")
+          .value_or(ContentBlockingState());
+  ASSERT_EQ(state.lists.size(), 2u);
+  for (const ContentBlockingList& list : state.lists) {
+    EXPECT_EQ(list.homepage, "") << list.id;
+    EXPECT_EQ(list.license, "") << list.id;
+  }
 }
 
 TEST(ContentBlockingStateTest, ATextThatIsNoJsonObjectIsNoState) {

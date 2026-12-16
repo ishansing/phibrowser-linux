@@ -413,6 +413,7 @@ class SettingsWindow {
     kContentBlockingListOn,
     kContentBlockingListOff,
     kContentBlockingDownload,
+    kContentBlockingOpenSource,
     kSaveUrlRules,
     kSyncPaneShow,
     kSyncPaneHide,
@@ -479,10 +480,11 @@ class SettingsWindow {
   // True when the client's list has this profile: the only ids a request of
   // the page may name.
   bool Listed(const std::string& profile) const;
-  // True when `list_id` is a filter list in the content blocking state the
-  // client has of this listed profile.
-  bool HasFilterList(const std::string& profile,
-                     const std::string& list_id) const;
+  // The filter list `list_id` in the content blocking state the client has
+  // of this listed profile.
+  std::optional<SettingsContentBlockingList> FilterList(
+      const std::string& profile,
+      const std::string& list_id) const;
   // True when a Space uses this listed profile (the count the Profiles list
   // shows; Mac ProfileDetailSettingsView.swift:44-50): its data pages need a
   // Browser, and only a Space can hold one.

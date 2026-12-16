@@ -589,6 +589,8 @@ std::string MakeOnboardingState(const OnboardingView& view);
 //   set_content_blocking_list_on, set_content_blocking_list_off,
 //   set_content_blocking_download: profile_id (not empty) and text, the id of
 //                  a filter list: its tick, or its download now
+//   set_content_blocking_open_source: as set_content_blocking_download: that
+//                  list's home page is opened
 //   set_sync_request_approve: request_id (1 to 128 bytes, the core's
 //                  bound) and verification_code (1 to 64 bytes), the code
 //                  the row showed
@@ -665,6 +667,7 @@ struct SettingsMessage {
     kContentBlockingListOn,
     kContentBlockingListOff,
     kContentBlockingDownload,
+    kContentBlockingOpenSource,
     // The Sync pane: mounted (and the window's
     // focus while it is), unmounted, and its buttons.
     kSyncPaneShow,
@@ -851,6 +854,12 @@ struct SettingsContentBlockingList {
   bool available = false;  // On disk.
   bool downloading = false;
   std::string last_error;  // "" for none.
+  std::string source_url;  // A custom list's address, "" for none.
+  std::string homepage;    // A catalog list's home page, "" for none.
+  std::string license;     // The catalog's licence text, "" for none.
+  int64_t downloaded_bytes = 0;
+  int64_t total_bytes = -1;   // -1: the server gave no size.
+  int64_t fetched_at_ms = 0;  // ms since 1970; 0: never.
 };
 // Member "content_blocking": the three switches and the lists as the
 // framework has them (phi_framework_api.h RequestContentBlockingSettings).

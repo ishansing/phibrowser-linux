@@ -20,6 +20,9 @@ struct ContentBlockingList {
   std::string name;  // The user's name of a custom list, "" for the others.
   bool custom = false;
   std::string source_url;  // A custom list's address, "" for typed rules.
+  // A catalog list's home page and licence text, "" for none.
+  std::string homepage;
+  std::string license;
   // The list's own tick, whatever the three switches say.
   bool checked = false;
   bool available = false;  // Its text is on disk.

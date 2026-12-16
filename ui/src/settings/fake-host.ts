@@ -113,6 +113,9 @@ export class FakeSettingsHost implements SettingsHost {
   downloadContentBlockingList(profileId: string, listId: string): void {
     this.calls.push(`downloadContentBlockingList:${listId}${suffix(profileId)}`);
   }
+  openContentBlockingSource(profileId: string, listId: string): void {
+    this.calls.push(`openContentBlockingSource:${listId}${suffix(profileId)}`);
+  }
   createProfile(name: string): void {
     this.calls.push(`createProfile:${name}`);
   }

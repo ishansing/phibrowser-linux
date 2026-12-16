@@ -31,6 +31,12 @@ function list(
     available: false,
     downloading: false,
     lastError: '',
+    sourceUrl: '',
+    homepage: '',
+    license: '',
+    downloadedBytes: 0,
+    totalBytes: -1,
+    fetchedAt: 0,
     ...change,
   };
 }

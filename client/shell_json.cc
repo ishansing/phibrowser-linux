@@ -1042,6 +1042,8 @@ bool ParseSettingsMessage(std::string_view json, SettingsMessage* message) {
        SettingsMessage::Type::kContentBlockingListOff, true, true},
       {"set_content_blocking_download",
        SettingsMessage::Type::kContentBlockingDownload, true, true},
+      {"set_content_blocking_open_source",
+       SettingsMessage::Type::kContentBlockingOpenSource, true, true},
       // The Sync pane.
       {"set_sync_pane_show", SettingsMessage::Type::kSyncPaneShow, false},
       {"set_sync_pane_hide", SettingsMessage::Type::kSyncPaneHide, false},
@@ -1498,7 +1500,13 @@ base::DictValue ContentBlockingMember(const SettingsContentBlocking& blocking) {
                      .Set("checked", list.checked)
                      .Set("available", list.available)
                      .Set("downloading", list.downloading)
-                     .Set("last_error", list.last_error));
+                     .Set("last_error", list.last_error)
+                     .Set("source_url", list.source_url)
+                     .Set("homepage", list.homepage)
+                     .Set("license", list.license)
+                     .Set("downloaded_bytes", JsonNumber(list.downloaded_bytes))
+                     .Set("total_bytes", JsonNumber(list.total_bytes))
+                     .Set("fetched_at", JsonNumber(list.fetched_at_ms)));
   }
   return base::DictValue()
       .Set("block_ads", blocking.block_ads)

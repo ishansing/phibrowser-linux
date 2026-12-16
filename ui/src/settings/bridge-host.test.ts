@@ -92,12 +92,14 @@ describe('BridgeSettingsHost', () => {
     host.setContentBlockingList('P 1', 'easylist', true);
     host.setContentBlockingList('P 1', 'custom-1', false);
     host.downloadContentBlockingList('P 1', 'easylist');
+    host.openContentBlockingSource('P 1', 'easylist');
     expect(bridge.sent).toEqual([
       { type: 'set_content_blocking_on', profile_id: 'P 1', text: 'ads' },
       { type: 'set_content_blocking_off', profile_id: 'P 1', text: 'cookie_banners' },
       { type: 'set_content_blocking_list_on', profile_id: 'P 1', text: 'easylist' },
       { type: 'set_content_blocking_list_off', profile_id: 'P 1', text: 'custom-1' },
       { type: 'set_content_blocking_download', profile_id: 'P 1', text: 'easylist' },
+      { type: 'set_content_blocking_open_source', profile_id: 'P 1', text: 'easylist' },
     ]);
   });
 

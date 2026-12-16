@@ -110,6 +110,13 @@ export class BridgeSettingsHost implements SettingsHost {
       text: listId,
     });
   }
+  openContentBlockingSource(profileId: string, listId: string): void {
+    this.bridge.send({
+      type: 'set_content_blocking_open_source',
+      profile_id: profileId,
+      text: listId,
+    });
+  }
   createProfile(name: string): void {
     this.bridge.send({ type: 'set_profile_create', text: name });
   }

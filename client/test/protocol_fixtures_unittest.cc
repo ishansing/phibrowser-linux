@@ -2497,6 +2497,7 @@ TEST(SettingsFixturesTest, TheFixturesAreTheOnesThisTestKnows) {
                                    "content-blocking-list-on",
                                    "content-blocking-off",
                                    "content-blocking-on",
+                                   "content-blocking-open-source",
                                    "default-browser",
                                    "default-browser-check",
                                    "developer-mode",
@@ -2641,27 +2642,66 @@ TEST(SettingsFixturesTest, TheStateIsTheFixture) {
 TEST(SettingsFixturesTest, TheContentBlockingStateIsTheFixture) {
   SettingsView view;
   view.settings_profile = "Profile 1";
-  // id, category, name, custom, checked, available, downloading, last_error.
+  const auto list = [](std::string id, std::string category) {
+    SettingsContentBlockingList made;
+    made.id = std::move(id);
+    made.category = std::move(category);
+    return made;
+  };
+  const auto catalog = [&](std::string id, std::string category) {
+    SettingsContentBlockingList made = list(std::move(id), std::move(category));
+    made.homepage = "https://easylist.to";
+    made.license = "GPL-3.0 / CC BY-SA 3.0";
+    return made;
+  };
+  SettingsContentBlockingList easylist = catalog("easylist", "ads");
+  easylist.checked = true;
+  easylist.downloading = true;
+  easylist.downloaded_bytes = 1200000;
+  easylist.total_bytes = 3000000;
+  SettingsContentBlockingList easyprivacy = catalog("easyprivacy", "trackers");
+  easyprivacy.last_error = "http 500";
+  const auto custom = [&](std::string id, std::string name) {
+    SettingsContentBlockingList made = list(std::move(id), "custom");
+    made.name = std::move(name);
+    made.custom = true;
+    made.checked = true;
+    return made;
+  };
+  SettingsContentBlockingList pasted = custom("custom-1", "My rules");
+  pasted.available = true;
+  pasted.fetched_at_ms = 1765871999123;
+  const auto address = [&](const std::string& id, std::string name,
+                           int64_t total) {
+    SettingsContentBlockingList made = custom(id, std::move(name));
+    made.source_url = "https://lists.example/" + id + ".txt";
+    made.downloading = true;
+    made.downloaded_bytes = 4096;
+    made.total_bytes = total;
+    return made;
+  };
   view.content_blocking = SettingsContentBlocking{
       .block_ads = true,
       .block_trackers = true,
       .status = "active",
       .status_detail = "",
-      .lists = {
-          {"easylist", "ads", "", false, true, false, true, ""},
-          {"easyprivacy", "trackers", "", false, false, false, false,
-           "http 500"},
-          {"easylist-cookie", "cookies", "", false, false, false, false, ""},
-          {"custom-1", "custom", "My rules", true, true, true, false, ""}}};
+      .lists = {easylist, easyprivacy, list("easylist-cookie", "cookies"),
+                pasted, address("custom-2", "From an address", 52428800),
+                address("custom-3", "Size unknown", -1)}};
   EXPECT_TRUE(
       JsonEq(LoadCompact("client-to-settings", "state-content-blocking"),
              MakeSettingsState(view)));
+  SettingsContentBlockingList cookies = list("easylist-cookie", "cookies");
+  cookies.checked = true;
+  cookies.available = true;
+  cookies.homepage = "https://secure.fanboy.co.nz";
+  cookies.license = "CC BY 3.0";
+  cookies.fetched_at_ms = 1765871999123;
   view.content_blocking =
       SettingsContentBlocking{.block_cookie_banners = true,
                               .status = "degraded",
                               .status_detail = "rules not compiled",
-                              .lists = {{"easylist-cookie", "cookies", "",
-                                         false, true, true, false, ""}}};
+                              .lists = {cookies}};
   EXPECT_TRUE(JsonEq(
       LoadCompact("client-to-settings", "state-content-blocking-degraded"),
       MakeSettingsState(view)));
@@ -2683,6 +2723,8 @@ TEST(SettingsFixturesTest, TheContentBlockingMessagesAreRead) {
        SettingsMessage::Type::kContentBlockingListOff, "custom-1"},
       {"content-blocking-download",
        SettingsMessage::Type::kContentBlockingDownload, "easylist"},
+      {"content-blocking-open-source",
+       SettingsMessage::Type::kContentBlockingOpenSource, "easylist"},
   };
   for (const auto& expected : kMessages) {
     SettingsMessage message;

@@ -61,6 +61,8 @@ ContentBlockingList ListOf(const base::DictValue& dict) {
   list.name = Text(dict, "name");
   list.custom = Flag(dict, "custom");
   list.source_url = Text(dict, "sourceUrl");
+  list.homepage = Text(dict, "homepage");
+  list.license = Text(dict, "license");
   list.checked = Flag(dict, "checked");
   list.available = Flag(dict, "available");
   list.downloading = Flag(dict, "downloading");

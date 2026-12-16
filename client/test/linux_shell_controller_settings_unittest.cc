@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
+#include "client/content_blocking.h"
 #include "client/default_browser.h"
 #include "client/layout_mode.h"
 #include "client/linux_shell_controller.h"
@@ -105,6 +106,19 @@ class NoActions final : public SettingsActions {
   bool SetArchiveAfterMinutes(const std::string&, int) override {
     return false;
   }
+  std::optional<SettingsContentBlocking> ContentBlockingOf(
+      const std::string&) const override {
+    return std::nullopt;
+  }
+  void RefreshContentBlocking(const std::string&) override {}
+  void SetContentBlockingCategory(const std::string&,
+                                  ContentBlockingCategory,
+                                  bool) override {}
+  void SetContentBlockingList(const std::string&,
+                              const std::string&,
+                              bool) override {}
+  void DownloadContentBlockingList(const std::string&,
+                                   const std::string&) override {}
   std::string DownloadDirectory(const std::string&) const override {
     return "";
   }

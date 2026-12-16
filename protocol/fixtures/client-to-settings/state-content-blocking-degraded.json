@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "guest",
+  "new_tab": "ntp",
+  "settings_profile": "Profile 1",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "content_blocking": {
+    "block_ads": false,
+    "block_cookie_banners": true,
+    "block_trackers": false,
+    "status": "degraded",
+    "status_detail": "rules not compiled",
+    "lists": [
+      {
+        "id": "easylist-cookie",
+        "category": "cookies",
+        "name": "",
+        "custom": false,
+        "checked": true,
+        "available": true,
+        "downloading": false,
+        "last_error": ""
+      }
+    ]
+  }
+}

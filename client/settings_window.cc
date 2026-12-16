@@ -17,6 +17,7 @@
 #include "base/values.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
 #include "client/build_capabilities.h"
+#include "client/content_blocking.h"
 #include "client/default_browser.h"
 #include "client/i18n.h"
 #include "client/json_write.h"
@@ -154,6 +155,21 @@ std::optional<int> ArchiveMinutes(const std::string& text) {
   return std::nullopt;
 }
 
+// The switch of content blocking the page names.
+std::optional<ContentBlockingCategory> ContentBlockingCategoryOf(
+    const std::string& text) {
+  if (text == "ads") {
+    return ContentBlockingCategory::kAds;
+  }
+  if (text == "cookie_banners") {
+    return ContentBlockingCategory::kCookieBanners;
+  }
+  if (text == "trackers") {
+    return ContentBlockingCategory::kTrackers;
+  }
+  return std::nullopt;
+}
+
 const char* PinScopeChangeName(PinScopeChange change) {
   switch (change) {
     case PinScopeChange::kChanged:
@@ -228,6 +244,8 @@ void SettingsWindow::Send() {
       view.archive_after = actions_->ArchiveAfterMinutes(view.settings_profile);
       view.archive_error =
           !view.archive_after || archive_failed_ == view.settings_profile;
+      view.content_blocking =
+          actions_->ContentBlockingOf(view.settings_profile);
       view.engines =
           actions_->SearchEngines(view.settings_profile, &view.engine);
       // The framework gives nothing of a profile that is not loaded (:973,
@@ -385,6 +403,20 @@ bool SettingsWindow::HasStoredSpace(const std::string& id) const {
     }
   }
   return false;
+}
+
+bool SettingsWindow::HasFilterList(const std::string& profile,
+                                   const std::string& list_id) const {
+  if (!Listed(profile)) {
+    return false;
+  }
+  const std::optional<SettingsContentBlocking> blocking =
+      actions_->ContentBlockingOf(profile);
+  return blocking &&
+         std::ranges::any_of(blocking->lists,
+                             [&](const SettingsContentBlockingList& list) {
+                               return list.id == list_id;
+                             });
 }
 
 std::string SettingsWindow::CardProfile() const {
@@ -591,6 +623,25 @@ void SettingsWindow::OnPageMessage(phi_framework::ShellId shell,
         return;
       }
       intent = Intent::kArchiveAfter;
+      break;
+    case SettingsMessage::Type::kContentBlockingOn:
+    case SettingsMessage::Type::kContentBlockingOff:
+      if (!ContentBlockingCategoryOf(message.text)) {
+        return;
+      }
+      intent = message.type == SettingsMessage::Type::kContentBlockingOn
+                   ? Intent::kContentBlockingOn
+                   : Intent::kContentBlockingOff;
+      break;
+    // The list's id is checked when it runs.
+    case SettingsMessage::Type::kContentBlockingListOn:
+      intent = Intent::kContentBlockingListOn;
+      break;
+    case SettingsMessage::Type::kContentBlockingListOff:
+      intent = Intent::kContentBlockingListOff;
+      break;
+    case SettingsMessage::Type::kContentBlockingDownload:
+      intent = Intent::kContentBlockingDownload;
       break;
     case SettingsMessage::Type::kPinScope:
       if (!PinScopeOf(message.text)) {
@@ -1102,6 +1153,9 @@ void SettingsWindow::RunPosted(void* context) {
     case Intent::kShowProfile:
       if (window->Listed(posted->profile_id)) {
         window->shown_ = posted->profile_id;
+        // Mac reads it as the section appears and at a change of profile
+        // (ContentBlockingSettingsSection.swift:22-31, :82-83).
+        window->actions_->RefreshContentBlocking(posted->profile_id);
         window->Send();
       }
       break;
@@ -1199,6 +1253,32 @@ void SettingsWindow::RunPosted(void* context) {
           window->archive_failed_ = posted->profile_id;
         }
         window->Send();
+      }
+      break;
+    // Checked when they run, as kArchiveAfter. The state that follows says
+    // what came of it.
+    case Intent::kContentBlockingOn:
+    case Intent::kContentBlockingOff:
+      if (const std::optional<ContentBlockingCategory> category =
+              ContentBlockingCategoryOf(posted->text);
+          category && window->Listed(posted->profile_id)) {
+        window->actions_->SetContentBlockingCategory(
+            posted->profile_id, *category,
+            posted->intent == Intent::kContentBlockingOn);
+      }
+      break;
+    case Intent::kContentBlockingListOn:
+    case Intent::kContentBlockingListOff:
+      if (window->HasFilterList(posted->profile_id, posted->text)) {
+        window->actions_->SetContentBlockingList(
+            posted->profile_id, posted->text,
+            posted->intent == Intent::kContentBlockingListOn);
+      }
+      break;
+    case Intent::kContentBlockingDownload:
+      if (window->HasFilterList(posted->profile_id, posted->text)) {
+        window->actions_->DownloadContentBlockingList(posted->profile_id,
+                                                      posted->text);
       }
       break;
     case Intent::kPinScope:

@@ -31,6 +31,7 @@
 #include "client/store/global_preferences_file.h"
 #include "client/tab_state.h"
 #include "client/test/fake_auth.h"
+#include "client/test/fake_content_blocking_backend.h"
 #include "client/test/fake_overlay_port.h"
 #include "client/test/fake_shell_host.h"
 #include "client/test/fake_space_host.h"
@@ -765,6 +766,81 @@ TEST(ClientDelegateTest, UnhandledPageKeyReachesTheShellController) {
   handled = false;
   delegate.OnUnhandledPageKey(42, 0x41, false, false, false, &handled);
   EXPECT_FALSE(handled);
+}
+
+// The framework's two content blocking callbacks arrive at the delegate,
+// which also hands the shell its content blocking calls.
+TEST(ClientDelegateTest, ContentBlockingIsWiredToTheShellController) {
+  FakeShellHost host;
+  LinuxShellController shell(&host, &NoResource, 10, 4);
+  FakeContentBlockingBackend backend;
+  SilentPort port;
+  using Call = FakeContentBlockingBackend::Call;
+  {
+    ClientDelegate delegate;
+    delegate.SetFrameworkPortForTest(&port);
+    delegate.SetContentBlockingBackendForTest(&backend);
+    delegate.SetShell(&shell);
+    delegate.OnFrameworkReady(FakeFramework(), "/tmp/user-data");
+    delegate.OnProfileLoaded("Default");
+    host.RunTasks();
+    // A browser in which nobody asks makes no content blocking request.
+    EXPECT_TRUE(backend.calls.empty());
+
+    EXPECT_EQ(shell.content_blocking()->State("Default"), nullptr);
+    ASSERT_EQ(backend.calls, (std::vector<Call>{{"read", "Default"}}));
+    delegate.OnContentBlockingReply(100, true, R"({"blockAds":true})");
+    ASSERT_NE(shell.content_blocking()->State("Default"), nullptr);
+    EXPECT_TRUE(shell.content_blocking()->State("Default")->block_ads);
+
+    delegate.OnContentBlockingChanged("Default");
+    EXPECT_EQ(backend.calls.size(), 2u);
+    delegate.OnContentBlockingReply(101, true, R"({"blockAds":true})");
+
+    // What was not started is told from a task of the shell's.
+    backend.refuse = true;
+    std::string told;
+    shell.content_blocking()->SetList(
+        "Default", "easylist", true,
+        [&told](bool, const std::string& text) { told = text; });
+    EXPECT_EQ(told, "");
+    host.RunTasks();
+    EXPECT_EQ(told, "unavailable");
+  }
+  // The shell outlives the delegate and asks its link nothing more.
+  const size_t asked = backend.calls.size();
+  shell.content_blocking()->Refresh("Default");
+  EXPECT_EQ(backend.calls.size(), asked);
+  host.RunTasks();
+}
+
+// The answers to what a shell asked before it went reach nobody.
+TEST(ClientDelegateTest, AContentBlockingReplyAfterTheShellIsGoneIsDropped) {
+  FakeShellHost host;
+  auto shell =
+      std::make_unique<LinuxShellController>(&host, &NoResource, 10, 4);
+  FakeContentBlockingBackend backend;
+  SilentPort port;
+  ClientDelegate delegate;
+  delegate.SetFrameworkPortForTest(&port);
+  delegate.SetContentBlockingBackendForTest(&backend);
+  delegate.SetShell(shell.get());
+  bool told = false;
+  shell->content_blocking()->Refresh(
+      "Default", [&told](bool, const std::string&) { told = true; });
+  ASSERT_EQ(backend.calls.size(), 1u);
+  delegate.SetShell(nullptr);
+  shell.reset();
+  delegate.OnContentBlockingReply(100, true, R"({"blockAds":true})");
+  delegate.OnContentBlockingChanged("Default");
+  EXPECT_FALSE(told);
+  EXPECT_EQ(backend.calls.size(), 1u);
+}
+
+TEST(ClientDelegateTest, ContentBlockingCallbacksWithoutAShellAreHarmless) {
+  ClientDelegate delegate;
+  delegate.OnContentBlockingReply(1, true, "{}");
+  delegate.OnContentBlockingChanged("Default");
 }
 
 TEST(ClientDelegateTest, UnhandledPageKeyWithoutAShellIsHarmless) {

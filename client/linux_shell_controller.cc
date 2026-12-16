@@ -6,6 +6,7 @@
 #include "client/access_state.h"
 #include "client/agent_lock.h"
 #include "client/bookmark_tabs.h"
+#include "client/content_blocking.h"
 #include "client/downloads_page.h"
 #include "client/history_page.h"
 #include "client/history_page_json.h"
@@ -1256,6 +1257,21 @@ void LinuxShellController::OnPeekCreated(int64_t peek,
 
 void LinuxShellController::SetHistoryBackend(HistoryBackend* backend) {
   history_pages_ = backend ? std::make_unique<HistoryPages>(backend) : nullptr;
+}
+
+void LinuxShellController::SetContentBlockingBackend(
+    ContentBlockingBackend* backend) {
+  content_blocking_.SetBackend(backend);
+}
+
+void LinuxShellController::OnContentBlockingReply(int64_t request_id,
+                                                  bool success,
+                                                  const char* payload) {
+  content_blocking_.OnReply(request_id, success, payload);
+}
+
+void LinuxShellController::OnContentBlockingChanged(const char* profile_id) {
+  content_blocking_.OnChanged(profile_id);
 }
 
 void LinuxShellController::SetArchiveSource(ArchivePagesPort* source) {

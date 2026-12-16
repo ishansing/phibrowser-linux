@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "guest",
+  "new_tab": "ntp",
+  "settings_profile": "Profile 1",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "content_blocking": {
+    "block_ads": true,
+    "block_cookie_banners": false,
+    "block_trackers": true,
+    "status": "active",
+    "status_detail": "",
+    "lists": [
+      {
+        "id": "easylist",
+        "category": "ads",
+        "name": "",
+        "custom": false,
+        "checked": true,
+        "available": false,
+        "downloading": true,
+        "last_error": ""
+      },
+      {
+        "id": "easyprivacy",
+        "category": "trackers",
+        "name": "",
+        "custom": false,
+        "checked": false,
+        "available": false,
+        "downloading": false,
+        "last_error": "http 500"
+      },
+      {
+        "id": "easylist-cookie",
+        "category": "cookies",
+        "name": "",
+        "custom": false,
+        "checked": false,
+        "available": false,
+        "downloading": false,
+        "last_error": ""
+      },
+      {
+        "id": "custom-1",
+        "category": "custom",
+        "name": "My rules",
+        "custom": true,
+        "checked": true,
+        "available": true,
+        "downloading": false,
+        "last_error": ""
+      }
+    ]
+  }
+}

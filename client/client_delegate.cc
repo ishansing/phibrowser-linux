@@ -50,6 +50,8 @@
 #include "client/auth_wiring.h"
 #include "client/cached_secret_store.h"
 #include "client/channel.h"
+#include "client/content_blocking.h"
+#include "client/content_blocking_state.h"
 #include "client/default_browser.h"
 #include "client/feedback_job.h"
 #include "client/feedback_ui.h"
@@ -210,6 +212,24 @@ class MetricsClientIdSink final : public phi_framework::PhiStringSink {
   bool overflow_ = false;
 };
 
+// The framework's word for a status (phi_framework_api.h), which the state
+// was read from and the settings page gets.
+const char* ContentBlockingStatusName(ContentBlockingState::Status status) {
+  switch (status) {
+    case ContentBlockingState::Status::kActive:
+      return "active";
+    case ContentBlockingState::Status::kBuilding:
+      return "building";
+    case ContentBlockingState::Status::kDegraded:
+      return "degraded";
+    case ContentBlockingState::Status::kNoLists:
+      return "no_lists";
+    case ContentBlockingState::Status::kDisabled:
+      break;
+  }
+  return "disabled";
+}
+
 }  // namespace
 
 // The access state with the preferences behind it, and the ways it reaches
@@ -220,6 +240,7 @@ struct ClientDelegate::Account final
       public AccessGate,
       public OnboardingActions,
       public SettingsActions,
+      public ContentBlockingObserver,
       public AgentAutoviewSettings,
       public LinuxShellController::LoginBrowserListener {
   Account(ClientDelegate* owner, const std::string& user_data_dir)
@@ -711,6 +732,66 @@ struct ClientDelegate::Account final
       owner->auto_archive_->OnPreferenceChanged();
     }
     return true;
+  }
+  // Content blocking: the controller's model. Without a controller there is
+  // no settings window either.
+  std::optional<SettingsContentBlocking> ContentBlockingOf(
+      const std::string& profile) const override {
+    const ContentBlockingState* state =
+        owner->shell_ ? owner->shell_->content_blocking()->State(profile)
+                      : nullptr;
+    if (!state) {
+      return std::nullopt;
+    }
+    SettingsContentBlocking blocking{
+        .block_ads = state->block_ads,
+        .block_cookie_banners = state->block_cookie_banners,
+        .block_trackers = state->block_trackers,
+        .status = ContentBlockingStatusName(state->status),
+        .status_detail = state->status_detail,
+        .lists = {}};
+    for (const ContentBlockingList& list : state->lists) {
+      blocking.lists.push_back({.id = list.id,
+                                .category = list.category,
+                                .name = list.name,
+                                .custom = list.custom,
+                                .checked = list.checked,
+                                .available = list.available,
+                                .downloading = list.downloading,
+                                .last_error = list.last_error});
+    }
+    return blocking;
+  }
+  void RefreshContentBlocking(const std::string& profile) override {
+    if (owner->shell_) {
+      owner->shell_->content_blocking()->Refresh(profile);
+    }
+  }
+  void SetContentBlockingCategory(const std::string& profile,
+                                  ContentBlockingCategory category,
+                                  bool on) override {
+    if (owner->shell_) {
+      owner->shell_->content_blocking()->SetCategory(profile, category, on);
+    }
+  }
+  void SetContentBlockingList(const std::string& profile,
+                              const std::string& list_id,
+                              bool checked) override {
+    if (owner->shell_) {
+      owner->shell_->content_blocking()->SetList(profile, list_id, checked);
+    }
+  }
+  void DownloadContentBlockingList(const std::string& profile,
+                                   const std::string& list_id) override {
+    if (owner->shell_) {
+      owner->shell_->content_blocking()->DownloadLists(profile, {list_id});
+    }
+  }
+  // ContentBlockingObserver: the settings page alone shows it.
+  void OnContentBlockingStateChanged(const std::string&) override {
+    if (owner->settings_) {
+      owner->settings_->Refresh();
+    }
   }
   // The URL rules editor: the controller's store, and its
   // write that pushes the routing table again once it landed.
@@ -1516,6 +1597,48 @@ struct ClientDelegate::HistoryLink final : public HistoryBackend {
   ClientDelegate* const owner;
 };
 
+// The content blocking calls (phi_framework_api.h:2057-2078).
+struct ClientDelegate::ContentBlockingLink final
+    : public ContentBlockingBackend {
+  explicit ContentBlockingLink(ClientDelegate* owner) : owner(owner) {}
+  int64_t RequestContentBlockingSettings(
+      const std::string& profile_id) override {
+    return owner->framework_->RequestContentBlockingSettings(
+        profile_id.c_str());
+  }
+  int64_t SetContentBlockingCategory(const std::string& profile_id,
+                                     ContentBlockingCategory category,
+                                     bool enabled) override {
+    return owner->framework_->SetContentBlockingCategory(profile_id.c_str(),
+                                                         category, enabled);
+  }
+  int64_t SetContentBlockingList(const std::string& profile_id,
+                                 const std::string& list_id,
+                                 bool checked) override {
+    return owner->framework_->SetContentBlockingList(profile_id.c_str(),
+                                                     list_id.c_str(), checked);
+  }
+  int64_t AddContentBlockingCustomList(const std::string& profile_id,
+                                       const std::string& name,
+                                       const std::string& url,
+                                       const std::string& rules) override {
+    return owner->framework_->AddContentBlockingCustomList(
+        profile_id.c_str(), name.c_str(), url.c_str(), rules.c_str());
+  }
+  int64_t RemoveContentBlockingCustomList(const std::string& profile_id,
+                                          const std::string& list_id) override {
+    return owner->framework_->RemoveContentBlockingCustomList(
+        profile_id.c_str(), list_id.c_str());
+  }
+  int64_t DownloadContentBlockingLists(
+      const std::string& profile_id,
+      const std::string& list_ids_json) override {
+    return owner->framework_->DownloadContentBlockingLists(
+        profile_id.c_str(), list_ids_json.c_str());
+  }
+  ClientDelegate* const owner;
+};
+
 // The drive table's framework calls: the
 // take-backs go straight to the framework; the check is the shell host's
 // PostTask, as the reader channel's waits.
@@ -1817,6 +1940,13 @@ ClientDelegate::~ClientDelegate() {
   // Nor from the history calls that go with it.
   if (shell_ && history_backend()) {
     shell_->SetHistoryBackend(nullptr);
+  }
+  // Nor from the content blocking calls, of which it tells nobody from now on.
+  if (shell_) {
+    if (account_) {
+      shell_->content_blocking()->RemoveObserver(account_.get());
+    }
+    shell_->SetContentBlockingBackend(nullptr);
   }
   // Nor from the archive, which tells nobody from now on.
   if (archive_) {
@@ -2206,12 +2336,19 @@ void ClientDelegate::SetShell(LinuxShellController* shell) {
   }
   if (shell != shell_ && shell_) {
     shell_->SetPhiWindowActivation(nullptr);
+    if (account_) {
+      shell_->content_blocking()->RemoveObserver(account_.get());
+    }
+  }
+  if (shell != shell_ && shell && account_) {
+    shell->content_blocking()->AddObserver(account_.get());
   }
   shell_ = shell;
   if (shell_) {
     // The agent drives (null until the framework is ready).
     shell_->SetAgentDrives(drives_.get());
     shell_->SetHistoryBackend(history_backend());
+    shell_->SetContentBlockingBackend(content_blocking_backend());
     if (!archive_pages_link_) {
       archive_pages_link_ = std::make_unique<ArchivePagesLink>(this);
     }
@@ -2312,6 +2449,13 @@ void ClientDelegate::OnFrameworkReady(phi_framework::PhiFramework* framework,
     history_link_ = std::make_unique<HistoryLink>(this);
     if (shell_) {
       shell_->SetHistoryBackend(history_backend());
+    }
+  }
+  // The profiles' content blocking asks the framework.
+  if (framework && !content_blocking_link_) {
+    content_blocking_link_ = std::make_unique<ContentBlockingLink>(this);
+    if (shell_) {
+      shell_->SetContentBlockingBackend(content_blocking_backend());
     }
   }
   // The drive table: the framework reports
@@ -2443,6 +2587,7 @@ void ClientDelegate::OnFrameworkReady(phi_framework::PhiFramework* framework,
             std::make_unique<NicknameSave>(*nickname_link_, *avatar_http);
       }
       shell_->SetAccessGate(account_.get());
+      shell_->content_blocking()->AddObserver(account_.get());
       shell_->SetLoginBrowserListener(account_.get());
       // The fresh sign-in of the signed-in account: its own window, never
       // the onboarding's sign-in.
@@ -3178,6 +3323,25 @@ void ClientDelegate::OnHistoryChanged(const char* profile_id, int change) {
   if (shell_) {
     shell_->OnHistoryChanged(profile_id, change);
   }
+}
+
+void ClientDelegate::OnContentBlockingReply(int64_t request_id,
+                                            bool success,
+                                            const char* payload) {
+  if (shell_) {
+    shell_->OnContentBlockingReply(request_id, success, payload);
+  }
+}
+
+void ClientDelegate::OnContentBlockingChanged(const char* profile_id) {
+  if (shell_) {
+    shell_->OnContentBlockingChanged(profile_id);
+  }
+}
+
+ContentBlockingBackend* ClientDelegate::content_blocking_backend() {
+  return content_blocking_backend_override_ ? content_blocking_backend_override_
+                                            : content_blocking_link_.get();
 }
 
 HistoryBackend* ClientDelegate::history_backend() {

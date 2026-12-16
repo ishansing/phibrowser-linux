@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
+#include "client/content_blocking.h"
 #include "client/default_browser.h"
 #include "client/layout_mode.h"
 #include "client/peek.h"
@@ -466,6 +467,40 @@ class FakeSettingsActions final : public SettingsActions {
     archive[of] = minutes;
     return true;
   }
+  // Content blocking: the state of each profile that was read.
+  std::optional<SettingsContentBlocking> ContentBlockingOf(
+      const std::string& of) const override {
+    blocking_reads.push_back(of);
+    const auto it = blocking.find(of);
+    return it == blocking.end()
+               ? std::nullopt
+               : std::optional<SettingsContentBlocking>(it->second);
+  }
+  void RefreshContentBlocking(const std::string& of) override {
+    blocking_refreshes.push_back(of);
+  }
+  void SetContentBlockingCategory(const std::string& of,
+                                  ContentBlockingCategory category,
+                                  bool on) override {
+    const std::string name =
+        category == ContentBlockingCategory::kAds             ? "ads"
+        : category == ContentBlockingCategory::kCookieBanners ? "cookies"
+                                                              : "trackers";
+    calls.push_back("blocking:" + of + ":" + name + (on ? ":on" : ":off"));
+  }
+  void SetContentBlockingList(const std::string& of,
+                              const std::string& list_id,
+                              bool checked) override {
+    calls.push_back("blocking_list:" + of + ":" + list_id +
+                    (checked ? ":on" : ":off"));
+  }
+  void DownloadContentBlockingList(const std::string& of,
+                                   const std::string& list_id) override {
+    calls.push_back("blocking_download:" + of + ":" + list_id);
+  }
+  std::map<std::string, SettingsContentBlocking> blocking;
+  mutable std::vector<std::string> blocking_reads;
+  std::vector<std::string> blocking_refreshes;
   std::map<std::string, int> archive;
   bool archive_usable = true;
   bool archive_set_succeeds = true;
@@ -2168,6 +2203,108 @@ TEST_F(ArchiveSettingsTest, ARefusedSaveShowsTheOldValueAndTheError) {
   Post(shell, Archive("Default", "1440"));
   EXPECT_TRUE(Posted("archive_after", "1440")) << LastPost();
   EXPECT_EQ(Member(LastPost(), "archive_error"), "(absent)") << LastPost();
+}
+
+// --- Content blocking ------------------------------------------------------
+
+class ContentBlockingSettingsTest : public ProfileSettingsTest {
+ protected:
+  ContentBlockingSettingsTest() {
+    actions_.blocking["Profile 1"] = {
+        .block_ads = true,
+        .status = "active",
+        .status_detail = "",
+        .lists = {{"easylist", "ads", "", false, false, true, false, ""}}};
+  }
+  static std::string Ask(const std::string& type,
+                         const std::string& id,
+                         const std::string& text) {
+    return R"({"v":1,"type":"set_content_blocking_)" + type +
+           R"(","profile_id":")" + id + R"(","text":")" + text + "\"}";
+  }
+};
+
+TEST_F(ContentBlockingSettingsTest, TheStateCarriesTheCardProfilesAlone) {
+  const ShellId shell = Up();
+  // Nothing read of the card's profile yet; the other's is not shown.
+  EXPECT_EQ(Member(LastPost(), "content_blocking"), "(absent)") << LastPost();
+  EXPECT_EQ(actions_.blocking_reads, std::vector<std::string>{"Default"});
+  Post(shell, Show("Profile 1"));
+  EXPECT_TRUE(
+      Posted("content_blocking",
+             R"({"block_ads":true,"block_cookie_banners":false,)"
+             R"("block_trackers":false,"status":"active","status_detail":"",)"
+             R"("lists":[{"id":"easylist","category":"ads","name":"",)"
+             R"("custom":false,"checked":false,"available":true,)"
+             R"("downloading":false,"last_error":""}]})"))
+      << LastPost();
+}
+
+TEST_F(ContentBlockingSettingsTest, ShowingAProfileReadsItAgain) {
+  // Mac ContentBlockingSettingsSection.swift:22-31, :82-83.
+  const ShellId shell = Up();
+  EXPECT_TRUE(actions_.blocking_refreshes.empty());
+  Post(shell, Show("Profile 1"));
+  Post(shell, Show("Profile 9"));  // Not in the list.
+  EXPECT_EQ(actions_.blocking_refreshes, std::vector<std::string>{"Profile 1"});
+}
+
+TEST_F(ContentBlockingSettingsTest, EachMessageIsItsCallFromALaterTask) {
+  const ShellId shell = Up();
+  const struct {
+    std::string message;
+    std::string call;
+  } kAsks[] = {
+      {Ask("on", "Profile 1", "ads"), "blocking:Profile 1:ads:on"},
+      {Ask("on", "Profile 1", "cookie_banners"),
+       "blocking:Profile 1:cookies:on"},
+      {Ask("off", "Profile 1", "trackers"), "blocking:Profile 1:trackers:off"},
+      {Ask("list_on", "Profile 1", "easylist"),
+       "blocking_list:Profile 1:easylist:on"},
+      {Ask("list_off", "Profile 1", "easylist"),
+       "blocking_list:Profile 1:easylist:off"},
+      {Ask("download", "Profile 1", "easylist"),
+       "blocking_download:Profile 1:easylist"},
+  };
+  for (const auto& ask : kAsks) {
+    actions_.calls.clear();
+    window_.OnPageMessage(shell, ask.message.c_str());
+    EXPECT_TRUE(actions_.calls.empty()) << ask.message;
+    host_.RunTasks();
+    EXPECT_EQ(actions_.calls, std::vector<std::string>{ask.call});
+  }
+}
+
+TEST_F(ContentBlockingSettingsTest, WhatIsNotOfferedIsDropped) {
+  const ShellId shell = Up();
+  for (const char* type : {"on", "off"}) {
+    for (const char* bad : {"", "cookies", "Ads", "easylist"}) {
+      Post(shell, Ask(type, "Profile 1", bad));
+    }
+    Post(shell, Ask(type, "", "ads"));
+    Post(shell, Ask(type, "Profile 9", "ads"));
+  }
+  for (const char* type : {"list_on", "list_off", "download"}) {
+    Post(shell, Ask(type, "", "easylist"));
+    Post(shell, Ask(type, "Profile 1", ""));
+    Post(shell, Ask(type, "Profile 1", "unknown"));
+    Post(shell, Ask(type, "Default", "easylist"));  // No state read.
+    Post(shell, Ask(type, "Profile 9", "easylist"));
+  }
+  EXPECT_TRUE(actions_.calls.empty()) << actions_.calls.front();
+}
+
+TEST_F(ContentBlockingSettingsTest, AProfileGoneBeforeTheTaskIsLeftAlone) {
+  const ShellId shell = Up();
+  for (const char* type : {"on", "off"}) {
+    window_.OnPageMessage(shell, Ask(type, "Profile 1", "ads").c_str());
+  }
+  for (const char* type : {"list_on", "list_off", "download"}) {
+    window_.OnPageMessage(shell, Ask(type, "Profile 1", "easylist").c_str());
+  }
+  actions_.profiles.pop_back();
+  host_.RunTasks();
+  EXPECT_TRUE(actions_.calls.empty()) << actions_.calls.front();
 }
 
 // --- The download location --------------------------------------------------

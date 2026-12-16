@@ -1032,6 +1032,16 @@ bool ParseSettingsMessage(std::string_view json, SettingsMessage* message) {
        false, true},
       {"set_pin_scope", SettingsMessage::Type::kPinScope, true, false, true},
       {"set_archive_after", SettingsMessage::Type::kArchiveAfter, true, true},
+      {"set_content_blocking_on", SettingsMessage::Type::kContentBlockingOn,
+       true, true},
+      {"set_content_blocking_off", SettingsMessage::Type::kContentBlockingOff,
+       true, true},
+      {"set_content_blocking_list_on",
+       SettingsMessage::Type::kContentBlockingListOn, true, true},
+      {"set_content_blocking_list_off",
+       SettingsMessage::Type::kContentBlockingListOff, true, true},
+      {"set_content_blocking_download",
+       SettingsMessage::Type::kContentBlockingDownload, true, true},
       // The Sync pane.
       {"set_sync_pane_show", SettingsMessage::Type::kSyncPaneShow, false},
       {"set_sync_pane_hide", SettingsMessage::Type::kSyncPaneHide, false},
@@ -1477,6 +1487,28 @@ base::DictValue SyncMember(const SettingsSync& sync) {
   return member;
 }
 
+base::DictValue ContentBlockingMember(const SettingsContentBlocking& blocking) {
+  base::ListValue lists;
+  for (const SettingsContentBlockingList& list : blocking.lists) {
+    lists.Append(base::DictValue()
+                     .Set("id", list.id)
+                     .Set("category", list.category)
+                     .Set("name", list.name)
+                     .Set("custom", list.custom)
+                     .Set("checked", list.checked)
+                     .Set("available", list.available)
+                     .Set("downloading", list.downloading)
+                     .Set("last_error", list.last_error));
+  }
+  return base::DictValue()
+      .Set("block_ads", blocking.block_ads)
+      .Set("block_cookie_banners", blocking.block_cookie_banners)
+      .Set("block_trackers", blocking.block_trackers)
+      .Set("status", blocking.status)
+      .Set("status_detail", blocking.status_detail)
+      .Set("lists", std::move(lists));
+}
+
 }  // namespace
 
 std::string MakeSettingsState(const SettingsView& view) {
@@ -1540,6 +1572,10 @@ std::string MakeSettingsState(const SettingsView& view) {
   state.Set("engines", std::move(engines));
   if (view.archive_after) {
     state.Set("archive_after", *view.archive_after);
+  }
+  if (view.content_blocking) {
+    state.Set("content_blocking",
+              ContentBlockingMember(*view.content_blocking));
   }
   base::ListValue profiles;
   for (const ProfileEntry& profile : view.profiles) {

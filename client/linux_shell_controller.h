@@ -38,6 +38,7 @@
 #include "client/auto_archive.h"
 #include "client/bookmark_actions.h"
 #include "client/command_host.h"
+#include "client/content_blocking.h"
 #include "client/context_menus_ui.h"
 #include "client/default_browser.h"
 #include "client/downloads_page.h"
@@ -869,6 +870,17 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
   // PhiFrameworkDelegate::OnHistoryReply and OnHistoryChanged.
   void OnHistoryReply(int64_t request_id, int status, const char* payload);
   void OnHistoryChanged(const char* profile_id, int change);
+  // The profiles' content blocking as the client knows it
+  // (content_blocking.h); it asks nothing until somebody asks it.
+  ContentBlocking* content_blocking() { return &content_blocking_; }
+  // The framework's content blocking calls; null: none, every request fails.
+  // Not owned, outlives the controller or is reset first.
+  void SetContentBlockingBackend(ContentBlockingBackend* backend);
+  // PhiFrameworkDelegate::OnContentBlockingReply and OnContentBlockingChanged.
+  void OnContentBlockingReply(int64_t request_id,
+                              bool success,
+                              const char* payload);
+  void OnContentBlockingChanged(const char* profile_id);
   // What the History tabs' Archived Tabs pages read (archive_pages.h); null:
   // none. Not owned, outlives the controller or is reset first.
   void SetArchiveSource(ArchivePagesPort* source);
@@ -2676,6 +2688,8 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
   // channel for each panel history_tab_pages_ makes.
   class HistoryPanelLink;
   std::unique_ptr<HistoryPages> history_pages_;
+  ContentBlocking content_blocking_{
+      [this](std::function<void()> task) { PostClosure(0, std::move(task)); }};
   // The downloads page over each tab on the downloads route: its channel to
   // rule 60 and the client's profiles (DownloadsLink, in the .cc), and where
   // its file checks run (SetDownloadsOffUiThread). The channel goes before

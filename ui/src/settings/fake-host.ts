@@ -6,6 +6,7 @@ import {
   type AppearanceChoice,
   type LayoutMode,
   type ArchiveInterval,
+  type ContentBlockingCategory,
   type DataPage,
   type NewSpace,
   type NewTabBehaviour,
@@ -100,6 +101,17 @@ export class FakeSettingsHost implements SettingsHost {
   }
   setArchiveAfter(profileId: string, minutes: ArchiveInterval): void {
     this.calls.push(`setArchiveAfter:${String(minutes)}${suffix(profileId)}`);
+  }
+  setContentBlocking(profileId: string, category: ContentBlockingCategory, on: boolean): void {
+    this.calls.push(`setContentBlocking:${category}:${on ? 'on' : 'off'}${suffix(profileId)}`);
+  }
+  setContentBlockingList(profileId: string, listId: string, checked: boolean): void {
+    this.calls.push(
+      `setContentBlockingList:${listId}:${checked ? 'on' : 'off'}${suffix(profileId)}`,
+    );
+  }
+  downloadContentBlockingList(profileId: string, listId: string): void {
+    this.calls.push(`downloadContentBlockingList:${listId}${suffix(profileId)}`);
   }
   createProfile(name: string): void {
     this.calls.push(`createProfile:${name}`);

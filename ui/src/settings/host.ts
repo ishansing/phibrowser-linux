@@ -108,6 +108,52 @@ export type ArchiveInterval = 0 | 720 | 1440 | 4320 | 10080 | 43200;
 /** Every choice, in Mac's order (Interval.allCases). */
 export const ARCHIVE_INTERVALS: readonly ArchiveInterval[] = [0, 720, 1440, 4320, 10080, 43200];
 
+/** A switch of content blocking (Mac ContentBlockingCategory). */
+export type ContentBlockingCategory = 'ads' | 'cookie_banners' | 'trackers';
+
+/**
+ * What the profile's rule set does: in use, being built, not built
+ * (`statusDetail` says why), no switch on, or a switch on with none of its
+ * lists on disk.
+ */
+export type ContentBlockingStatus = 'active' | 'building' | 'degraded' | 'disabled' | 'no_lists';
+export const CONTENT_BLOCKING_STATUSES: readonly ContentBlockingStatus[] = [
+  'active',
+  'building',
+  'degraded',
+  'disabled',
+  'no_lists',
+];
+
+/** A filter list, as the framework has it. */
+export interface ContentBlockingList {
+  readonly id: string;
+  /** `ads`, `trackers`, `cookies`, `regional`, `phi` or `custom`. */
+  readonly category: string;
+  /** The user's name of a custom list; "" for a catalog list, which the page names by its id. */
+  readonly name: string;
+  readonly custom: boolean;
+  /** Its own tick, whatever the three switches say. */
+  readonly checked: boolean;
+  /** Its text is on disk. */
+  readonly available: boolean;
+  /** From the request on; false again when the download ended, failed or was not started. */
+  readonly downloading: boolean;
+  /** Why the last download failed; "" for no failure. */
+  readonly lastError: string;
+}
+
+/** A profile's content blocking (Mac ContentBlockingState, ContentBlockingSettings.swift). */
+export interface ContentBlockingState {
+  readonly blockAds: boolean;
+  readonly blockCookieBanners: boolean;
+  readonly blockTrackers: boolean;
+  readonly status: ContentBlockingStatus;
+  readonly statusDetail: string;
+  /** In the framework's order. */
+  readonly lists: readonly ContentBlockingList[];
+}
+
 /**
  * What the page knows of one profile's settings (its card's two rows, Mac
  * ProfileDetailSettingsView.swift:52-74).
@@ -641,6 +687,8 @@ export interface SettingsState {
   readonly archiveAfter: ArchiveInterval | null;
   /** Its store cannot be used, or the last choice of that profile was not saved. */
   readonly archiveError: boolean;
+  /** That profile's content blocking; null until the client has read it. */
+  readonly contentBlocking: ContentBlockingState | null;
   /** Every profile, in the framework's order. */
   readonly profiles: readonly ProfileSummary[];
   /** Every stored Space, in the Space strip's order. */
@@ -780,6 +828,15 @@ export interface SettingsHost {
   chooseFolder(profileId: string): void;
   /** A choice in `profileId`'s "Archive tabs after" (the client stores it and sends the state). */
   setArchiveAfter(profileId: string, minutes: ArchiveInterval): void;
+  /** A switch of `profileId`'s content blocking; the state that follows says whether it took. */
+  setContentBlocking(profileId: string, category: ContentBlockingCategory, on: boolean): void;
+  /** The tick of one of `profileId`'s filter lists. */
+  setContentBlockingList(profileId: string, listId: string, checked: boolean): void;
+  /**
+   * Downloads one filter list now. A state that shows it as downloading
+   * follows, and later one that does not, whatever came of it.
+   */
+  downloadContentBlockingList(profileId: string, listId: string): void;
   /** The create dialog's Create: a profile named `name` (trimmed here, checked again by the client). */
   createProfile(name: string): void;
   /** Return in a row's name field with a new, valid name (the client checks it again). */
@@ -962,6 +1019,7 @@ export const INITIAL_STATE: SettingsState = {
   downloadDir: '',
   archiveAfter: null,
   archiveError: false,
+  contentBlocking: null,
   profiles: [],
   spaces: [],
   defaultSpace: '',

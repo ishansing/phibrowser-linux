@@ -32,6 +32,7 @@ describe('parseSettingsState', () => {
       downloadDir: '/home/u/Downloads',
       archiveAfter: null,
       archiveError: false,
+      contentBlocking: null,
       profiles: [
         { id: 'Default', name: 'Person 1', isDefault: true, spaceCount: 2 },
         { id: 'P 1', name: 'Work', isDefault: false, spaceCount: 0 },
@@ -83,6 +84,7 @@ describe('parseSettingsState', () => {
       downloadDir: '',
       archiveAfter: null,
       archiveError: false,
+      contentBlocking: null,
       profiles: [],
       spaces: [],
       defaultSpace: '',
@@ -686,6 +688,47 @@ describe('encodeSettingsMessage', () => {
   });
 });
 
+describe('parseSettingsState, content_blocking', () => {
+  const parse = (member: string) =>
+    parseSettingsState(STATE(`,"content_blocking":${member}`))?.contentBlocking;
+
+  it('gives a missing or odd member its default and skips a list without an id', () => {
+    expect(
+      parse(
+        '{"block_ads":true,"block_trackers":"yes","status":"new","later":1,"lists":[' +
+          '{"id":"a","custom":1,"last_error":null,"later":true},{"name":"no id"},{"id":7},"b",null]}',
+      ),
+    ).toEqual({
+      blockAds: true,
+      blockCookieBanners: false,
+      blockTrackers: false,
+      status: 'disabled',
+      statusDetail: '',
+      lists: [
+        {
+          id: 'a',
+          category: '',
+          name: '',
+          custom: false,
+          checked: false,
+          available: false,
+          downloading: false,
+          lastError: '',
+        },
+      ],
+    });
+    expect(parse('{"status":"no_lists"}')).toMatchObject({ status: 'no_lists', lists: [] });
+    expect(parse('{"status":"building","lists":{}}')).toMatchObject({
+      status: 'building',
+      lists: [],
+    });
+  });
+
+  it('is none when it is no object, and the rest of the state stands', () => {
+    for (const odd of ['null', '[]', '"on"', '1']) expect(parse(odd)).toBeNull();
+  });
+});
+
 // The shared samples (protocol/fixtures); the client's side is
 // client/test/protocol_fixtures_unittest.cc.
 function fixtures(modules: Record<string, string>): Map<string, string> {
@@ -715,6 +758,8 @@ describe('the shared settings fixtures', () => {
   it('are the ones this test knows about, and no others', () => {
     expect([...TO_PAGE.keys()].sort()).toEqual([
       'state',
+      'state-content-blocking',
+      'state-content-blocking-degraded',
       'state-no-sign-in',
       'state-skill-failed',
       'state-sync',
@@ -749,6 +794,11 @@ describe('the shared settings fixtures', () => {
       'appearance',
       'archive-after',
       'close',
+      'content-blocking-download',
+      'content-blocking-list-off',
+      'content-blocking-list-on',
+      'content-blocking-off',
+      'content-blocking-on',
       'default-browser',
       'default-browser-check',
       'developer-mode',
@@ -849,6 +899,7 @@ describe('the shared settings fixtures', () => {
       downloadDir: '/home/user/Downloads',
       archiveAfter: 4320,
       archiveError: true,
+      contentBlocking: null,
       profiles: [
         { id: 'Default', name: 'Person 1', isDefault: true, spaceCount: 2 },
         { id: 'Profile 1', name: 'Work', isDefault: false, spaceCount: 0 },
@@ -1553,6 +1604,83 @@ describe('the shared settings fixtures', () => {
       ['sync-setup-finish', 'set_sync_setup_finish'],
     ] as const) {
       expect(sent({ type })).toEqual(sample(name));
+    }
+  });
+
+  it('read the content blocking of the card\u2019s profile', () => {
+    const list = {
+      name: '',
+      custom: false,
+      checked: false,
+      available: false,
+      downloading: false,
+      lastError: '',
+    };
+    expect(parseSettingsState(TO_PAGE.get('state-content-blocking')!)?.contentBlocking).toEqual({
+      blockAds: true,
+      blockCookieBanners: false,
+      blockTrackers: true,
+      status: 'active',
+      statusDetail: '',
+      lists: [
+        { ...list, id: 'easylist', category: 'ads', checked: true, downloading: true },
+        { ...list, id: 'easyprivacy', category: 'trackers', lastError: 'http 500' },
+        { ...list, id: 'easylist-cookie', category: 'cookies' },
+        {
+          ...list,
+          id: 'custom-1',
+          category: 'custom',
+          name: 'My rules',
+          custom: true,
+          checked: true,
+          available: true,
+        },
+      ],
+    });
+    expect(
+      parseSettingsState(TO_PAGE.get('state-content-blocking-degraded')!)?.contentBlocking,
+    ).toEqual({
+      blockAds: false,
+      blockCookieBanners: true,
+      blockTrackers: false,
+      status: 'degraded',
+      statusDetail: 'rules not compiled',
+      lists: [
+        { ...list, id: 'easylist-cookie', category: 'cookies', checked: true, available: true },
+      ],
+    });
+  });
+
+  it('are the content blocking messages the page sends', () => {
+    const messages: Record<string, SettingsPageMessage> = {
+      'content-blocking-on': {
+        type: 'set_content_blocking_on',
+        profile_id: 'Profile 1',
+        text: 'cookie_banners',
+      },
+      'content-blocking-off': {
+        type: 'set_content_blocking_off',
+        profile_id: 'Profile 1',
+        text: 'ads',
+      },
+      'content-blocking-list-on': {
+        type: 'set_content_blocking_list_on',
+        profile_id: 'Profile 1',
+        text: 'easylist',
+      },
+      'content-blocking-list-off': {
+        type: 'set_content_blocking_list_off',
+        profile_id: 'Profile 1',
+        text: 'custom-1',
+      },
+      'content-blocking-download': {
+        type: 'set_content_blocking_download',
+        profile_id: 'Profile 1',
+        text: 'easylist',
+      },
+    };
+    for (const [name, message] of Object.entries(messages)) {
+      expect(JSON.parse(encodeSettingsMessage(message))).toEqual(JSON.parse(TO_CLIENT.get(name)!));
     }
   });
 

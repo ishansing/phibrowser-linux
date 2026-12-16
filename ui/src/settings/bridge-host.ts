@@ -9,6 +9,7 @@ import {
   type LayoutMode,
   type PeekPanelSize,
   type ArchiveInterval,
+  type ContentBlockingCategory,
   type DataPage,
   type NewSpace,
   type NewTabBehaviour,
@@ -87,6 +88,27 @@ export class BridgeSettingsHost implements SettingsHost {
   }
   setArchiveAfter(profileId: string, minutes: ArchiveInterval): void {
     this.bridge.send({ type: 'set_archive_after', profile_id: profileId, text: String(minutes) });
+  }
+  setContentBlocking(profileId: string, category: ContentBlockingCategory, on: boolean): void {
+    this.bridge.send({
+      type: on ? 'set_content_blocking_on' : 'set_content_blocking_off',
+      profile_id: profileId,
+      text: category,
+    });
+  }
+  setContentBlockingList(profileId: string, listId: string, checked: boolean): void {
+    this.bridge.send({
+      type: checked ? 'set_content_blocking_list_on' : 'set_content_blocking_list_off',
+      profile_id: profileId,
+      text: listId,
+    });
+  }
+  downloadContentBlockingList(profileId: string, listId: string): void {
+    this.bridge.send({
+      type: 'set_content_blocking_download',
+      profile_id: profileId,
+      text: listId,
+    });
   }
   createProfile(name: string): void {
     this.bridge.send({ type: 'set_profile_create', text: name });

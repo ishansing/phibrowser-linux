@@ -3,11 +3,15 @@
 
 import {
   ARCHIVE_INTERVALS,
+  CONTENT_BLOCKING_STATUSES,
   PIN_SCOPES,
   type AccountKind,
   type AppearanceChoice,
   type PeekPanelSize,
   type AgentProfile,
+  type ContentBlockingCategory,
+  type ContentBlockingList,
+  type ContentBlockingState,
   type DataPage,
   type DefaultBrowserStatus,
   type DeleteFailure,
@@ -782,6 +786,20 @@ export type SettingsPageMessage =
   | { readonly type: 'set_default_browser_check' }
   | { readonly type: 'set_folder'; readonly profile_id: string }
   | { readonly type: 'set_archive_after'; readonly profile_id: string; readonly text: string }
+  | {
+      readonly type: 'set_content_blocking_on' | 'set_content_blocking_off';
+      readonly profile_id: string;
+      readonly text: ContentBlockingCategory;
+    }
+  | {
+      // `text`: the id of a filter list.
+      readonly type:
+        | 'set_content_blocking_list_on'
+        | 'set_content_blocking_list_off'
+        | 'set_content_blocking_download';
+      readonly profile_id: string;
+      readonly text: string;
+    }
   | { readonly type: 'set_profile_show'; readonly profile_id: string }
   | { readonly type: 'set_profile_hide'; readonly profile_id: string }
   | { readonly type: 'set_profile_create'; readonly text: string }
@@ -968,6 +986,38 @@ function spaceCreateOf(raw: unknown): SpaceCreateAnswer | undefined {
   return typeof request === 'string' && request !== '' && typeof ok === 'boolean'
     ? { request, ok }
     : undefined;
+}
+
+/**
+ * "content_blocking": null when absent or no object. A member that is missing
+ * or of another type has its default, a list without an id is skipped: one
+ * odd list takes neither the others nor the rest of the state away.
+ */
+function contentBlockingOf(raw: unknown): ContentBlockingState | null {
+  if (!isRecord(raw)) return null;
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  const lists: ContentBlockingList[] = [];
+  for (const item of Array.isArray(raw['lists']) ? (raw['lists'] as unknown[]) : []) {
+    if (!isRecord(item) || typeof item['id'] !== 'string') continue;
+    lists.push({
+      id: item['id'],
+      category: text(item['category']),
+      name: text(item['name']),
+      custom: item['custom'] === true,
+      checked: item['checked'] === true,
+      available: item['available'] === true,
+      downloading: item['downloading'] === true,
+      lastError: text(item['last_error']),
+    });
+  }
+  return {
+    blockAds: raw['block_ads'] === true,
+    blockCookieBanners: raw['block_cookie_banners'] === true,
+    blockTrackers: raw['block_trackers'] === true,
+    status: CONTENT_BLOCKING_STATUSES.find((status) => status === raw['status']) ?? 'disabled',
+    statusDetail: text(raw['status_detail']),
+    lists,
+  };
 }
 
 /** "url_rules": the rules in order; undefined for anything else. */
@@ -1262,6 +1312,7 @@ export function parseSettingsState(raw: unknown): SettingsState | null {
     downloadDir,
     archiveAfter,
     archiveError,
+    contentBlocking: contentBlockingOf(value['content_blocking']),
     profiles,
     spaces,
     defaultSpace,

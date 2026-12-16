@@ -74,6 +74,7 @@
 #include "client/test/data_core_test_dir.h"
 #include "client/test/fake_auth.h"
 #include "client/test/fake_command_host.h"
+#include "client/test/fake_content_blocking_backend.h"
 #include "client/test/fake_downloads_source.h"
 #include "client/test/fake_history_backend.h"
 #include "client/test/fake_overlay_port.h"
@@ -263,6 +264,7 @@ class DelegateAccessTest : public testing::Test {
     shell_.SetDownloadsSource(&downloads_);
     delegate_.SetFrameworkPortForTest(&port_);
     delegate_.SetInstanceHostForTest(&instances_);
+    delegate_.SetContentBlockingBackendForTest(&content_blocking_);
   }
   void TearDown() override {
     host_.RunTasks();
@@ -301,6 +303,7 @@ class DelegateAccessTest : public testing::Test {
   fs::path root_;
   FakeShellHost host_;
   FakeInstanceHost instances_;
+  FakeContentBlockingBackend content_blocking_;
   LinuxShellController shell_;
   ClientDelegate delegate_;
   FrameworkDriver framework_{&shell_, &host_};
@@ -604,6 +607,136 @@ TEST_F(ProfilesPaneTest, TheStateListsTheFrameworksProfileWithItsSpaceCount) {
                      R"("spaces":1}])",
                      Member(Last(), "profiles")))
       << Last();
+}
+
+// The settings window and the content blocking model, joined: what the page
+// asks reaches the framework, and what the framework says reaches the page.
+class ContentBlockingPaneTest : public ProfilesPaneTest {
+ protected:
+  using Calls = std::vector<FakeContentBlockingBackend::Call>;
+
+  static std::string Ask(const std::string& type, const std::string& text) {
+    return R"({"v":1,"type":"set_content_blocking_)" + type +
+           R"(","profile_id":"Default","text":")" + text + "\"}";
+  }
+  // The framework's answer to the last request made of it.
+  void Answer(const char* payload, bool success = true) {
+    delegate_.OnContentBlockingReply(content_blocking_.next_id - 1, success,
+                                     payload);
+  }
+  // The window open, with the list "easylist" known and not on disk.
+  void OpenWithAList() {
+    Start();
+    OpenSettings();
+    Answer(kMissing);
+    content_blocking_.calls.clear();
+  }
+  // Member `key` of the one list of the last state.
+  std::string ListMember(std::string_view key) const {
+    return Member(Item(Member(Last(), "content_blocking"), "lists", "easylist"),
+                  key);
+  }
+
+  static constexpr char kMissing[] =
+      R"({"status":"disabled","lists":[{"id":"easylist","category":"ads",)"
+      R"("lastError":"http 500"}]})";
+};
+
+TEST_F(ContentBlockingPaneTest, TheStateFollowsWhatTheFrameworkSays) {
+  Start();
+  EXPECT_EQ(content_blocking_.calls, Calls());
+  OpenSettings();
+  EXPECT_EQ(content_blocking_.calls, (Calls{{"read", "Default"}}));
+  EXPECT_EQ(Member(Last(), "content_blocking"), "(absent)") << Last();
+  Answer(R"({"blockAds":true,"blockCookieBanners":true,"blockTrackers":true,)"
+         R"("status":"no_lists","statusDetail":"why","generationId":3,)"
+         R"("lists":[{"id":"custom-1","category":"custom","name":"Mine",)"
+         R"("custom":true,"checked":true,"available":true,"downloading":true,)"
+         R"("lastError":"late"}]})");
+  EXPECT_TRUE(JsonEq(R"({"block_ads":true,"block_cookie_banners":true,)"
+                     R"("block_trackers":true,"status":"no_lists",)"
+                     R"("status_detail":"why","lists":[{"id":"custom-1",)"
+                     R"("category":"custom","name":"Mine","custom":true,)"
+                     R"("checked":true,"available":true,"downloading":true,)"
+                     R"("last_error":"late"}]})",
+                     Member(Last(), "content_blocking")))
+      << Last();
+  for (const char* status : {"active", "building", "degraded", "disabled"}) {
+    delegate_.OnContentBlockingChanged("Default");
+    Answer((std::string(R"({"status":")") + status + "\"}").c_str());
+    EXPECT_TRUE(JsonEq(std::string("\"") + status + "\"",
+                       Member(Member(Last(), "content_blocking"), "status")))
+        << Last();
+  }
+}
+
+TEST_F(ContentBlockingPaneTest, WhatThePageAsksReachesTheFramework) {
+  OpenWithAList();
+  Send(R"({"v":1,"type":"set_profile_show","profile_id":"Default"})");
+  Answer(kMissing);
+  Send(Ask("on", "ads"));
+  Send(Ask("off", "cookie_banners"));
+  Send(Ask("on", "trackers"));
+  Send(Ask("list_on", "easylist"));
+  Send(Ask("list_off", "easylist"));
+  Send(Ask("download", "easylist"));
+  EXPECT_EQ(content_blocking_.calls,
+            (Calls{{"read", "Default"},
+                   {"category", "Default", "ads", "on"},
+                   {"category", "Default", "cookie banners", "off"},
+                   {"category", "Default", "trackers", "on"},
+                   {"list", "Default", "easylist", "on"},
+                   {"list", "Default", "easylist", "off"},
+                   {"download", "Default", R"(["easylist"])"}}));
+  Answer("");  // The download ends with it.
+  Answer(kMissing);
+}
+
+// Done's wait: the page is told that the download began and, though the
+// framework skipped it and its state is as before, that it ended.
+TEST_F(ContentBlockingPaneTest, ADownloadThatIsSkippedBeginsAndEndsOnThePage) {
+  OpenWithAList();
+  Send(Ask("download", "easylist"));
+  EXPECT_TRUE(JsonEq("true", ListMember("downloading"))) << Last();
+  EXPECT_TRUE(JsonEq(R"("")", ListMember("last_error"))) << Last();
+  Answer("");
+  settings_.Refresh();  // A state sent for another reason ends no wait.
+  EXPECT_TRUE(JsonEq("true", ListMember("downloading"))) << Last();
+  Answer(kMissing);
+  EXPECT_TRUE(JsonEq("false", ListMember("downloading"))) << Last();
+  EXPECT_TRUE(JsonEq(R"("http 500")", ListMember("last_error"))) << Last();
+}
+
+// The window goes while a download runs: its end reaches no page, and the
+// next window shows what the framework says then.
+TEST_F(ContentBlockingPaneTest, AWindowClosedDuringADownloadWaitsForNothing) {
+  OpenWithAList();
+  Send(Ask("download", "easylist"));
+  settings_.Close();
+  const size_t before = host_.posts.size();
+  Answer("");
+  Answer(kMissing);
+  EXPECT_EQ(host_.posts.size(), before);
+  OpenSettings();
+  EXPECT_TRUE(JsonEq("false", ListMember("downloading"))) << Last();
+  EXPECT_TRUE(JsonEq(R"("http 500")", ListMember("last_error"))) << Last();
+}
+
+// A controller taken away tells the settings window nothing any more; one
+// given back does, once per change.
+TEST_F(ContentBlockingPaneTest, OnlyTheDelegatesControllerIsFollowed) {
+  OpenWithAList();
+  const auto posts = [this] { return host_.posts.size(); };
+  delegate_.SetShell(nullptr);
+  size_t before = posts();
+  shell_.content_blocking()->Refresh("Default");
+  shell_.OnContentBlockingReply(content_blocking_.next_id - 1, true, "{}");
+  EXPECT_EQ(posts(), before);
+  delegate_.SetShell(&shell_);
+  shell_.content_blocking()->Refresh("Default");
+  before = posts();
+  Answer(kMissing);
+  EXPECT_EQ(posts(), before + 1);
 }
 
 TEST_F(ProfilesPaneTest, AProfileCreatedLaterAppearsInTheOpenWindow) {

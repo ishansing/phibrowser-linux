@@ -47,6 +47,7 @@ class DefaultBrowser;
 class FreshSignInOpener;
 class LinkOpener;
 class FrameworkTabBackend;
+class ContentBlockingBackend;
 class HistoryBackend;
 class OnboardingWindow;
 class AboutWindow;
@@ -258,6 +259,10 @@ class ClientDelegate : public phi_framework::PhiFrameworkDelegate,
   void SetHistoryBackendForTest(HistoryBackend* backend) {
     history_backend_override_ = backend;
   }
+  // For a unit test: the framework's content blocking calls.
+  void SetContentBlockingBackendForTest(ContentBlockingBackend* backend) {
+    content_blocking_backend_override_ = backend;
+  }
   // The wall clock (ms since 1970) the archive store's times come from;
   // the system's by default.
   void SetWallClockForTest(std::function<int64_t()> clock) {
@@ -343,6 +348,12 @@ class ClientDelegate : public phi_framework::PhiFrameworkDelegate,
                       int status,
                       const char* payload) override;
   void OnHistoryChanged(const char* profile_id, int change) override;
+  // The answers to the client's content blocking requests and the change
+  // notices (phi_framework_api.h:749-765), for the shell controller's model.
+  void OnContentBlockingReply(int64_t request_id,
+                              bool success,
+                              const char* payload) override;
+  void OnContentBlockingChanged(const char* profile_id) override;
   // The user opened `tab_id` from a link of `opener_tab_id`.
   void OnUserOpenedLinkTab(int64_t window_id,
                            int64_t tab_id,
@@ -428,6 +439,7 @@ class ClientDelegate : public phi_framework::PhiFrameworkDelegate,
   struct ReaderLink;
   struct DriveLink;
   struct HistoryLink;
+  struct ContentBlockingLink;
   struct ArchiveLink;
   struct ArchivePagesLink;
   struct ArchiveRestoreLink;
@@ -631,6 +643,11 @@ class ClientDelegate : public phi_framework::PhiFrameworkDelegate,
   HistoryBackend* history_backend();
   HistoryBackend* history_backend_override_ = nullptr;
   std::unique_ptr<HistoryLink> history_link_;
+  // The framework's content blocking calls, given to the shell as the
+  // History pages' are.
+  ContentBlockingBackend* content_blocking_backend();
+  ContentBlockingBackend* content_blocking_backend_override_ = nullptr;
+  std::unique_ptr<ContentBlockingLink> content_blocking_link_;
   // The drive table; its link first, which it uses.
   AgentDriveTablePort* drive_port_override_ = nullptr;
   std::unique_ptr<DriveLink> drive_link_;

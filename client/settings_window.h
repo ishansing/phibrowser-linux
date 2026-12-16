@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
+#include "client/content_blocking.h"
 #include "client/default_browser.h"
 #include "client/layout_mode.h"
 #include "client/one_shell.h"
@@ -82,6 +83,23 @@ class SettingsActions : public SyncPaneActions {
       const std::string& profile) const = 0;
   virtual bool SetArchiveAfterMinutes(const std::string& profile,
                                       int minutes) = 0;
+  // `profile`'s content blocking as the client has it, nullopt before its
+  // first read, which asking starts; every change of it sends the state again.
+  virtual std::optional<SettingsContentBlocking> ContentBlockingOf(
+      const std::string& profile) const = 0;
+  // Reads it from the framework again.
+  virtual void RefreshContentBlocking(const std::string& profile) = 0;
+  // The user's changes. What comes of each is in the state read after it; a
+  // refusal shows as the old value (Mac ContentBlockingSettings.swift:
+  // 307-347).
+  virtual void SetContentBlockingCategory(const std::string& profile,
+                                          ContentBlockingCategory category,
+                                          bool on) = 0;
+  virtual void SetContentBlockingList(const std::string& profile,
+                                      const std::string& list_id,
+                                      bool checked) = 0;
+  virtual void DownloadContentBlockingList(const std::string& profile,
+                                           const std::string& list_id) = 0;
   // Every profile the framework knows, with the number of Spaces bound to
   // each (the Profiles pane, Mac ProfilesSettingsView.swift:170-190).
   virtual std::vector<ProfileEntry> Profiles() const = 0;
@@ -390,6 +408,11 @@ class SettingsWindow {
     kSpaceTheme,
     kPinScope,
     kArchiveAfter,
+    kContentBlockingOn,
+    kContentBlockingOff,
+    kContentBlockingListOn,
+    kContentBlockingListOff,
+    kContentBlockingDownload,
     kSaveUrlRules,
     kSyncPaneShow,
     kSyncPaneHide,
@@ -456,6 +479,10 @@ class SettingsWindow {
   // True when the client's list has this profile: the only ids a request of
   // the page may name.
   bool Listed(const std::string& profile) const;
+  // True when `list_id` is a filter list in the content blocking state the
+  // client has of this listed profile.
+  bool HasFilterList(const std::string& profile,
+                     const std::string& list_id) const;
   // True when a Space uses this listed profile (the count the Profiles list
   // shows; Mac ProfileDetailSettingsView.swift:44-50): its data pages need a
   // Browser, and only a Space can hold one.

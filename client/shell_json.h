@@ -583,6 +583,12 @@ std::string MakeOnboardingState(const OnboardingView& view);
 //                  "Archive tabs after" choice of that profile's card:
 //                  "0" (Off), "720", "1440", "4320",
 //                  "10080" or "43200"
+//   set_content_blocking_on, set_content_blocking_off: profile_id (not
+//                  empty) and text "ads", "cookie_banners" or "trackers":
+//                  that switch of the profile's content blocking
+//   set_content_blocking_list_on, set_content_blocking_list_off,
+//   set_content_blocking_download: profile_id (not empty) and text, the id of
+//                  a filter list: its tick, or its download now
 //   set_sync_request_approve: request_id (1 to 128 bytes, the core's
 //                  bound) and verification_code (1 to 64 bytes), the code
 //                  the row showed
@@ -654,6 +660,11 @@ struct SettingsMessage {
     kCreateSpace,
     kPinScope,
     kArchiveAfter,
+    kContentBlockingOn,
+    kContentBlockingOff,
+    kContentBlockingListOn,
+    kContentBlockingListOff,
+    kContentBlockingDownload,
     // The Sync pane: mounted (and the window's
     // focus while it is), unmounted, and its buttons.
     kSyncPaneShow,
@@ -724,7 +735,8 @@ struct SettingsMessage {
   Type type = Type::kClose;
   std::string text;
   // kEngine, kOpenPage, kChooseFolder, kRenameProfile, kDeleteProfile,
-  // kShowProfile, kHideProfile, kAgentProfile, kSpaceProfile, kArchiveAfter.
+  // kShowProfile, kHideProfile, kAgentProfile, kSpaceProfile, kArchiveAfter,
+  // kContentBlocking*.
   std::string profile_id;
   // kSpaceIcon, kSpaceTheme, kRenameSpace, kDeleteSpace, kSpaceProfile,
   // kPinScope.
@@ -829,6 +841,27 @@ struct SettingsSync {
 
   bool operator==(const SettingsSync&) const = default;
 };
+// A filter list of the profile's content blocking.
+struct SettingsContentBlockingList {
+  std::string id;
+  std::string category;
+  std::string name;  // "" for a catalog list: the page names it by its id.
+  bool custom = false;
+  bool checked = false;
+  bool available = false;  // On disk.
+  bool downloading = false;
+  std::string last_error;  // "" for none.
+};
+// Member "content_blocking": the three switches and the lists as the
+// framework has them (phi_framework_api.h RequestContentBlockingSettings).
+struct SettingsContentBlocking {
+  bool block_ads = false;
+  bool block_cookie_banners = false;
+  bool block_trackers = false;
+  std::string status;  // The framework's word.
+  std::string status_detail;
+  std::vector<SettingsContentBlockingList> lists;
+};
 struct SettingsView {
   bool signed_in = false;  // "account": "signedIn" or "guest"
   // "sign_in_supported": false, left out while the build can sign in.
@@ -858,6 +891,8 @@ struct SettingsView {
   // TabArchiveSettingsView.swift:44, :95-97).
   std::optional<int> archive_after;
   bool archive_error = false;
+  // "content_blocking": the profile's; left out until it was read.
+  std::optional<SettingsContentBlocking> content_blocking;
   // "profiles": every profile the framework lists, with the number of Spaces
   // bound to it and the default's flag; the page shows them as they are.
   std::vector<ProfileEntry> profiles;

@@ -2457,6 +2457,8 @@ TEST(OnboardingFixturesTest, ThePageFixturesAreRead) {
 
 TEST(SettingsFixturesTest, TheFixturesAreTheOnesThisTestKnows) {
   EXPECT_EQ((std::set<std::string>{"state",
+                                   "state-content-blocking",
+                                   "state-content-blocking-degraded",
                                    "state-no-sign-in",
                                    "state-skill-failed",
                                    "state-sync",
@@ -2490,6 +2492,11 @@ TEST(SettingsFixturesTest, TheFixturesAreTheOnesThisTestKnows) {
                                    "appearance",
                                    "archive-after",
                                    "close",
+                                   "content-blocking-download",
+                                   "content-blocking-list-off",
+                                   "content-blocking-list-on",
+                                   "content-blocking-off",
+                                   "content-blocking-on",
                                    "default-browser",
                                    "default-browser-check",
                                    "developer-mode",
@@ -2626,6 +2633,66 @@ TEST(SettingsFixturesTest, TheStateIsTheFixture) {
   view.skill_installed = {"Claude Code", "Codex"};
   EXPECT_TRUE(JsonEq(LoadCompact("client-to-settings", "state"),
                      MakeSettingsState(view)));
+}
+
+// The content blocking of the card's profile: a catalog list being
+// downloaded, one whose download failed, one never asked for, and a custom
+// list, which alone has a name.
+TEST(SettingsFixturesTest, TheContentBlockingStateIsTheFixture) {
+  SettingsView view;
+  view.settings_profile = "Profile 1";
+  // id, category, name, custom, checked, available, downloading, last_error.
+  view.content_blocking = SettingsContentBlocking{
+      .block_ads = true,
+      .block_trackers = true,
+      .status = "active",
+      .status_detail = "",
+      .lists = {
+          {"easylist", "ads", "", false, true, false, true, ""},
+          {"easyprivacy", "trackers", "", false, false, false, false,
+           "http 500"},
+          {"easylist-cookie", "cookies", "", false, false, false, false, ""},
+          {"custom-1", "custom", "My rules", true, true, true, false, ""}}};
+  EXPECT_TRUE(
+      JsonEq(LoadCompact("client-to-settings", "state-content-blocking"),
+             MakeSettingsState(view)));
+  view.content_blocking =
+      SettingsContentBlocking{.block_cookie_banners = true,
+                              .status = "degraded",
+                              .status_detail = "rules not compiled",
+                              .lists = {{"easylist-cookie", "cookies", "",
+                                         false, true, true, false, ""}}};
+  EXPECT_TRUE(JsonEq(
+      LoadCompact("client-to-settings", "state-content-blocking-degraded"),
+      MakeSettingsState(view)));
+}
+
+TEST(SettingsFixturesTest, TheContentBlockingMessagesAreRead) {
+  const struct {
+    const char* fixture;
+    SettingsMessage::Type type;
+    const char* text;
+  } kMessages[] = {
+      {"content-blocking-on", SettingsMessage::Type::kContentBlockingOn,
+       "cookie_banners"},
+      {"content-blocking-off", SettingsMessage::Type::kContentBlockingOff,
+       "ads"},
+      {"content-blocking-list-on",
+       SettingsMessage::Type::kContentBlockingListOn, "easylist"},
+      {"content-blocking-list-off",
+       SettingsMessage::Type::kContentBlockingListOff, "custom-1"},
+      {"content-blocking-download",
+       SettingsMessage::Type::kContentBlockingDownload, "easylist"},
+  };
+  for (const auto& expected : kMessages) {
+    SettingsMessage message;
+    ASSERT_TRUE(ParseSettingsMessage(
+        LoadCompact("settings-to-client", expected.fixture), &message))
+        << expected.fixture;
+    EXPECT_EQ(message.type, expected.type) << expected.fixture;
+    EXPECT_EQ(message.profile_id, "Profile 1") << expected.fixture;
+    EXPECT_EQ(message.text, expected.text) << expected.fixture;
+  }
 }
 
 // A build without sign-in says so, and the page then shows no account card

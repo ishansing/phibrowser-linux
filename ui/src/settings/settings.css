@@ -1754,7 +1754,15 @@ body {
   padding: 8px 12px;
 }
 
-.rule-set-row + .rule-set-row {
+/* Add Filter, at the end of the custom lists' card (:142-149). */
+.rule-set-add {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 12px;
+}
+
+.rule-set-row + .rule-set-row,
+.rule-set-row + .rule-set-add {
   border-top: 1px solid var(--line);
 }
 
@@ -1779,7 +1787,7 @@ body {
   white-space: nowrap;
 }
 
-/* The download and info buttons: a glyph without a frame (:299-304, :322-328). */
+/* The download, remove and info buttons: a glyph without a frame (:299-328). */
 .rule-set-glyph {
   display: flex;
   padding: 0;
@@ -1866,4 +1874,85 @@ body {
    (ContentBlockingRuleSetSheet.swift:155-163). */
 .rule-set-update {
   margin-right: auto;
+}
+
+/*
+ * The form "Custom filter" over the sheet
+ * (Mac ContentBlockingCustomFilterSheet.swift:54-130): 440 wide with 24
+ * inside, its parts 14 apart, each label 6 above its field.
+ */
+.dialog.custom-filter-dialog {
+  display: flex;
+  box-sizing: border-box;
+  width: 440px;
+  max-height: calc(100% - 16px);
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  overflow-y: auto;
+  text-align: left;
+}
+
+/* A segmented control: two equal parts, the chosen one raised. */
+.custom-filter-kinds {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--line);
+}
+
+.custom-filter-kinds label {
+  position: relative;
+  flex: 1;
+  padding: 2px 10px;
+  border-radius: 5px;
+  text-align: center;
+}
+
+.custom-filter-kinds label:has(:checked) {
+  background: var(--card-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+}
+
+.custom-filter-kinds label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The whole segment is pressed; the radio button itself is not seen. */
+.custom-filter-kinds input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+}
+
+.custom-filter-field {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.custom-filter-rules textarea {
+  min-height: 160px;
+  padding: 8px;
+  font-family: monospace;
+  font-size: 12px;
+  resize: none;
+}
+
+.custom-filter-error {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  color: var(--danger);
+}
+
+.custom-filter-foot {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
 }

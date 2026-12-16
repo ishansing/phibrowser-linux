@@ -3,8 +3,8 @@
 
 // Content blocking in a profile's card. The expectations are Mac's
 // ContentBlockingSettingsSection.swift (S), ContentBlockingRuleSetSheet.swift
-// (R) and ContentBlockingListInfoPopover.swift (P), and Windows'
-// phi_content_blocking_window.cc where Mac is silent.
+// (R), ContentBlockingListInfoPopover.swift (P) and ContentBlockingSettings.swift
+// (B), and Windows' phi_content_blocking_window.cc where Mac is silent.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { pinDateLocaleForTesting } from '../shared/i18n/format';
@@ -177,7 +177,7 @@ describe('a switch (S:146-197)', () => {
     expect(SWITCHES.map(isOn)).toEqual([false, false, false]);
   });
 
-  it('is turned off, once for a state, when it is left with nothing usable (S:92-98)', () => {
+  it('is turned off when it is left with nothing usable (S:92-98)', () => {
     const host = general({ ...READY, blockAds: true });
     expect(host.calls).toEqual([]);
     say(host, { contentBlocking: blocking({ blockAds: true, blockTrackers: true }) });
@@ -187,6 +187,51 @@ describe('a switch (S:146-197)', () => {
     ]);
     say(host, { contentBlocking: blocking() });
     expect(host.calls).toHaveLength(2);
+  });
+
+  it('is not turned off again by the same state, as after a refused write', () => {
+    const left = { blockAds: true, blockTrackers: true };
+    const host = general(blocking({ blockAds: true }));
+    const ads = 'setContentBlocking:ads:off@Default';
+    const trackers = 'setContentBlocking:trackers:off@Default';
+    expect(host.calls).toEqual([ads]);
+    say(host, { contentBlocking: blocking({ blockAds: true }) });
+    say(host, { contentBlocking: null });
+    say(host, { contentBlocking: blocking({ blockAds: true }) });
+    expect(host.calls).toEqual([ads]);
+    // Each switch has its own one time.
+    say(host, { contentBlocking: blocking(left) });
+    say(host, { contentBlocking: blocking(left) });
+    expect(host.calls).toEqual([ads, trackers]);
+  });
+
+  it('is turned off again when it was off and is on again with nothing usable', () => {
+    const host = general(blocking({ blockAds: true }));
+    say(host, { contentBlocking: blocking() });
+    expect(host.calls).toEqual(['setContentBlocking:ads:off@Default']);
+    say(host, { contentBlocking: blocking({ blockAds: true }) });
+    say(host, { contentBlocking: blocking({ blockAds: true }) });
+    expect(host.calls).toEqual([
+      'setContentBlocking:ads:off@Default',
+      'setContentBlocking:ads:off@Default',
+    ]);
+  });
+
+  it('is turned off in each profile\u2019s card', () => {
+    const left = blocking({ blockAds: true });
+    const host = new FakeSettingsHost({
+      settingsProfile: 'Default',
+      profiles: PROFILES,
+      contentBlocking: left,
+    });
+    render(<SettingsApp host={host} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Profiles' }));
+    fireEvent.click(screen.getByRole('option', { name: /Work/ }));
+    say(host, { settingsProfile: 'Work', contentBlocking: blocking({ blockAds: true }) });
+    expect(host.calls.filter((call) => call.startsWith('setContentBlocking:'))).toEqual([
+      'setContentBlocking:ads:off@Default',
+      'setContentBlocking:ads:off@Work',
+    ]);
   });
 
   it('never shows or answers another profile\u2019s state', () => {
@@ -270,7 +315,6 @@ describe('the rule set sheet (R:80-206)', () => {
       'EasyListNot downloaded yet',
       'AdGuard German (Deutsch)Not downloaded yet',
     ]);
-    expect(screen.queryByText(CUSTOM)).toBeNull();
     say(host, {
       contentBlocking: blocking({
         lists: [{ ...EASY, ...USABLE }, GERMAN, { ...MINE, lastError: 'HTTP 404' }],
@@ -669,6 +713,75 @@ describe('the rule set sheet (R:80-206)', () => {
       fireEvent.pointerDown(screen.getByRole('heading', { name: 'Rule sets for blocking ads' }));
       expect(details('EasyList')).toBeNull();
       expect(sheet()).not.toBeNull();
+    });
+  });
+
+  describe('the custom lists (R:129-151)', () => {
+    const REMOVE = 'Remove this filter';
+    const removal = (name: string) =>
+      screen.getByRole<HTMLButtonElement>('button', { name: REMOVE, description: name });
+    const TYPED = list('custom-2', 'custom', { name: 'Typed', ...USABLE });
+
+    it('have their heading and Add Filter with no list too, once the state is read', () => {
+      const host = general(blocking());
+      fireEvent.click(ruleSets('Block ads'));
+      expect(screen.getByRole('heading', { name: CUSTOM })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Add Filter\u2026' })).toBeTruthy();
+      say(host, { contentBlocking: null });
+      expect(screen.queryByText(CUSTOM)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add Filter\u2026' })).toBeNull();
+    });
+
+    it('can be removed, the catalog\u2019s and a downloading one cannot (R:244-248)', () => {
+      const host = general(blocking({ lists: [{ ...EASY, ...USABLE }, MINE, TYPED] }));
+      fireEvent.click(ruleSets('Block ads'));
+      expect(screen.getAllByRole('button', { name: REMOVE })).toEqual([
+        removal('Mine'),
+        removal('Typed'),
+      ]);
+      expect(removal('Mine').title).toBe(REMOVE);
+      say(host, { contentBlocking: blocking({ lists: [downloading(MINE), TYPED] }) });
+      expect(screen.getAllByRole('button', { name: REMOVE })).toEqual([removal('Typed')]);
+    });
+
+    it('go at once, without a question, and come back when refused (B:387-403)', () => {
+      const lists = [{ ...EASY, ...USABLE }, MINE, TYPED];
+      const host = general(blocking({ lists }));
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(removal('Typed'));
+      expect(host.calls).toEqual(['removeContentBlockingCustomList:custom-2@Default']);
+      expect(boxes()).toEqual(['EasyList', 'MineNot downloaded yet']);
+      // A second one before the client's next word.
+      fireEvent.click(removal('Mine'));
+      expect(boxes()).toEqual(['EasyList']);
+      say(host, { contentBlocking: blocking({ lists: [...lists] }) });
+      expect(boxes()).toEqual(['EasyList', 'MineNot downloaded yet', 'Typed']);
+      say(host, { contentBlocking: blocking({ lists: lists.slice(0, 2) }) });
+      expect(boxes()).toEqual(['EasyList', 'MineNot downloaded yet']);
+    });
+
+    it('take their open details with them', () => {
+      const host = general(blocking({ lists: [MINE, TYPED] }));
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'About this list', description: 'Typed' }),
+      );
+      fireEvent.click(removal('Typed'));
+      expect(screen.queryByRole('group', { name: 'Typed' })).toBeNull();
+      say(host, { contentBlocking: blocking({ lists: [MINE, TYPED] }) });
+      expect(screen.queryByRole('group', { name: 'Typed' })).toBeNull();
+    });
+
+    it('turn a switch off that is left with nothing usable (S:92-98)', () => {
+      const host = general(blocking({ blockAds: true, lists: [TYPED] }));
+      fireEvent.click(ruleSets('Block ads'));
+      fireEvent.click(removal('Typed'));
+      expect(host.calls).toHaveLength(1);
+      say(host, { contentBlocking: blocking({ blockAds: true, lists: [] }) });
+      expect(host.calls).toEqual([
+        'removeContentBlockingCustomList:custom-2@Default',
+        'setContentBlocking:ads:off@Default',
+      ]);
     });
   });
 

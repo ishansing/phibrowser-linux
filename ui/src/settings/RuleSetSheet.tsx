@@ -13,6 +13,7 @@ import {
   rowControl,
   shownLists,
 } from './content-blocking-rules';
+import { CustomFilterForm } from './CustomFilterForm';
 import type {
   ContentBlockingCategory,
   ContentBlockingList,
@@ -46,19 +47,37 @@ function DownloadIcon() {
   );
 }
 
+/** A waste bin (Mac's SF Symbol "trash", :316). */
+function TrashIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M2.8 4.3h10.4M6.3 4.3V2.6h3.4v1.7M4.2 4.3l.7 9.1h6.2l.7-9.1M6.7 6.8v4.2M9.3 6.8v4.2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /**
  * The one control at the end of a list, before the info button (Mac
- * :295-321): a download's progress, or the offer to start one. The removal
- * of a custom list is not offered yet.
+ * :295-321): a download's progress, the offer to start one, or a custom
+ * list's removal.
  */
 function RowControl({
   list,
   titleId,
   onDownload,
+  onRemove,
 }: {
   readonly list: ContentBlockingList;
   readonly titleId: string;
   readonly onDownload: () => void;
+  readonly onRemove: () => void;
 }) {
   switch (rowControl(list)) {
     case 'downloading': {
@@ -103,6 +122,18 @@ function RowControl({
         </button>
       );
     case 'remove':
+      return (
+        <button
+          type="button"
+          className="rule-set-glyph"
+          title={t('settings.privacy.contentBlocking.list.remove')}
+          aria-label={t('settings.privacy.contentBlocking.list.remove')}
+          aria-describedby={titleId}
+          onClick={onRemove}
+        >
+          <TrashIcon />
+        </button>
+      );
     case 'none':
       return null;
   }
@@ -117,6 +148,7 @@ function RuleSetRow({
   detailsOpen,
   onCheck,
   onDownload,
+  onRemove,
   onDetails,
   onSource,
 }: {
@@ -124,6 +156,7 @@ function RuleSetRow({
   readonly detailsOpen: boolean;
   readonly onCheck: (checked: boolean) => void;
   readonly onDownload: () => void;
+  readonly onRemove: () => void;
   readonly onDetails: (open: boolean) => void;
   readonly onSource: () => void;
 }) {
@@ -151,7 +184,7 @@ function RuleSetRow({
           </span>
         )}
       </div>
-      <RowControl list={list} titleId={titleId} onDownload={onDownload} />
+      <RowControl list={list} titleId={titleId} onDownload={onDownload} onRemove={onRemove} />
       <RuleSetInfo
         list={list}
         rowTitleId={titleId}
@@ -169,10 +202,11 @@ function RuleSetRow({
  * user's own, applied as it is made. Done fetches the ticked lists that are
  * not on disk and closes the sheet once all have landed; after a failure the
  * sheet stays with the error, and Done tries again. A list's own button and
- * Update Downloaded fetch at once and close nothing. Escape closes the open
- * details of a list, else the sheet, at any time (Windows
- * phi_content_blocking_window.cc OnEscape; Mac has no key for it); running
- * downloads go on.
+ * Update Downloaded fetch at once and close nothing. Add Filter opens the
+ * form for a list of the user's own over the sheet (:176-178). Escape closes
+ * the form, else the open details of a list, else the sheet, at any time
+ * (Windows phi_content_blocking_window.cc OnEscape; Mac has no key for the
+ * sheet); running downloads go on.
  */
 export function RuleSetSheet({
   host,
@@ -180,14 +214,16 @@ export function RuleSetSheet({
   category,
   state,
   onCheck,
+  onRemove,
   onClose,
 }: {
   readonly host: SettingsHost;
   readonly profileId: string;
   readonly category: ContentBlockingCategory;
-  /** The profile's state with the user's last ticks; null when the client has none. */
+  /** The profile's state with the user's last ticks and removals; null when the client has none. */
   readonly state: ContentBlockingState | null;
   readonly onCheck: (listId: string, checked: boolean) => void;
+  readonly onRemove: (listId: string) => void;
   readonly onClose: () => void;
 }) {
   const titleId = useId();
@@ -211,9 +247,14 @@ export function RuleSetSheet({
     setDetails(null);
   }
 
+  const [adding, setAdding] = useState(false);
+
+  // The sheet has the keyboard, again after the form too, so that Return is
+  // Done's there (Windows phi_content_blocking_window.cc:1163-1168 goes back
+  // to the lists).
   useEffect(() => {
-    dialog.current?.focus();
-  }, []);
+    if (!adding) dialog.current?.focus();
+  }, [adding]);
 
   // The end of Done's wait (Mac :179-186). A state that was on its way when
   // Done was pressed shows no download either: the first that shows one
@@ -252,6 +293,8 @@ export function RuleSetSheet({
 
   // Caught before the window's own Escape, which closes the window.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
+    // The form has the keys while it is open.
+    if (adding) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       // The key held down is one Escape: for the details or for the sheet.
@@ -292,29 +335,29 @@ export function RuleSetSheet({
     if (at.bottom <= area.top || at.top >= area.bottom) setDetails(null);
   };
 
-  const card = (lists: readonly ContentBlockingList[]) => (
-    <div className="rule-set-card">
-      {lists.map((list) => (
-        <RuleSetRow
-          key={list.id}
-          list={list}
-          detailsOpen={list.id === details}
-          onCheck={(checked) => {
-            onCheck(list.id, checked);
-          }}
-          onDownload={() => {
-            download([list.id]);
-          }}
-          onDetails={(open) => {
-            setDetails(open ? list.id : null);
-          }}
-          onSource={() => {
-            host.openContentBlockingSource(profileId, list.id);
-          }}
-        />
-      ))}
-    </div>
-  );
+  const rows = (lists: readonly ContentBlockingList[]) =>
+    lists.map((list) => (
+      <RuleSetRow
+        key={list.id}
+        list={list}
+        detailsOpen={list.id === details}
+        onCheck={(checked) => {
+          onCheck(list.id, checked);
+        }}
+        onDownload={() => {
+          download([list.id]);
+        }}
+        onRemove={() => {
+          onRemove(list.id);
+        }}
+        onDetails={(open) => {
+          setDetails(open ? list.id : null);
+        }}
+        onSource={() => {
+          host.openContentBlockingSource(profileId, list.id);
+        }}
+      />
+    ));
 
   return (
     <div className="scrim rule-set-scrim">
@@ -326,6 +369,7 @@ export function RuleSetSheet({
         aria-labelledby={titleId}
         aria-describedby={introId}
         tabIndex={-1}
+        inert={adding}
       >
         <h2 id={titleId} className="rule-set-heading">
           {TITLES[category]}
@@ -334,13 +378,26 @@ export function RuleSetSheet({
           {t('settings.privacy.contentBlocking.ruleSets.intro')}
         </p>
         <div className="rule-set-lists" onScroll={onScroll}>
-          {state !== null && card(catalogLists(category, state))}
-          {state !== null && customLists(state).length > 0 && (
+          {state !== null && (
             <>
+              <div className="rule-set-card">{rows(catalogLists(category, state))}</div>
               <h3 className="rule-set-custom-title">
                 {t('settings.privacy.contentBlocking.ruleSets.customSection')}
               </h3>
-              {card(customLists(state))}
+              <div className="rule-set-card">
+                {rows(customLists(state))}
+                <div className="rule-set-add">
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      setAdding(true);
+                    }}
+                  >
+                    {t('settings.privacy.contentBlocking.advanced.addFilter')}
+                  </button>
+                </div>
+              </div>
             </>
           )}
         </div>
@@ -365,6 +422,15 @@ export function RuleSetSheet({
           </button>
         </div>
       </div>
+      {adding && (
+        <CustomFilterForm
+          host={host}
+          profileId={profileId}
+          onClose={() => {
+            setAdding(false);
+          }}
+        />
+      )}
     </div>
   );
 }

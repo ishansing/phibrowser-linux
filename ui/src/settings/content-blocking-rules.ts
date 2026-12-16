@@ -59,6 +59,8 @@ export interface Picks {
   readonly switches: Partial<Readonly<Record<ContentBlockingCategory, boolean>>>;
   /** Ticks by list id. */
   readonly lists: ReadonlyMap<string, boolean>;
+  /** The ids of the custom lists removed. */
+  readonly removed: ReadonlySet<string>;
 }
 
 /** The state with the user's changes in it, as Mac's own state has them at once. */
@@ -68,10 +70,9 @@ export function withPicks(state: ContentBlockingState, picks: Picks): ContentBlo
     blockAds: picks.switches.ads ?? state.blockAds,
     blockCookieBanners: picks.switches.cookie_banners ?? state.blockCookieBanners,
     blockTrackers: picks.switches.trackers ?? state.blockTrackers,
-    lists: state.lists.map((list) => ({
-      ...list,
-      checked: picks.lists.get(list.id) ?? list.checked,
-    })),
+    lists: state.lists
+      .filter((list) => !picks.removed.has(list.id))
+      .map((list) => ({ ...list, checked: picks.lists.get(list.id) ?? list.checked })),
   };
 }
 

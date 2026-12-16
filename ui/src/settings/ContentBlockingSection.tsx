@@ -27,7 +27,7 @@ const TITLES: Readonly<Record<ContentBlockingCategory, string>> = {
   trackers: t('settings.privacy.contentBlocking.blockTrackers'),
 };
 
-const NO_PICKS: Picks = { switches: {}, lists: new Map() };
+const NO_PICKS: Picks = { switches: {}, lists: new Map(), removed: new Set() };
 
 /** Three sliders (Mac's SF Symbol "slider.horizontal.3", ContentBlockingSettingsSection.swift:180). */
 function SlidersIcon() {
@@ -69,7 +69,8 @@ function notesOf(state: ContentBlockingState | null): readonly string[] {
  * button that opens its rule sets. A switch goes on only with a usable rule
  * set: without one its press opens the sheet, and the switch goes on when
  * the sheet closes with something usable (:103-118). A switch left with
- * nothing usable is turned off while the card is on the screen (:92-98).
+ * nothing usable is turned off while the card is on the screen (:92-98), and
+ * not again until a state has shown it off.
  */
 export function ContentBlockingSection({
   host,
@@ -96,9 +97,18 @@ export function ContentBlockingSection({
   // What was pressed to open the sheet: it has the keyboard again after it.
   const opener = useRef<Element | null>(null);
 
+  // The switches turned off here that no state has shown off since. The client
+  // sends the state again when the write is refused: answering that with the
+  // same write would never end. Another profile's card starts with none.
+  const turnedOff = useRef(new Set<ContentBlockingCategory>());
   useEffect(() => {
     if (said === null) return;
+    for (const category of CATEGORIES) {
+      if (!isOn(category, said)) turnedOff.current.delete(category);
+    }
     for (const category of togglesToTurnOff(said)) {
+      if (turnedOff.current.has(category)) continue;
+      turnedOff.current.add(category);
       host.setContentBlocking(profileId, category, false);
     }
   }, [host, profileId, said]);
@@ -116,6 +126,15 @@ export function ContentBlockingSection({
       against: settings,
     });
     host.setContentBlockingList(profileId, listId, checked);
+  };
+  // No question; the list is back if the client's next state still has it
+  // (Mac ContentBlockingSettings.swift:387-403).
+  const removeList = (listId: string) => {
+    setPicked({
+      picks: { ...picks, removed: new Set(picks.removed).add(listId) },
+      against: settings,
+    });
+    host.removeContentBlockingCustomList(profileId, listId);
   };
   const open = (category: ContentBlockingCategory, enablesOnClose: boolean) => {
     // The card behind an open sheet is still within reach of the Tab key.
@@ -182,6 +201,7 @@ export function ContentBlockingSection({
           category={sheet.category}
           state={state}
           onCheck={setList}
+          onRemove={removeList}
           onClose={close}
         />
       )}

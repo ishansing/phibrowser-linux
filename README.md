@@ -12,6 +12,26 @@ For macOS, see [**phibrowser.com**](https://phibrowser.com). Like it? A star hel
 
 <br>
 
+## Install
+
+To install the latest release of Phi Browser for Linux, run one line:
+
+```
+curl -fsSL https://phi.to/linux/install | bash
+```
+
+It works on Linux on x86_64 or aarch64 with glibc 2.38 or newer (for example Ubuntu 24.04).
+
+`phi.to/linux/install` is a short address for the install script in this repository, [`tools/install.sh`](tools/install.sh). If you like to read a script before you run it, that is the file. The same command with the full address:
+
+```
+curl -fsSL https://raw.githubusercontent.com/phibrowser/phibrowser-linux/main/tools/install.sh | bash
+```
+
+The script downloads the latest release from the [Releases](../../releases) page, checks its SHA-256 and installs it into your home directory. It needs no root. On a system that restricts user namespaces with AppArmor (Ubuntu 24.04 and later) it asks before the one step that uses `sudo`. Start the browser with `phi-browser`; `phi-browser update` moves to the latest release and `phi-browser uninstall` removes it.
+
+<br>
+
 ## Why Phi Browser
 
 - **Simple.** It opens clean and fast. Nothing in your way.
@@ -50,18 +70,6 @@ Phi Browser on Linux is a **framework + client** split. The Phi Browser framewor
 The code the Linux and Windows clients share (the sync engine, the account's local store, SQLite and BoringSSL) is the submodule `phi-client-core/`, which is [phibrowser/phibrowser-client-core](https://github.com/phibrowser/phibrowser-client-core). The library also links the data core, [phibrowser/phi-data-core](https://github.com/phibrowser/phi-data-core), built from the Rust source that `datacore.lock` pins.
 
 How the repository is laid out and what its tools check: [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
-
-<br>
-
-## Install
-
-For Linux on x86_64 or aarch64 with glibc 2.38 or newer (for example Ubuntu 24.04):
-
-```
-curl -fsSL https://raw.githubusercontent.com/phibrowser/phibrowser-linux/main/tools/install.sh | bash
-```
-
-The script downloads the latest release from the [Releases](../../releases) page, checks its SHA-256 and installs it into your home directory. It needs no root. On a system that restricts user namespaces with AppArmor (Ubuntu 24.04 and later) it asks before the one step that uses `sudo`. Start the browser with `phi-browser`; `phi-browser update` moves to the latest release and `phi-browser uninstall` removes it.
 
 <br>
 

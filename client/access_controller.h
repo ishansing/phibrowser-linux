@@ -95,7 +95,9 @@ inline constexpr StringSettingKey kPeekPanelSize{"peekPanelSize"};
 // "Auto picture-in-picture": Mac's key and raw texts (PhiPreferences.swift:
 // 323-341). "off" is off; "normal", which is the default, and any other text
 // ("parked" among them: parking is not offered here) is on. The client writes
-// "off" or "normal" only. Kept on this machine, not synced.
+// "off" or "normal" from the switch. It is a synced setting
+// (synced_settings.h): a value from the account's store is written as it is,
+// "parked" too.
 inline constexpr StringSettingKey kAutoPictureInPictureMode{
     "autoPictureInPictureMode"};
 // The Phi window's layout mode: Mac's key, PhiPreferences.swift:

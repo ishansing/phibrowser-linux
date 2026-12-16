@@ -32,6 +32,8 @@ struct DataCoreSettings {
   bool always_show_url_path = false;
   bool suppress_close_incognito_space_warning = false;
   std::string layout_mode = "performance";  // LayoutModeName's raw name.
+  // "off", "normal" or "parked"; Mac's default.
+  std::string auto_picture_in_picture_mode = "normal";
   int64_t appearance = 0;
   bool new_tabs_at_top = false;
 };

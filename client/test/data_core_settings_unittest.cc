@@ -165,6 +165,8 @@ class DataCoreSettingsTest : public testing::Test {
         ReadSyncedSetting(prefs_, SyncedSetting::kLayoutMode));
     host.settings.appearance = std::get<int64_t>(
         ReadSyncedSetting(prefs_, SyncedSetting::kAppearance));
+    host.settings.auto_picture_in_picture_mode = std::get<std::string>(
+        ReadSyncedSetting(prefs_, SyncedSetting::kAutoPictureInPictureMode));
     host.open_for_testing = [this](const DataCoreAccount& account,
                                    const DataCoreHost& with) {
       directories_.push_back(account.account_dir + "/dataCore");
@@ -262,7 +264,7 @@ TEST_F(DataCoreSettingsTest, AChangeOfTheStoreReachesTheFile) {
   EXPECT_EQ(applied_, 1);
 }
 
-// The five ordinary keys Linux lacks: never sent, never written into the
+// The four ordinary keys Linux lacks: never sent, never written into the
 // file.
 TEST_F(DataCoreSettingsTest, TheKeysLinuxLacksAreLeftAlone) {
   Open("account-r3");
@@ -273,17 +275,17 @@ TEST_F(DataCoreSettingsTest, TheKeysLinuxLacksAreLeftAlone) {
   prefs_.SetStringSetting(kLayoutMode, "performance");
   prefs_.SetIntSetting(kUserAppearanceChoice, 1);
   prefs_.SetSetting(kNewTabsAtTop, true);
+  prefs_.SetStringSetting(kAutoPictureInPictureMode, "off");
   mirror_->RequestSend();
   EXPECT_TRUE(RunUntil([this] {
     return CoreValue(SyncedSetting::kNewTabsAtTop) == SyncedValue(true) &&
            CoreValue(SyncedSetting::kAlwaysShowUrlPath) == SyncedValue(true);
   }));
-  const std::set<int> six = {1, 2, 5, 6, 10, 13};
-  EXPECT_EQ(api_.edited(), six);
+  const std::set<int> seven = {1, 2, 5, 6, 7, 10, 13};
+  EXPECT_EQ(api_.edited(), seven);
   for (const char* name :
        {"alwaysShowBookmarkBar", "showBookmarkBarOnNewTabPage",
-        "autoPictureInPictureMode", "PhiCurrentThemeId",
-        "PhiSelectionTintEnabled"}) {
+        "PhiCurrentThemeId", "PhiSelectionTintEnabled"}) {
     EXPECT_EQ(prefs_.settings.count(name), 0u) << name;
     EXPECT_EQ(prefs_.strings.count(name), 0u) << name;
   }
@@ -316,6 +318,34 @@ TEST_F(DataCoreSettingsTest, AtAMountTheStoresValueStands) {
   Open("account-r4b");
   EXPECT_EQ(prefs_.IntSetting(kUserAppearanceChoice), 0);
   EXPECT_EQ(applied_, 1);
+}
+
+// A new store's first rows carry the file's picture-in-picture mode, so a
+// switch turned off stays off at the first delivery (Mac
+// DataCoreSettings.capture).
+TEST_F(DataCoreSettingsTest, ANewStoreTakesTheFilesPictureInPicture) {
+  prefs_.SetStringSetting(kAutoPictureInPictureMode, "off");
+  Open("account-r6");
+  ASSERT_NE(source_->Settings(), nullptr);
+  ASSERT_TRUE(RunUntil([this] {
+    return CoreValue(SyncedSetting::kAutoPictureInPictureMode).has_value();
+  }));
+  EXPECT_EQ(CoreValue(SyncedSetting::kAutoPictureInPictureMode),
+            SyncedValue(std::string("off")));
+  EXPECT_EQ(prefs_.StringSetting(kAutoPictureInPictureMode), "off");
+}
+
+// The core keeps "parked" and the file takes it as it is.
+TEST_F(DataCoreSettingsTest, ParkedInTheStoreReachesTheFile) {
+  Open("account-r7");
+  ASSERT_NE(source_->Settings(), nullptr);
+  RunUntil([] { return false; });
+  EXPECT_EQ(source_->Settings()->Edit(SyncedSetting::kAutoPictureInPictureMode,
+                                      SyncedValue(std::string("parked"))),
+            SyncedEditAnswer::kTaken);
+  EXPECT_TRUE(RunUntil([this] {
+    return prefs_.StringSetting(kAutoPictureInPictureMode) == "parked";
+  }));
 }
 
 // The guest's store behaves as an account's.

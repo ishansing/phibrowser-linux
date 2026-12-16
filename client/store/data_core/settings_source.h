@@ -27,7 +27,7 @@ class SettingsSource final : public SyncedSettingsStore {
                  std::function<void()> wrote)
       : access_(access), channel_(channel), wrote_(std::move(wrote)) {}
 
-  // The six Linux keys of the view (the five others are left out);
+  // The seven Linux keys of the view (the four others are left out);
   // nullopt while the store is not usable or SETTINGS is not read.
   std::optional<SyncedRegisters> Registers() const override;
   SyncedEditAnswer Edit(SyncedSetting key, const SyncedValue& value) override;

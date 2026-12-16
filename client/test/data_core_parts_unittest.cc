@@ -424,6 +424,7 @@ TEST_F(DataCorePartsTest, LinuxsStoredValuesAreSent) {
   settings.layout_mode = "balanced";
   settings.appearance = 2;
   settings.new_tabs_at_top = true;
+  settings.auto_picture_in_picture_mode = "off";
   const std::map<SettingKey, EditSetting> keys =
       ByKey(FirstRows({{"Default", "", false}}, "Bookmarks", settings));
   EXPECT_FALSE(BooleanOf(keys, SettingKey::kOpenNewTabPageOnCmdT));
@@ -432,6 +433,7 @@ TEST_F(DataCorePartsTest, LinuxsStoredValuesAreSent) {
   EXPECT_EQ("balanced", TextOf(keys, SettingKey::kLayoutMode));
   EXPECT_EQ(2, IntegerOf(keys, SettingKey::kAppearance));
   EXPECT_TRUE(BooleanOf(keys, SettingKey::kNewTabsAtTop));
+  EXPECT_EQ("off", TextOf(keys, SettingKey::kAutoPictureInPictureMode));
 
   // And the other values of the same keys, so that no value is fixed.
   const std::map<SettingKey, EditSetting> defaults =
@@ -443,15 +445,15 @@ TEST_F(DataCorePartsTest, LinuxsStoredValuesAreSent) {
   EXPECT_EQ("performance", TextOf(defaults, SettingKey::kLayoutMode));
   EXPECT_EQ(0, IntegerOf(defaults, SettingKey::kAppearance));
   EXPECT_FALSE(BooleanOf(defaults, SettingKey::kNewTabsAtTop));
+  EXPECT_EQ("normal", TextOf(defaults, SettingKey::kAutoPictureInPictureMode));
 }
 
 TEST_F(DataCorePartsTest, MacsDefaultsWhereLinuxHasNoValue) {
   const std::map<SettingKey, EditSetting> keys =
       ByKey(FirstRows({{"Default", "", false}}, "Bookmarks", {}));
-  // PhiPreferences.swift:200, :202, :322, :972, :975.
+  // PhiPreferences.swift:200, :202, :972, :975.
   EXPECT_FALSE(BooleanOf(keys, SettingKey::kAlwaysShowBookmarkBar));
   EXPECT_TRUE(BooleanOf(keys, SettingKey::kShowBookmarkBarOnNewTabPage));
-  EXPECT_EQ("normal", TextOf(keys, SettingKey::kAutoPictureInPictureMode));
   EXPECT_EQ("default", TextOf(keys, SettingKey::kTheme));
   EXPECT_TRUE(BooleanOf(keys, SettingKey::kSelectionTint));
 }

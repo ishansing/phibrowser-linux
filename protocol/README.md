@@ -333,7 +333,7 @@ The settings window (shell kind settings, shell ABI 16, rule 38) shows `chrome:/
 
 `keep_pinned_tabs_loaded` (`false`, left out while on: "Keep pinned tabs loaded", key `keepPinnedTabsLoaded`, Mac default on, `PhiPreferences.swift:235-236`; kept on this machine, not synced).
 
-`auto_picture_in_picture` (`false`, left out while on: "Auto picture-in-picture", key `autoPictureInPictureMode`, Mac default "normal", `PhiPreferences.swift:323-341`; `"off"` is off and any other stored text is on; kept on this machine, not synced).
+`auto_picture_in_picture` (`false`, left out while on: "Auto picture-in-picture", key `autoPictureInPictureMode`, Mac default "normal", `PhiPreferences.swift:323-341`; `"off"` is off and any other stored text is on; synced with the account as the other synced settings are).
 
 Peek: `peek_view` (`false`, left out while on: "Enable Peek View", key `peekViewEnabled` in `PhiPreferences.json`, Mac default on, `PhiPreferences.swift:243-244`) and `peek_panel_size` (`"medium"` or `"small"`, left out at Large: "Peek panel size", key `peekPanelSize`, a text, any other value read as Large; kept on this machine, Mac `PhiPreferences.swift:75-102`, `:283-288`); `auto_peek_view` (`false`, left out while on: "Automatically peek from pinned tabs and bookmarks", key `autoPeekViewEnabled`, Mac default on, `PhiPreferences.swift:245-246`) and `auto_peek_same_site` (`true`, left out while off: "Also peek links to the same site", key `autoPeekSameSiteLinksEnabled`, Mac default off, `:247-248`).
 

@@ -27,7 +27,7 @@
 namespace phi_client {
 namespace {
 
-// The registers of a store whose six values are the preference file's
+// The registers of a store whose seven values are the preference file's
 // defaults (access_controller.h; layout "balanced", layout_mode.h).
 SyncedRegisters Defaults() {
   return {
@@ -35,6 +35,8 @@ SyncedRegisters Defaults() {
       {SyncedSetting::kAlwaysShowUrlPath, SyncedValue(false)},
       {SyncedSetting::kSuppressCloseIncognitoSpaceWarning, SyncedValue(false)},
       {SyncedSetting::kLayoutMode, SyncedValue(std::string("balanced"))},
+      {SyncedSetting::kAutoPictureInPictureMode,
+       SyncedValue(std::string("normal"))},
       {SyncedSetting::kAppearance, SyncedValue(int64_t{0})},
       {SyncedSetting::kNewTabsAtTop, SyncedValue(false)},
   };
@@ -175,8 +177,12 @@ TEST(SyncedWritesTest, OnlyAChangedSyncedKeyIsReported) {
   watched->SetSetting(kSuppressCloseIncognitoSpaceWarning, true);
   watched->SetSetting(kOpenNewTabPageOnCmdT, false);
   EXPECT_EQ(writes, 6);
+  watched->SetStringSetting(kAutoPictureInPictureMode, "off");
+  EXPECT_EQ(writes, 7);
+  watched->SetStringSetting(kAutoPictureInPictureMode, "off");
+  EXPECT_EQ(writes, 7);
   watched->SetStringSetting(kPeekPanelSize, "large");
-  EXPECT_EQ(writes, 6);
+  EXPECT_EQ(writes, 7);
   EXPECT_EQ(watched->IntSetting(kUserAppearanceChoice), 2);
 }
 
@@ -261,6 +267,44 @@ TEST_F(SyncedSettingsTest, ComfortableIsKeptAndReadAsBalanced) {
   EXPECT_TRUE(store.edits.empty());
 }
 
+// Another device's "parked" (Mac AutoPictureInPictureMode,
+// PhiPreferences.swift:56-59; the write guard takes it,
+// SyncableSettings.swift:165-166) arrives, is kept and is not answered; a
+// press of the switch replaces it.
+TEST_F(SyncedSettingsTest, ParkedIsKeptUntilTheUserChangesIt) {
+  FakeStore store;
+  store.registers = Defaults();
+  (*store.registers)[SyncedSetting::kAutoPictureInPictureMode] =
+      SyncedValue(std::string("parked"));
+  mirror_.Follow(&store);
+  RunPosted();
+  EXPECT_EQ(prefs_.StringSetting(kAutoPictureInPictureMode), "parked");
+  EXPECT_EQ(applied_, 1);
+  EXPECT_TRUE(store.edits.empty());
+  prefs_.SetStringSetting(kAutoPictureInPictureMode, "off");
+  mirror_.RequestSend();
+  RunPosted();
+  ASSERT_EQ(store.edits.size(), 1u);
+  EXPECT_EQ(store.edits[0].first, SyncedSetting::kAutoPictureInPictureMode);
+  EXPECT_EQ(store.edits[0].second, SyncedValue(std::string("off")));
+}
+
+// A held picture-in-picture value behaves as the other held keys.
+TEST_F(SyncedSettingsTest, AHeldPictureInPictureIsSentOnlyAfterAChange) {
+  FakeStore store;
+  store.registers = Defaults();
+  (*store.registers)[SyncedSetting::kAutoPictureInPictureMode] = std::nullopt;
+  mirror_.Follow(&store);
+  RunPosted();
+  EXPECT_TRUE(prefs_.log.empty());
+  EXPECT_TRUE(store.edits.empty());
+  prefs_.SetStringSetting(kAutoPictureInPictureMode, "off");
+  mirror_.RequestSend();
+  RunPosted();
+  ASSERT_EQ(store.edits.size(), 1u);
+  EXPECT_EQ(store.edits[0].second, SyncedValue(std::string("off")));
+}
+
 // A missing layoutMode stays missing.
 TEST_F(SyncedSettingsTest, AMissingLayoutStaysMissingUnderBalanced) {
   FakeStore store;
@@ -277,6 +321,11 @@ TEST(SyncedSettingReadTest, TheWriterKeepsOutValuesTheKeyDoesNotTake) {
                                   SyncedValue(std::string("sideways"))));
   EXPECT_FALSE(WriteSyncedSetting(prefs, SyncedSetting::kAppearance,
                                   SyncedValue(int64_t{3})));
+  EXPECT_FALSE(WriteSyncedSetting(prefs,
+                                  SyncedSetting::kAutoPictureInPictureMode,
+                                  SyncedValue(std::string("sometimes"))));
+  EXPECT_FALSE(WriteSyncedSetting(
+      prefs, SyncedSetting::kAutoPictureInPictureMode, SyncedValue(true)));
   EXPECT_FALSE(WriteSyncedSetting(prefs, SyncedSetting::kNewTabsAtTop,
                                   SyncedValue(int64_t{1})));
   EXPECT_TRUE(prefs.log.empty());
@@ -289,6 +338,12 @@ TEST(SyncedSettingReadTest, TheWriterKeepsOutValuesTheKeyDoesNotTake) {
   EXPECT_EQ(prefs.StringSetting(kLayoutMode), "performance");
   EXPECT_EQ(prefs.IntSetting(kUserAppearanceChoice), 2);
   EXPECT_TRUE(prefs.Setting(kAlwaysShowUrlPath));
+  for (const char* mode : {"off", "normal", "parked"}) {
+    EXPECT_TRUE(WriteSyncedSetting(prefs,
+                                   SyncedSetting::kAutoPictureInPictureMode,
+                                   SyncedValue(std::string(mode))));
+    EXPECT_EQ(prefs.StringSetting(kAutoPictureInPictureMode), mode);
+  }
 }
 
 // A held register is never written and is sent only
@@ -395,6 +450,17 @@ TEST(SyncedSettingReadTest, TheReaderGivesTheStoresValues) {
             SyncedValue(int64_t{0}));
   EXPECT_EQ(ReadSyncedSetting(prefs, SyncedSetting::kLayoutMode),
             SyncedValue(std::string("balanced")));
+  // Mac loadAutoPictureInPictureMode (PhiPreferences.swift:315-323).
+  const auto picture = [&prefs] {
+    return ReadSyncedSetting(prefs, SyncedSetting::kAutoPictureInPictureMode);
+  };
+  EXPECT_EQ(picture(), SyncedValue(std::string("normal")));
+  prefs.SetStringSetting(kAutoPictureInPictureMode, "sometimes");
+  EXPECT_EQ(picture(), SyncedValue(std::string("normal")));
+  for (const char* mode : {"off", "parked", "normal"}) {
+    prefs.SetStringSetting(kAutoPictureInPictureMode, mode);
+    EXPECT_EQ(picture(), SyncedValue(std::string(mode)));
+  }
   prefs.SetStringSetting(kLayoutMode, "comfortable");
   EXPECT_EQ(ReadSyncedSetting(prefs, SyncedSetting::kLayoutMode),
             SyncedValue(std::string("comfortable")));

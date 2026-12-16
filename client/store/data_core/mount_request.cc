@@ -80,8 +80,7 @@ host_v1::InitializeAccount FirstRows(
   // (phi_host.proto InitializeAccount). Where Linux has no value, Mac's
   // default (phibrowser-mac Sources/UserInterface/Preferences/
   // PhiPreferences.swift: :200 always show the bookmark bar, :202 on the
-  // new tab page, :322 picture in picture, :972 theme, :975 selection
-  // tint).
+  // new tab page, :972 theme, :975 selection tint).
   init.preferences = {
       Boolean(SettingKey::kOpenNewTabPageOnCmdT,
               settings.open_new_tab_page_on_cmd_t),
@@ -91,7 +90,8 @@ host_v1::InitializeAccount FirstRows(
       Boolean(SettingKey::kSuppressCloseIncognitoSpaceWarning,
               settings.suppress_close_incognito_space_warning),
       Text(SettingKey::kLayoutMode, settings.layout_mode),
-      Text(SettingKey::kAutoPictureInPictureMode, "normal"),
+      Text(SettingKey::kAutoPictureInPictureMode,
+           settings.auto_picture_in_picture_mode),
       Integer(SettingKey::kAppearance, settings.appearance),
       Text(SettingKey::kTheme, "default"),
       Boolean(SettingKey::kSelectionTint, true),

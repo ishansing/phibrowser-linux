@@ -25,6 +25,13 @@ bool IsCoreLayoutMode(const std::string& mode) {
   return mode == "balanced" || mode == "performance" || mode == "comfortable";
 }
 
+// Mac's three picture-in-picture modes (PhiPreferences.swift:56-59), the
+// ones the core accepts. Linux writes "off" and "normal" itself and keeps a
+// "parked" that arrives.
+bool IsAutoPictureInPictureMode(const std::string& mode) {
+  return mode == "off" || mode == "normal" || mode == "parked";
+}
+
 // The preference key of a boolean synced setting; null for the others.
 const BoolSettingKey* BoolKeyOf(SyncedSetting key) {
   switch (key) {
@@ -37,6 +44,7 @@ const BoolSettingKey* BoolKeyOf(SyncedSetting key) {
     case SyncedSetting::kNewTabsAtTop:
       return &kNewTabsAtTop;
     case SyncedSetting::kLayoutMode:
+    case SyncedSetting::kAutoPictureInPictureMode:
     case SyncedSetting::kAppearance:
       return nullptr;
   }
@@ -57,7 +65,7 @@ bool IsSyncedBool(const BoolSettingKey& key) {
   return false;
 }
 
-// The file with a hook on the six keys' writes (WatchSyncedWrites).
+// The file with a hook on the seven keys' writes (WatchSyncedWrites).
 class WatchedPreferences final : public GlobalPreferences {
  public:
   WatchedPreferences(std::unique_ptr<GlobalPreferences> file,
@@ -114,7 +122,8 @@ class WatchedPreferences final : public GlobalPreferences {
   }
   void SetStringSetting(const StringSettingKey& key,
                         const std::string& value) override {
-    if (!SameName(key.name, kLayoutMode.name)) {
+    if (!SameName(key.name, kLayoutMode.name) &&
+        !SameName(key.name, kAutoPictureInPictureMode.name)) {
       file_->SetStringSetting(key, value);
       return;
     }
@@ -144,6 +153,11 @@ SyncedValue ReadSyncedSetting(const GlobalPreferences& preferences,
   if (key == SyncedSetting::kAppearance) {
     return static_cast<int64_t>(preferences.IntSetting(kUserAppearanceChoice));
   }
+  if (key == SyncedSetting::kAutoPictureInPictureMode) {
+    const std::string mode =
+        preferences.StringSetting(kAutoPictureInPictureMode);
+    return IsAutoPictureInPictureMode(mode) ? mode : std::string("normal");
+  }
   const std::string raw = preferences.StringSetting(kLayoutMode);
   return IsCoreLayoutMode(raw)
              ? raw
@@ -170,6 +184,13 @@ bool WriteSyncedSetting(GlobalPreferences& preferences,
     return true;
   }
   const std::string* mode = std::get_if<std::string>(&value);
+  if (key == SyncedSetting::kAutoPictureInPictureMode) {
+    if (!mode || !IsAutoPictureInPictureMode(*mode)) {
+      return false;
+    }
+    preferences.SetStringSetting(kAutoPictureInPictureMode, *mode);
+    return true;
+  }
   if (!mode || !IsCoreLayoutMode(*mode)) {
     return false;
   }

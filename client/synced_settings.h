@@ -23,25 +23,26 @@
 
 namespace phi_client {
 
-// The six ordinary synced settings Linux has, by the data core's key number
-// (phi_host.proto SettingKey). The five Linux lacks (bookmark bar twice,
-// picture in picture, global theme, selection tint) are never sent and never
-// written.
+// The seven ordinary synced settings Linux has, by the data core's key number
+// (phi_host.proto SettingKey). The four Linux lacks (bookmark bar twice,
+// global theme, selection tint) are never sent and never written.
 enum class SyncedSetting : int {
   kOpenNewTabPageOnCmdT = 1,
   kAlwaysShowUrlPath = 2,
   kSuppressCloseIncognitoSpaceWarning = 5,
   kLayoutMode = 6,
+  kAutoPictureInPictureMode = 7,
   kAppearance = 10,
   kNewTabsAtTop = 13,
 };
 
 // In the core's key order (Mac DataCoreSyncedSettings.swift:38-42).
-inline constexpr std::array<SyncedSetting, 6> kSyncedSettings = {
+inline constexpr std::array<SyncedSetting, 7> kSyncedSettings = {
     SyncedSetting::kOpenNewTabPageOnCmdT,
     SyncedSetting::kAlwaysShowUrlPath,
     SyncedSetting::kSuppressCloseIncognitoSpaceWarning,
     SyncedSetting::kLayoutMode,
+    SyncedSetting::kAutoPictureInPictureMode,
     SyncedSetting::kAppearance,
     SyncedSetting::kNewTabsAtTop,
 };
@@ -49,7 +50,7 @@ inline constexpr std::array<SyncedSetting, 6> kSyncedSettings = {
 // One value as the core's SettingRow and EditSetting carry it.
 using SyncedValue = std::variant<bool, std::string, int64_t>;
 
-// The store's registers of the six keys: a key is there when the store has
+// The store's registers of the seven keys: a key is there when the store has
 // a register for it (none before the first rows); its value is nullopt when
 // the store holds one this version does not accept ("held": the host keeps
 // what it shows, phi_host.proto SettingRow).
@@ -87,18 +88,21 @@ class SyncedSettingsStore {
 // SyncableSettings.swift:91-104, :124-147, :183-189): booleans and the
 // appearance with their defaults; the layout the raw text when it is one of
 // the core's three modes ("comfortable", which Linux shows as Balanced, is
-// kept), else "balanced", the default (layout_mode.h). The capture of a new
-// store's first rows reads the same way.
+// kept), else "balanced", the default (layout_mode.h); picture in picture
+// the raw text when it is one of Mac's three modes, else "normal", Mac's
+// default (PhiPreferences.swift:315-323). The capture of a new store's first
+// rows reads the same way.
 SyncedValue ReadSyncedSetting(const GlobalPreferences& preferences,
                               SyncedSetting key);
 // Writes `value` into the preference file when the key takes it (Mac write
-// guards, SyncableSettings.swift:99-101, :149-150, :191): the appearance
-// 0...2, the layout one of the core's three modes. False when not written.
+// guards, SyncableSettings.swift:99-101, :149-150, :165-166, :191): the
+// appearance 0...2, the layout one of the core's three modes, picture in
+// picture "off", "normal" or "parked". False when not written.
 bool WriteSyncedSetting(GlobalPreferences& preferences,
                         SyncedSetting key,
                         const SyncedValue& value);
 
-// The preference file with a hook on the writes of the six keys (Mac
+// The preference file with a hook on the writes of the seven keys (Mac
 // watches the places, not the writers,
 // DataCoreSettings.swift:121-139): `on_write` runs after a write of one of
 // them that changed the stored value. Everything else is passed through.

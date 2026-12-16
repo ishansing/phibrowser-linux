@@ -2225,6 +2225,8 @@ std::unique_ptr<SpaceSource> ClientDelegate::OpenSpaceSource(
         read(SyncedSetting::kSuppressCloseIncognitoSpaceWarning));
     data_core.settings.layout_mode =
         std::get<std::string>(read(SyncedSetting::kLayoutMode));
+    data_core.settings.auto_picture_in_picture_mode =
+        std::get<std::string>(read(SyncedSetting::kAutoPictureInPictureMode));
     data_core.settings.appearance =
         std::get<int64_t>(read(SyncedSetting::kAppearance));
     data_core.settings.new_tabs_at_top =

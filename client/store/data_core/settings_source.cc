@@ -32,6 +32,9 @@ static_assert(
     static_cast<int>(SyncedSetting::kSuppressCloseIncognitoSpaceWarning));
 static_assert(static_cast<int>(host_v1::SettingKey::kLayoutMode) ==
               static_cast<int>(SyncedSetting::kLayoutMode));
+static_assert(
+    static_cast<int>(host_v1::SettingKey::kAutoPictureInPictureMode) ==
+    static_cast<int>(SyncedSetting::kAutoPictureInPictureMode));
 static_assert(static_cast<int>(host_v1::SettingKey::kAppearance) ==
               static_cast<int>(SyncedSetting::kAppearance));
 static_assert(static_cast<int>(host_v1::SettingKey::kNewTabsAtTop) ==

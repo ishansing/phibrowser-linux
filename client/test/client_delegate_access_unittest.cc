@@ -6240,6 +6240,8 @@ class ScriptedSettings final : public SyncedSettingsStore {
       {SyncedSetting::kAlwaysShowUrlPath, SyncedValue(false)},
       {SyncedSetting::kSuppressCloseIncognitoSpaceWarning, SyncedValue(false)},
       {SyncedSetting::kLayoutMode, SyncedValue(std::string("balanced"))},
+      {SyncedSetting::kAutoPictureInPictureMode,
+       SyncedValue(std::string("normal"))},
       {SyncedSetting::kAppearance, SyncedValue(int64_t{2})},
       {SyncedSetting::kNewTabsAtTop, SyncedValue(false)},
   };
@@ -6319,6 +6321,60 @@ TEST_F(SyncedSettingsDelegateTest, AStoreChangeIsToldToEveryReader) {
   source_->settings.Notify();
   EXPECT_EQ(1, ReadFile().FindInt("PhiUserAppearanceChoice"));
   EXPECT_EQ("appearance=1", Pushes().back());
+}
+
+// The settings switch reaches the store as the other synced settings do.
+TEST_F(SyncedSettingsDelegateTest, TheAutoPictureInPictureSwitchIsSent) {
+  Start();
+  OpenSettings();
+  ASSERT_NE(nullptr, source_);
+  host_.RunTasks();
+  source_->settings.edits.clear();
+  Send(R"({"v":1,"type":"set_auto_picture_in_picture","text":"off"})");
+  host_.RunTasks();
+  ASSERT_EQ(1u, source_->settings.edits.size());
+  EXPECT_EQ(SyncedSetting::kAutoPictureInPictureMode,
+            source_->settings.edits[0].first);
+  EXPECT_EQ(SyncedValue(std::string("off")), source_->settings.edits[0].second);
+}
+
+// A store change reaches the framework's question and the open settings
+// window; "parked" shows as on (Mac: enabled unless "off",
+// PhiChromiumCoordinator.swift:196-197) and is never a request to park here.
+TEST_F(SyncedSettingsDelegateTest, AStoresPictureInPictureReachesItsReaders) {
+  Start();
+  OpenSettings();
+  ASSERT_NE(nullptr, source_);
+  host_.RunTasks();
+  const auto arrive = [this](const char* mode) {
+    SyncedRegisters changed =
+        source_->settings.registers.value_or(SyncedRegisters{});
+    changed[SyncedSetting::kAutoPictureInPictureMode] =
+        SyncedValue(std::string(mode));
+    source_->settings.registers = changed;
+    source_->settings.Notify();
+    host_.RunTasks();
+  };
+  arrive("off");
+  EXPECT_FALSE(AskAutoPip(delegate_).enabled);
+  EXPECT_TRUE(JsonEq(R"(false)", Member(Last(), "auto_picture_in_picture")))
+      << Last();
+  arrive("parked");
+  EXPECT_TRUE(AskAutoPip(delegate_).enabled);
+  EXPECT_FALSE(AskAutoPip(delegate_).park_at_edge);
+  EXPECT_EQ(Member(Last(), "auto_picture_in_picture"), "(absent)");
+}
+
+// The first rows of a new store take the preference file's mode.
+TEST_F(SyncedSettingsDelegateTest, TheFirstRowsCaptureThePictureInPictureMode) {
+  OpenGlobalPreferences(root_.string())
+      ->SetStringSetting(kAutoPictureInPictureMode, "off");
+  std::string captured;
+  delegate_.SetDataCoreHostProbeForTest([&captured](const DataCoreHost& host) {
+    captured = host.settings.auto_picture_in_picture_mode;
+  });
+  Start();
+  EXPECT_EQ("off", captured);
 }
 
 // The delegate starts the telemetry uploader after the

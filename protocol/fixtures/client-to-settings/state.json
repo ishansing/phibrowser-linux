@@ -53,6 +53,7 @@
   "open_tab_indicators": true,
   "unloaded_tab_indicators": false,
   "keep_pinned_tabs_loaded": false,
+  "auto_picture_in_picture": false,
   "peek_view": false,
   "peek_panel_size": "medium",
   "auto_peek_view": false,

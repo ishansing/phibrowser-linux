@@ -92,6 +92,12 @@ inline constexpr BoolSettingKey kAutoPeekSameSiteLinksEnabled{
 // "large" (Mac loadPeekPanelSize, PhiPreferences.swift:283-288; kept on this
 // machine, not synced).
 inline constexpr StringSettingKey kPeekPanelSize{"peekPanelSize"};
+// "Auto picture-in-picture": Mac's key and raw texts (PhiPreferences.swift:
+// 323-341). "off" is off; "normal", which is the default, and any other text
+// ("parked" among them: parking is not offered here) is on. The client writes
+// "off" or "normal" only. Kept on this machine, not synced.
+inline constexpr StringSettingKey kAutoPictureInPictureMode{
+    "autoPictureInPictureMode"};
 // The Phi window's layout mode: Mac's key, PhiPreferences.swift:
 // 381, whose raw values Windows stores under the same key
 // (phi_app_model.cc:78, :399). Read and written through client/layout_mode.h.

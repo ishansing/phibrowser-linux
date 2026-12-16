@@ -12,7 +12,8 @@ import { ToggleRow } from './ToggleRow';
  * for), the browsing card's first row, "Restore last session" (:276-297; its
  * second row is not there yet), the Developer mode section
  * (:600-645), which moved here from General, and "Additional browser
- * settings" (:380-393, :406-412). The media card is not there yet.
+ * settings" (:380-393, :406-412). Of the media card only "Auto
+ * picture-in-picture" is there.
  */
 export function AdvancedPane({
   host,
@@ -87,6 +88,21 @@ export function AdvancedPane({
           on={state.restoreLastSession}
           onChange={(on) => {
             host.setRestoreLastSession(on);
+          }}
+        />
+      </section>
+      {/* Mac's media card (AdvancedSettingsView.swift:417-437), without the mini player: on and off only. */}
+      <section className="section">
+        <ToggleRow
+          title={t('settings.advanced.pictureInPicture.title')}
+          description={
+            state.autoPictureInPicture
+              ? t('settings.advanced.pictureInPicture.normalDescription')
+              : t('settings.advanced.pictureInPicture.offDescription')
+          }
+          on={state.autoPictureInPicture}
+          onChange={(on) => {
+            host.setAutoPictureInPicture(on);
           }}
         />
       </section>

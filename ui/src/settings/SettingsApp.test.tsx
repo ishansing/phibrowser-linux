@@ -1865,3 +1865,52 @@ describe('Keep pinned tabs loaded in Advanced', () => {
     expect(host.calls).toEqual(['setKeepPinnedTabsLoaded:off', 'setKeepPinnedTabsLoaded:on']);
   });
 });
+
+describe('Auto picture-in-picture in Advanced', () => {
+  const openAdvanced = () => fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));
+  const TITLE = 'Auto picture-in-picture';
+  const toggle = () => screen.getByRole('switch', { name: TITLE });
+  const rowText = () => toggle().closest('.toggle-row')?.textContent;
+
+  // Mac's media card sits after the browsing card and before Developer mode
+  // (AdvancedSettingsView.swift:111-119).
+  it('is a card of its own between Restore last session and Developer mode', () => {
+    setup({ account: 'signedIn' });
+    openAdvanced();
+    const titles = [...document.querySelectorAll('.toggle-row .row-title')].map(
+      (t) => t.textContent,
+    );
+    expect(titles.slice(titles.indexOf('Restore last session'))).toEqual([
+      'Restore last session',
+      TITLE,
+      'Developer mode',
+    ]);
+    expect(toggle().closest('section')?.querySelectorAll('.toggle-row')).toHaveLength(1);
+  });
+
+  // Mac's sentence for the current mode (AdvancedSettingsView.swift:454-462).
+  it('shows the state of the client, with the sentence of that state', () => {
+    const host = setup({ account: 'signedIn' });
+    openAdvanced();
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    expect(rowText()).toContain('Pop out playing video when you switch tabs or apps');
+    act(() => {
+      host.set({ autoPictureInPicture: false });
+    });
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(rowText()).toContain(
+      'Never pop out automatically; manual picture-in-picture still works',
+    );
+  });
+
+  it('writes each press', () => {
+    const host = setup({ account: 'signedIn' });
+    openAdvanced();
+    fireEvent.click(toggle());
+    act(() => {
+      host.set({ autoPictureInPicture: false });
+    });
+    fireEvent.click(toggle());
+    expect(host.calls).toEqual(['setAutoPictureInPicture:off', 'setAutoPictureInPicture:on']);
+  });
+});

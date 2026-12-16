@@ -1930,6 +1930,27 @@ TEST(ShellJsonTest, ParsesTheKeepPinnedTabsLoadedMessage) {
       R"({"v":1,"type":"set_keep_pinned_tabs_loaded"})", &m));
 }
 
+// "auto_picture_in_picture" is left out while on (Mac default), and its
+// message.
+TEST(ShellJsonTest, TheSettingsStateCarriesAutoPictureInPictureWhileOff) {
+  SettingsView view;
+  EXPECT_EQ(Member(MakeSettingsState(view), "auto_picture_in_picture"),
+            "(absent)");
+  view.auto_picture_in_picture = false;
+  EXPECT_TRUE(JsonEq(
+      R"(false)", Member(MakeSettingsState(view), "auto_picture_in_picture")));
+}
+
+TEST(ShellJsonTest, ParsesTheAutoPictureInPictureMessage) {
+  SettingsMessage m;
+  ASSERT_TRUE(ParseSettingsMessage(
+      R"({"v":1,"type":"set_auto_picture_in_picture","text":"off"})", &m));
+  EXPECT_EQ(m.type, SettingsMessage::Type::kAutoPictureInPicture);
+  EXPECT_EQ(m.text, "off");
+  EXPECT_FALSE(ParseSettingsMessage(
+      R"({"v":1,"type":"set_auto_picture_in_picture"})", &m));
+}
+
 // "unstyled_operating_page" is left out while off (Mac default),
 // and its message.
 TEST(ShellJsonTest, TheSettingsStateCarriesTheUnstyledOperatingPageWhileOn) {

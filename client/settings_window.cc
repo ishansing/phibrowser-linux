@@ -290,6 +290,7 @@ void SettingsWindow::Send() {
     view.open_tab_indicators = actions_->ShowOpenTabIndicators();
     view.unloaded_tab_indicators = actions_->ShowUnloadedTabIndicators();
     view.keep_pinned_tabs_loaded = actions_->KeepPinnedTabsLoaded();
+    view.auto_picture_in_picture = actions_->AutoPictureInPicture();
     view.peek_view = actions_->PeekViewEnabled();
     view.auto_peek_view = actions_->AutoPeekViewEnabled();
     view.auto_peek_same_site = actions_->AutoPeekSameSiteLinks();
@@ -590,6 +591,7 @@ void SettingsWindow::OnPageMessage(phi_framework::ShellId shell,
     case SettingsMessage::Type::kOpenTabIndicators:
     case SettingsMessage::Type::kUnloadedTabIndicators:
     case SettingsMessage::Type::kKeepPinnedTabsLoaded:
+    case SettingsMessage::Type::kAutoPictureInPicture:
     case SettingsMessage::Type::kAgentAccess:
     case SettingsMessage::Type::kUnstyledOperatingPage:
     case SettingsMessage::Type::kUserSpaceOperations:
@@ -613,6 +615,8 @@ void SettingsWindow::OnPageMessage(phi_framework::ShellId shell,
                    ? Intent::kUnloadedTabIndicators
                : message.type == SettingsMessage::Type::kKeepPinnedTabsLoaded
                    ? Intent::kKeepPinnedTabsLoaded
+               : message.type == SettingsMessage::Type::kAutoPictureInPicture
+                   ? Intent::kAutoPictureInPicture
                : message.type == SettingsMessage::Type::kPeekView
                    ? Intent::kPeekView
                : message.type == SettingsMessage::Type::kAutoPeekView
@@ -1258,6 +1262,11 @@ void SettingsWindow::RunPosted(void* context) {
     case Intent::kKeepPinnedTabsLoaded:
       if (window->actions_) {
         window->actions_->SetKeepPinnedTabsLoaded(posted->text == "on");
+      }
+      break;
+    case Intent::kAutoPictureInPicture:
+      if (window->actions_) {
+        window->actions_->SetAutoPictureInPicture(posted->text == "on");
       }
       break;
     case Intent::kAppearance:

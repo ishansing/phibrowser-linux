@@ -405,6 +405,11 @@ class FakeSettingsActions final : public SettingsActions {
     calls.push_back(on ? "keep_pinned_loaded:on" : "keep_pinned_loaded:off");
     keep_pinned_loaded = on;
   }
+  bool AutoPictureInPicture() const override { return auto_pip; }
+  void SetAutoPictureInPicture(bool on) override {
+    calls.push_back(on ? "auto_pip:on" : "auto_pip:off");
+    auto_pip = on;
+  }
   DefaultBrowserState DefaultBrowserStatus() const override {
     return default_browser;
   }
@@ -541,6 +546,7 @@ class FakeSettingsActions final : public SettingsActions {
   bool open_indicators = false;  // Mac's defaults.
   bool unloaded_indicators = true;
   bool keep_pinned_loaded = true;
+  bool auto_pip = true;
   DefaultBrowserState default_browser = DefaultBrowserState::kUnknown;
   bool unstyled_page = false;
   bool user_space_operations = false;
@@ -1405,6 +1411,35 @@ TEST_F(SettingsWindowTest, TheKeepPinnedTabsLoadedSwitchReachesTheActions) {
   host_.RunTasks();
   EXPECT_EQ((std::vector<std::string>{"keep_pinned_loaded:off"}),
             actions_.calls);
+}
+
+// The state carries the stored value, left out while on (Mac default), and the
+// message reaches the actions from a task.
+TEST_F(SettingsWindowTest, TheStateCarriesAutoPictureInPictureWhileOff) {
+  Up();
+  EXPECT_EQ(Member(LastPost(), "auto_picture_in_picture"), "(absent)")
+      << LastPost();
+  actions_.auto_pip = false;
+  window_.Refresh();
+  EXPECT_TRUE(JsonEq(R"(false)", Member(LastPost(), "auto_picture_in_picture")))
+      << LastPost();
+}
+
+TEST_F(SettingsWindowTest, TheAutoPictureInPictureSwitchReachesTheActions) {
+  const ShellId shell = Up();
+  window_.OnPageMessage(
+      shell, R"({"v":1,"type":"set_auto_picture_in_picture","text":"off"})");
+  EXPECT_TRUE(actions_.calls.empty());  // A later task, not the callback.
+  host_.RunTasks();
+  EXPECT_EQ((std::vector<std::string>{"auto_pip:off"}), actions_.calls);
+}
+
+TEST_F(SettingsWindowTest, AnAutoPictureInPictureWithAnotherTextIsDropped) {
+  const ShellId shell = Up();
+  window_.OnPageMessage(
+      shell, R"({"v":1,"type":"set_auto_picture_in_picture","text":"parked"})");
+  host_.RunTasks();
+  EXPECT_TRUE(actions_.calls.empty());
 }
 
 TEST_F(SettingsWindowTest, AKeepPinnedTabsLoadedWithAnotherTextIsDropped) {

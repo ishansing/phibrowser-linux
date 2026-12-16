@@ -839,6 +839,7 @@ export type SettingsPageMessage =
   | { readonly type: 'set_open_tab_indicators'; readonly text: 'on' | 'off' }
   | { readonly type: 'set_unloaded_tab_indicators'; readonly text: 'on' | 'off' }
   | { readonly type: 'set_keep_pinned_tabs_loaded'; readonly text: 'on' | 'off' }
+  | { readonly type: 'set_auto_picture_in_picture'; readonly text: 'on' | 'off' }
   | { readonly type: 'set_peek_view'; readonly text: 'on' | 'off' }
   | { readonly type: 'set_auto_peek_view'; readonly text: 'on' | 'off' }
   | { readonly type: 'set_auto_peek_same_site'; readonly text: 'on' | 'off' }
@@ -1158,6 +1159,8 @@ export function parseSettingsState(raw: unknown): SettingsState | null {
   const unloadedTabIndicators = value['unloaded_tab_indicators'] ?? true;
   // Left out while on, Mac's default.
   const keepPinnedTabsLoaded = value['keep_pinned_tabs_loaded'] ?? true;
+  // Left out while on, Mac's default.
+  const autoPictureInPicture = value['auto_picture_in_picture'] ?? true;
   // The Peek settings: left out while on and Large, Mac's defaults.
   const peekView = value['peek_view'] ?? true;
   // The automatic Peek switches: left out while on and off, Mac's defaults.
@@ -1238,6 +1241,7 @@ export function parseSettingsState(raw: unknown): SettingsState | null {
     typeof openTabIndicators !== 'boolean' ||
     typeof unloadedTabIndicators !== 'boolean' ||
     typeof keepPinnedTabsLoaded !== 'boolean' ||
+    typeof autoPictureInPicture !== 'boolean' ||
     typeof peekView !== 'boolean' ||
     typeof autoPeekView !== 'boolean' ||
     typeof autoPeekSameSite !== 'boolean' ||
@@ -1370,6 +1374,7 @@ export function parseSettingsState(raw: unknown): SettingsState | null {
     openTabIndicators,
     unloadedTabIndicators,
     keepPinnedTabsLoaded,
+    autoPictureInPicture,
     peekView,
     autoPeekView,
     autoPeekSameSite,

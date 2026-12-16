@@ -250,6 +250,11 @@ class SettingsActions : public SyncPaneActions {
   // open settings window is sent the new state.
   virtual bool KeepPinnedTabsLoaded() const = 0;
   virtual void SetKeepPinnedTabsLoaded(bool on) = 0;
+  // "Auto picture-in-picture" (default on; Mac's mode without its parked
+  // one). The client stores it and answers the framework's question from it;
+  // every open settings window is sent the new state.
+  virtual bool AutoPictureInPicture() const = 0;
+  virtual void SetAutoPictureInPicture(bool on) = 0;
   // "Color appearance" (Mac GeneralSettingView.swift:211-225): 0 System,
   // 1 Light, 2 Dark (kUserAppearanceChoice). The client stores it and pushes
   // it to the framework; every open settings window is sent the new
@@ -410,6 +415,7 @@ class SettingsWindow {
     kOpenTabIndicators,
     kUnloadedTabIndicators,
     kKeepPinnedTabsLoaded,
+    kAutoPictureInPicture,
     kPeekView,
     kAutoPeekView,
     kAutoPeekSameSite,

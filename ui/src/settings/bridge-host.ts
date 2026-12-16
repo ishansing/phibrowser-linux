@@ -203,6 +203,11 @@ export class BridgeSettingsHost implements SettingsHost {
   setKeepPinnedTabsLoaded(on: boolean): void {
     this.bridge.send({ type: 'set_keep_pinned_tabs_loaded', text: on ? 'on' : 'off' });
   }
+
+  setAutoPictureInPicture(on: boolean): void {
+    this.bridge.send({ type: 'set_auto_picture_in_picture', text: on ? 'on' : 'off' });
+  }
+
   setPeekView(on: boolean): void {
     this.bridge.send({ type: 'set_peek_view', text: on ? 'on' : 'off' });
   }

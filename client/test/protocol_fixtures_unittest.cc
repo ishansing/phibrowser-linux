@@ -2495,6 +2495,7 @@ TEST(SettingsFixturesTest, TheFixturesAreTheOnesThisTestKnows) {
                                    "always-show-url-path",
                                    "appearance",
                                    "archive-after",
+                                   "auto-picture-in-picture",
                                    "close",
                                    "content-blocking-add-rules",
                                    "content-blocking-add-url",
@@ -2623,6 +2624,7 @@ TEST(SettingsFixturesTest, TheStateIsTheFixture) {
   view.open_tab_indicators = true;
   view.unloaded_tab_indicators = false;
   view.keep_pinned_tabs_loaded = false;
+  view.auto_picture_in_picture = false;
   view.peek_view = false;  // The Peek settings.
   view.peek_panel_size = PeekSize::kMedium;
   view.auto_peek_view = false;
@@ -3346,6 +3348,10 @@ TEST(SettingsFixturesTest, ThePageFixturesAreRead) {
   ASSERT_TRUE(ParseSettingsMessage(
       LoadCompact("settings-to-client", "keep-pinned-tabs-loaded"), &message));
   EXPECT_EQ(SettingsMessage::Type::kKeepPinnedTabsLoaded, message.type);
+  EXPECT_EQ("off", message.text);
+  ASSERT_TRUE(ParseSettingsMessage(
+      LoadCompact("settings-to-client", "auto-picture-in-picture"), &message));
+  EXPECT_EQ(SettingsMessage::Type::kAutoPictureInPicture, message.type);
   EXPECT_EQ("off", message.text);
   // The Peek settings.
   ASSERT_TRUE(ParseSettingsMessage(

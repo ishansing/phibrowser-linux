@@ -171,6 +171,8 @@ class NoActions final : public SettingsActions {
   void CheckDefaultBrowser() override {}
   void SetAsDefaultBrowser() override {}
   void SetKeepPinnedTabsLoaded(bool) override {}
+  bool AutoPictureInPicture() const override { return true; }
+  void SetAutoPictureInPicture(bool) override {}
   bool UnstyledOperatingPage() const override { return false; }
   void SetUnstyledOperatingPage(bool) override {}
   bool UserSpaceOperations() const override { return false; }

@@ -1030,6 +1030,8 @@ bool ParseSettingsMessage(std::string_view json, SettingsMessage* message) {
        SettingsMessage::Type::kUnloadedTabIndicators, true},
       {"set_keep_pinned_tabs_loaded",
        SettingsMessage::Type::kKeepPinnedTabsLoaded, true},
+      {"set_auto_picture_in_picture",
+       SettingsMessage::Type::kAutoPictureInPicture, true},
       {"set_peek_view", SettingsMessage::Type::kPeekView, true},
       {"set_auto_peek_view", SettingsMessage::Type::kAutoPeekView, true},
       {"set_auto_peek_same_site", SettingsMessage::Type::kAutoPeekSameSite,
@@ -1589,6 +1591,7 @@ std::string MakeSettingsState(const SettingsView& view) {
       {"restore_last_session", view.restore_last_session},
       {"unloaded_tab_indicators", view.unloaded_tab_indicators},
       {"keep_pinned_tabs_loaded", view.keep_pinned_tabs_loaded},
+      {"auto_picture_in_picture", view.auto_picture_in_picture},
       {"peek_view", view.peek_view},
       {"auto_peek_view", view.auto_peek_view},
   };

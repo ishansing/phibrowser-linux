@@ -4927,6 +4927,79 @@ TEST_F(DeveloperSettingsTest, TheKeepPinnedTabsLoadedSwitchIsMirroredAtStart) {
   EXPECT_FALSE(shell_.KeepsPinnedTabsLoaded());
 }
 
+// Automatic picture-in-picture (Mac PhiPreferences.swift:323-333, the key and
+// its raw texts; Mac PhiChromiumCoordinator.swift:2044-2050, the answer): on
+// unless the stored text is "off", and parking is never asked for on Linux.
+struct AutoPipAnswer {
+  bool enabled;
+  bool park_at_edge;
+};
+AutoPipAnswer AskAutoPip(ClientDelegate& delegate) {
+  // The framework presets the defaults before it asks.
+  AutoPipAnswer answer{true, false};
+  delegate.GetAutoPictureInPicturePreferences(&answer.enabled,
+                                              &answer.park_at_edge);
+  return answer;
+}
+
+TEST_F(DeveloperSettingsTest, AutoPictureInPictureIsOnBeforeAnyChoice) {
+  // Before the preferences are loaded the framework's defaults stay.
+  EXPECT_TRUE(AskAutoPip(delegate_).enabled);
+  EXPECT_FALSE(AskAutoPip(delegate_).park_at_edge);
+  Start();
+  EXPECT_TRUE(AskAutoPip(delegate_).enabled);
+  EXPECT_FALSE(AskAutoPip(delegate_).park_at_edge);
+}
+
+TEST_F(DeveloperSettingsTest, TheAutoPictureInPictureSwitchIsStoredAndShown) {
+  const StringSettingKey key{"autoPictureInPictureMode"};
+  const auto stored = [this, &key] {
+    return OpenGlobalPreferences(root_.string())->StringSetting(key);
+  };
+  Start();
+  OpenSettings();
+  EXPECT_EQ(Member(Last(), "auto_picture_in_picture"), "(absent)");
+  EXPECT_EQ(stored(), "");
+  Send(R"({"v":1,"type":"set_auto_picture_in_picture","text":"off"})");
+  EXPECT_EQ(stored(), "off");
+  EXPECT_FALSE(AskAutoPip(delegate_).enabled);
+  EXPECT_TRUE(JsonEq(R"(false)", Member(Last(), "auto_picture_in_picture")))
+      << Last();
+  Send(R"({"v":1,"type":"set_auto_picture_in_picture","text":"on"})");
+  EXPECT_EQ(stored(), "normal");
+  EXPECT_TRUE(AskAutoPip(delegate_).enabled);
+  EXPECT_EQ(Member(Last(), "auto_picture_in_picture"), "(absent)");
+}
+
+// The stored text a test starts the client with.
+class AutoPipStoredModeTest
+    : public DeveloperSettingsTest,
+      public testing::WithParamInterface<std::pair<const char*, bool>> {};
+
+TEST_P(AutoPipStoredModeTest, OnlyOffTurnsItOff) {
+  const auto [mode, enabled] = GetParam();
+  const StringSettingKey key{"autoPictureInPictureMode"};
+  OpenGlobalPreferences(root_.string())->SetStringSetting(key, mode);
+  Start();
+  const AutoPipAnswer answer = AskAutoPip(delegate_);
+  EXPECT_EQ(enabled, answer.enabled);
+  EXPECT_FALSE(answer.park_at_edge);
+  // The settings switch shows the same, parked as on.
+  OpenSettings();
+  EXPECT_EQ(Member(Last(), "auto_picture_in_picture"),
+            enabled ? "(absent)" : "false");
+  // Reading rewrites nothing: another device's "parked" stays.
+  EXPECT_EQ(mode, OpenGlobalPreferences(root_.string())->StringSetting(key));
+}
+
+INSTANTIATE_TEST_SUITE_P(Modes,
+                         AutoPipStoredModeTest,
+                         testing::Values(std::pair{"off", false},
+                                         std::pair{"normal", true},
+                                         std::pair{"parked", true},
+                                         std::pair{"something", true},
+                                         std::pair{"", true}));
+
 // Mac PhiPreferences.swift:497, :617-623, default off: the
 // Developer switch "Show operated pages exactly as rendered" is stored under
 // Mac's key and shown; nothing is written before the user changes it.

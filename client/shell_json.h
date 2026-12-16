@@ -556,6 +556,8 @@ std::string MakeOnboardingState(const OnboardingView& view);
 //                  indicators")
 //   set_keep_pinned_tabs_loaded: text "on" or "off" ("Keep pinned tabs
 //                  loaded")
+//   set_auto_picture_in_picture: text "on" or "off" ("Auto
+//                  picture-in-picture")
 //   set_peek_view: text "on" or "off" ("Enable Peek View")
 //   set_auto_peek_view: text "on" or "off" ("Automatically peek from pinned
 //                  tabs and bookmarks")
@@ -651,6 +653,7 @@ struct SettingsMessage {
     kOpenTabIndicators,
     kUnloadedTabIndicators,
     kKeepPinnedTabsLoaded,
+    kAutoPictureInPicture,
     kPeekView,
     kAutoPeekView,
     kAutoPeekSameSite,
@@ -973,6 +976,9 @@ struct SettingsView {
   // "keep_pinned_tabs_loaded": "Keep pinned tabs loaded" (default on, left out
   // while on).
   bool keep_pinned_tabs_loaded = true;
+  // "auto_picture_in_picture": "Auto picture-in-picture" (default on, left out
+  // while on).
+  bool auto_picture_in_picture = true;
   // "appearance": "light" (1) or "dark" (2), left out at System (0).
   int appearance = 0;
   bool agent_access = false;

@@ -334,6 +334,8 @@ class ClientDelegate : public phi_framework::PhiFrameworkDelegate,
                                 int width,
                                 int height,
                                 bool* handled) override;
+  void GetAutoPictureInPicturePreferences(bool* enabled,
+                                          bool* park_at_edge) override;
   void OnBrowserWindowClosing(int64_t window_id) override;
   void OnPlaceholderModeChanged(int64_t window_id, bool entered) override;
   void OnWindowChanged(const phi_framework::WindowSnapshotView& snapshot,

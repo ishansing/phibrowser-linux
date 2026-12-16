@@ -102,6 +102,11 @@ namespace phi_client {
 
 namespace {
 
+// Whether "Auto picture-in-picture" is on (see kAutoPictureInPictureMode).
+bool AutoPictureInPictureOn(const GlobalPreferences& preferences) {
+  return preferences.StringSetting(kAutoPictureInPictureMode) != "off";
+}
+
 // The window's active tab for Auto Archive: a Reader View surface counts as
 // the tab it was opened from (as CopyWindowSnapshot shows it); 0 for none.
 int32_t ActiveTabOf(const phi_framework::WindowSnapshotView& snapshot) {
@@ -953,6 +958,17 @@ struct ClientDelegate::Account final
   }
   void SetKeepPinnedTabsLoaded(bool on) override {
     preferences->SetSetting(kKeepPinnedTabsLoaded, on);
+    SettingsChanged();
+  }
+
+  // "Auto picture-in-picture". A stored text other than "off" shows as on and
+  // is rewritten only by a press.
+  bool AutoPictureInPicture() const override {
+    return AutoPictureInPictureOn(*preferences);
+  }
+  void SetAutoPictureInPicture(bool on) override {
+    preferences->SetStringSetting(kAutoPictureInPictureMode,
+                                  on ? "normal" : "off");
     SettingsChanged();
   }
 
@@ -3248,6 +3264,16 @@ void ClientDelegate::OnHostedWindowFullscreen(int64_t window_id,
                                               bool* handled) {
   if (shell_) {
     shell_->OnHostedWindowFullscreen(window_id, fullscreen, handled);
+  }
+}
+
+void ClientDelegate::GetAutoPictureInPicturePreferences(bool* enabled,
+                                                        bool* park_at_edge) {
+  // Asked on the UI thread; the preferences are held in memory. Before they
+  // are loaded the framework's defaults stay.
+  *park_at_edge = false;
+  if (account_) {
+    *enabled = AutoPictureInPictureOn(*account_->preferences);
   }
 }
 

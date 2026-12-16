@@ -202,6 +202,10 @@ export class FakeSettingsHost implements SettingsHost {
   setKeepPinnedTabsLoaded(on: boolean): void {
     this.calls.push(`setKeepPinnedTabsLoaded:${on ? 'on' : 'off'}`);
   }
+
+  setAutoPictureInPicture(on: boolean): void {
+    this.calls.push(`setAutoPictureInPicture:${on ? 'on' : 'off'}`);
+  }
   setAgentAccess(on: boolean): void {
     this.calls.push(`setAgentAccess:${on ? 'on' : 'off'}`);
   }

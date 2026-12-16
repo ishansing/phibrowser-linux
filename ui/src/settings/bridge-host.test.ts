@@ -53,6 +53,7 @@ describe('BridgeSettingsHost', () => {
       openTabIndicators: false,
       unloadedTabIndicators: true,
       keepPinnedTabsLoaded: true,
+      autoPictureInPicture: true,
       peekView: true,
       autoPeekView: true,
       autoPeekSameSite: false,
@@ -158,6 +159,8 @@ describe('BridgeSettingsHost', () => {
     host.setOpenTabIndicators(true);
     host.setUnloadedTabIndicators(false);
     host.setKeepPinnedTabsLoaded(false);
+    host.setAutoPictureInPicture(false);
+    host.setAutoPictureInPicture(true);
     host.setPeekView(false);
     host.setAutoPeekView(false);
     host.setAutoPeekSameSite(true);
@@ -203,6 +206,8 @@ describe('BridgeSettingsHost', () => {
       { type: 'set_open_tab_indicators', text: 'on' },
       { type: 'set_unloaded_tab_indicators', text: 'off' },
       { type: 'set_keep_pinned_tabs_loaded', text: 'off' },
+      { type: 'set_auto_picture_in_picture', text: 'off' },
+      { type: 'set_auto_picture_in_picture', text: 'on' },
       { type: 'set_peek_view', text: 'off' },
       { type: 'set_auto_peek_view', text: 'off' },
       { type: 'set_auto_peek_same_site', text: 'on' },

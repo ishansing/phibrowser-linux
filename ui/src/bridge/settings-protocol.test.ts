@@ -56,6 +56,7 @@ describe('parseSettingsState', () => {
       openTabIndicators: false,
       unloadedTabIndicators: true,
       keepPinnedTabsLoaded: true,
+      autoPictureInPicture: true,
       peekView: true,
       autoPeekView: true,
       autoPeekSameSite: false,
@@ -106,6 +107,7 @@ describe('parseSettingsState', () => {
       openTabIndicators: false,
       unloadedTabIndicators: true,
       keepPinnedTabsLoaded: true,
+      autoPictureInPicture: true,
       peekView: true,
       autoPeekView: true,
       autoPeekSameSite: false,
@@ -242,6 +244,16 @@ describe('parseSettingsState', () => {
     );
     expect(parseSettingsState(STATE(',"default_browser":"yes"'))).toBeNull();
     expect(parseSettingsState(STATE(',"default_browser":true'))).toBeNull();
+  });
+
+  // Auto picture-in-picture: left out while on, Mac's default
+  // (PhiPreferences.swift:325-333).
+  it('reads "Auto picture-in-picture", on when left out', () => {
+    expect(parseSettingsState(STATE(''))?.autoPictureInPicture).toBe(true);
+    expect(
+      parseSettingsState(STATE(',"auto_picture_in_picture":false'))?.autoPictureInPicture,
+    ).toBe(false);
+    expect(parseSettingsState(STATE(',"auto_picture_in_picture":"off"'))).toBeNull();
   });
 
   // Keep pinned tabs loaded: left out while on, Mac's default
@@ -833,6 +845,7 @@ describe('the shared settings fixtures', () => {
       'always-show-url-path',
       'appearance',
       'archive-after',
+      'auto-picture-in-picture',
       'close',
       'content-blocking-add-rules',
       'content-blocking-add-url',
@@ -986,6 +999,7 @@ describe('the shared settings fixtures', () => {
       openTabIndicators: true,
       unloadedTabIndicators: false,
       keepPinnedTabsLoaded: false,
+      autoPictureInPicture: false,
       peekView: false,
       autoPeekView: false,
       autoPeekSameSite: true,
@@ -1847,6 +1861,9 @@ describe('the shared settings fixtures', () => {
     expect(
       JSON.parse(encodeSettingsMessage({ type: 'set_keep_pinned_tabs_loaded', text: 'off' })),
     ).toEqual(JSON.parse(TO_CLIENT.get('keep-pinned-tabs-loaded')!));
+    expect(
+      JSON.parse(encodeSettingsMessage({ type: 'set_auto_picture_in_picture', text: 'off' })),
+    ).toEqual(JSON.parse(TO_CLIENT.get('auto-picture-in-picture')!));
     expect(JSON.parse(encodeSettingsMessage({ type: 'set_peek_view', text: 'off' }))).toEqual(
       JSON.parse(TO_CLIENT.get('peek-view')!),
     );

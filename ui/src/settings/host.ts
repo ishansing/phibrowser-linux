@@ -778,6 +778,8 @@ export interface SettingsState {
   readonly unloadedTabIndicators: boolean;
   /** "Keep pinned tabs loaded" (Mac PhiPreferences keepPinnedTabsLoaded, default on). */
   readonly keepPinnedTabsLoaded: boolean;
+  /** "Auto picture-in-picture" (Mac's mode without its parked one, default on). */
+  readonly autoPictureInPicture: boolean;
   /** "Enable Peek View" (Mac PhiPreferences peekViewEnabled, default on). */
   readonly peekView: boolean;
   /**
@@ -927,6 +929,7 @@ export interface SettingsHost {
   setUnloadedTabIndicators(on: boolean): void;
   /** The "Keep pinned tabs loaded" switch. */
   setKeepPinnedTabsLoaded(on: boolean): void;
+  setAutoPictureInPicture(on: boolean): void;
   /** The "Enable Peek View" switch (the client stores it and tells the framework). */
   setPeekView(on: boolean): void;
   /** The "Automatically peek from pinned tabs and bookmarks" switch. */
@@ -1092,6 +1095,7 @@ export const INITIAL_STATE: SettingsState = {
   openTabIndicators: false,
   unloadedTabIndicators: true,
   keepPinnedTabsLoaded: true,
+  autoPictureInPicture: true,
   peekView: true,
   autoPeekView: true,
   autoPeekSameSite: false,

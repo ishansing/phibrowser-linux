@@ -1663,3 +1663,110 @@ body {
 .sync-replace-buttons {
   justify-content: flex-end;
 }
+
+/*
+ * Content blocking in a profile's card (Mac
+ * ContentBlockingSettingsSection.swift:54-197): the lists under a switch on
+ * one line, cut at its end (:168-172).
+ */
+.content-blocking .toggle-text {
+  flex: 1;
+}
+
+.content-blocking .hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rule-sets-button {
+  display: flex;
+  flex: none;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--button-bg);
+  color: inherit;
+}
+
+.content-blocking-note {
+  margin: 8px 4px 0;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The rule set sheet (Mac ContentBlockingRuleSetSheet.swift:110-174): 480 x
+ * 540 with 24 inside, its parts 14 apart, the lists scrolling. It lies over
+ * the rest of the card, which comes after it in the page.
+ */
+.scrim.rule-set-scrim {
+  z-index: 1;
+}
+
+.dialog.rule-set-dialog {
+  display: flex;
+  box-sizing: border-box;
+  width: 480px;
+  height: 540px;
+  max-height: calc(100% - 16px);
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  text-align: left;
+}
+
+.rule-set-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rule-set-intro {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rule-set-lists {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.rule-set-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.rule-set-custom-title {
+  margin: 16px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.rule-set-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 12px;
+}
+
+.rule-set-row + .rule-set-row {
+  border-top: 1px solid var(--line);
+}
+
+.rule-set-row input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.rule-set-title {
+  overflow-wrap: anywhere;
+}
+
+.rule-set-foot {
+  display: flex;
+  justify-content: flex-end;
+}

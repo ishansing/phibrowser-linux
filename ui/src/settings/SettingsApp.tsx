@@ -71,6 +71,7 @@ function settingsIn(state: SettingsState): ProfileSettings {
     loading: state.settingsLoading,
     archiveAfter: state.archiveAfter,
     archiveError: state.archiveError,
+    contentBlocking: state.contentBlocking,
   };
 }
 
@@ -82,6 +83,7 @@ const NOT_SAID: ProfileSettings = {
   loading: true,
   archiveAfter: null,
   archiveError: false,
+  contentBlocking: null,
 };
 
 interface ConfirmProps {

@@ -1,7 +1,7 @@
 // Copyright 2026 Phinomenon Inc.
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 
 /**
  * A switch with its title and, under the title, the sentence that explains
@@ -13,16 +13,19 @@ export function ToggleRow({
   description,
   on,
   disabled = false,
+  extra,
   onChange,
 }: {
   readonly title: string;
-  readonly description?: string;
+  readonly description?: string | undefined;
   readonly on: boolean;
   /**
    * Drawn at 0.4 opacity, takes no press and no key (Mac's disabled rows,
    * NavigationsSettingsView.swift:127-128).
    */
   readonly disabled?: boolean;
+  /** Another control of the row, before the switch; it is given the id of the row's title. */
+  readonly extra?: (titleId: string) => ReactNode;
   /** Called with the value the press asks for. */
   readonly onChange: (on: boolean) => void;
 }) {
@@ -40,6 +43,7 @@ export function ToggleRow({
           </span>
         )}
       </div>
+      {extra?.(titleId)}
       <button
         type="button"
         role="switch"

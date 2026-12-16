@@ -171,6 +171,8 @@ export interface ProfileSettings {
   readonly archiveAfter: ArchiveInterval | null;
   /** The archive setting could not be loaded or the last choice was not saved. */
   readonly archiveError: boolean;
+  /** Null until the client has read it (the switches disabled). */
+  readonly contentBlocking: ContentBlockingState | null;
 }
 
 /**

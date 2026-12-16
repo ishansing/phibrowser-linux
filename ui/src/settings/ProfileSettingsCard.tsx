@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
 import { useEffect, useState } from 'react';
+import { ContentBlockingSection } from './ContentBlockingSection';
 import {
   ARCHIVE_INTERVALS,
   type ArchiveInterval,
@@ -206,10 +207,11 @@ function DataLinks({
 }
 
 /**
- * One profile's settings (Mac ProfileDetailSettingsView.swift:52-74, without
- * Folio and content blocking, which Linux does not have): Search Engine,
- * Download Location, Archive tabs after and the data links. Shown by the General pane for the sole profile and by
- * the Profiles pane for the selected one. It tells the client which profile
+ * One profile's settings (Mac ProfileDetailSettingsView.swift:52-75, without
+ * Folio, which Linux does not have): Search Engine, Download Location,
+ * Archive tabs after, content blocking and the data links. Shown by the
+ * General pane for the sole profile and by the Profiles pane for the
+ * selected one. It tells the client which profile
  * it shows and when it is taken down; `settings` is what the client last said
  * of that profile and of no other.
  */
@@ -256,6 +258,7 @@ export function ProfileSettingsCard({
         </div>
       </div>
       {settings.archiveError && <p className="field-error">{t('tabArchive.settings.error')}</p>}
+      <ContentBlockingSection host={host} profileId={profileId} settings={settings} />
       <DataLinks host={host} profileId={profileId} spaceCount={spaceCount} />
     </>
   );

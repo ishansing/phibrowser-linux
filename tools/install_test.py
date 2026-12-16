@@ -1818,6 +1818,26 @@ class DesktopTest(InstallTestBase):
             self.assertFalse(os.path.lexists(self.icon(rel)), rel)
         self.assertFalse(os.path.lexists(self.entry))
 
+    def assert_installed_without(self, missing):
+        self.publish("0.1.0", drop=("desktop/" + missing,))
+        out = self.ok()
+        self.assert_installed("0.1.0")
+        self.assertTrue(os.path.isfile(self.entry), out.stdout)
+        for rel in self.ICONS:
+            self.assertEqual(rel != missing,
+                             os.path.isfile(self.icon(rel)), rel)
+        self.assertIn("Added Phi Browser to the applications menu",
+                      out.stdout)
+        self.assertNotIn("Could not add", out.stdout)
+        self.assertEqual("", out.stderr)
+        self.assertEqual([], self.leftovers())
+
+    def test_a_package_without_the_48_pixel_icon_gets_the_rest(self):
+        self.assert_installed_without("hicolor/48x48/apps/phi-browser.png")
+
+    def test_a_package_without_the_scalable_icon_gets_the_rest(self):
+        self.assert_installed_without("hicolor/scalable/apps/phi-browser.svg")
+
     def test_purge_removes_them_too(self):
         self.install("0.1.0")
         self.ok(["--uninstall", "--purge"])

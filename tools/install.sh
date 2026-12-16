@@ -933,9 +933,11 @@ phi_desktop_failed() {
 # Adds the version's entry and icons to the applications menu, replacing
 # those of an earlier install: the icons first, then the entry, each file
 # renamed into place. A package without them leaves the menu as it is (an
-# earlier entry starts the launcher, whatever version it runs). A failure
-# here stops at that file, says so and does not undo or fail the install;
-# the icons written before it stay, and the next run writes them all again.
+# earlier entry starts the launcher, whatever version it runs). An icon
+# size the package does not have is skipped: this script also installs
+# releases made before a size was added. A failure here stops at that
+# file, says so and does not undo or fail the install; the icons written
+# before it stay, and the next run writes them all again.
 phi_desktop() {
   local pkg=$root/versions/$1/desktop arg rel tmp
   [ "$opt_desktop" = 1 ] && [ -f "$pkg/$name.desktop" ] || return 0
@@ -944,6 +946,7 @@ phi_desktop() {
     return 0
   fi
   for rel in "${icon_files[@]}"; do
+    [ -e "$pkg/hicolor/$rel" ] || continue
     phi_desktop_put "$pkg/hicolor/$rel" "$icons/$rel" || {
       phi_desktop_failed "cannot write $icons/$rel"
       return 0

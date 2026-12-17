@@ -2627,34 +2627,37 @@ TEST_F(DataCoreSourceTest, TheDeleteTimesAreMeasured) {
   EXPECT_EQ(1u, source->LoadSpaces().size());
 }
 
-// A deleted Space is kept hidden for a while
-// (data_local_space_deletion.rs UPDATE spaces SET visibility=1) and the
-// core refuses ApplyPinScope meanwhile (data_pin_scope_conversion.rs
-// runtime_clear, SCOPE_APPLICATION_BLOCKED). The change is cancelled and
-// told apart from a failed write: kBlocked, the scope as it was, nothing
-// pending (so a second try is blocked again, not "a scope change is
-// pending").
-TEST_F(DataCoreSourceTest, AScopeChangeAfterADeletedSpaceIsBlocked) {
+// A Space deleted on this device is kept hidden for a while
+// (data_local_space_deletion.rs UPDATE spaces SET visibility=1) without any
+// Pin row, so it holds no change of scope back (data_pin_scope.rs
+// HIDDEN_SPACE_WITH_PINS): the scope changes both ways and the pins of the
+// other Spaces go with it. Before the deletion the Space held its own copy of
+// the pin, and its backup row after the change to Profile.
+TEST_F(DataCoreSourceTest, AScopeChangeAfterADeletedSpaceGoesThrough) {
   std::unique_ptr<SpaceSource> source = kDataCore.Open(root_.string(), "");
   ASSERT_EQ(StoreOpenFailure::kNone, source->OpenFailure());
   const std::string deleted = SeedOne(*source, "Deleted");
   ASSERT_FALSE(deleted.empty());
-  ASSERT_TRUE(source->DeleteSpace(deleted, ""));
   PinStore* pins = source->Pins();
   ASSERT_EQ(PinnedTabScope::kProfile, pins->Scope());
+  ASSERT_FALSE(
+      pins->CreatePin("Default", "default-space", "https://a/", "A").empty());
+  ASSERT_EQ(PinScopeChange::kChanged,
+            pins->ChangeScope(PinnedTabScope::kSpace, "Default", ""));
+  ASSERT_EQ(1u, pins->Pins("Default", deleted).size());
+  ASSERT_EQ(PinScopeChange::kChanged,
+            pins->ChangeScope(PinnedTabScope::kProfile, "Default", ""));
+  ASSERT_TRUE(source->DeleteSpace(deleted, ""));
 
-  testing::internal::CaptureStderr();
-  const PinScopeChange first =
-      pins->ChangeScope(PinnedTabScope::kApp, "Default", "");
-  const std::string log = testing::internal::GetCapturedStderr();
-  EXPECT_EQ(PinScopeChange::kBlocked, first);
-  EXPECT_NE(std::string::npos,
-            log.find("ChangeScope was not written (rejected 22)"))
-      << log;
-  EXPECT_EQ(PinnedTabScope::kProfile, pins->Scope());
-  EXPECT_EQ(PinScopeChange::kBlocked,
-            pins->ChangeScope(PinnedTabScope::kApp, "Default", ""));
-  EXPECT_EQ(PinnedTabScope::kProfile, pins->Scope());
+  for (const PinnedTabScope scope :
+       {PinnedTabScope::kApp, PinnedTabScope::kSpace}) {
+    EXPECT_EQ(PinScopeChange::kChanged,
+              pins->ChangeScope(scope, "Default", ""));
+    EXPECT_EQ(scope, pins->Scope());
+    const std::vector<PinRecord> kept = pins->Pins("Default", "default-space");
+    ASSERT_EQ(1u, kept.size());
+    EXPECT_EQ("https://a/", kept[0].url);
+  }
 }
 
 // --- Rule writes on the real core ---

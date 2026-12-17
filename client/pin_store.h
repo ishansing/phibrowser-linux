@@ -29,8 +29,8 @@ enum class PinScopeChange {
   kUnavailable,  // The store is not open (Mac storeUnavailable).
   kFailed,       // The write failed; the store is as it was before.
   // The core held the change back (ApplyPinScope answered
-  // SCOPE_APPLICATION_BLOCKED, e.g. while a deleted Space is retained); the
-  // choice was cancelled and the store is as it was before (as kFailed).
+  // SCOPE_APPLICATION_BLOCKED, e.g. while a hidden Space still holds pins);
+  // the choice was cancelled and the store is as it was before (as kFailed).
   kBlocked,
 };
 

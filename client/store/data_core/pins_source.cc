@@ -857,9 +857,9 @@ PinScopeChange PinsSource::RequestAndApply(
       back.transition = pending.transition;
       back.desired_revision = pending.desired_revision;
       Write("CancelPinScope", std::move(cancel), {host_v1::Outcome::kChanged});
-      // Held back by the core (while a deleted Space is retained, among other
-      // causes the code does not tell apart) is told apart from a failed write;
-      // the cancel is the same.
+      // Held back by the core (while a hidden Space still holds pins, among
+      // other causes the code does not tell apart) is told apart from a failed
+      // write; the cancel is the same.
       return rejection && rejection->code ==
                               host_v1::RejectionCode::kScopeApplicationBlocked
                  ? PinScopeChange::kBlocked

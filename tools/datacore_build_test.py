@@ -20,7 +20,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, TOOLS_DIR)
 import datacore_build  # noqa: E402
 
-REVISION = "a64c90f90df64c6053f85198d798d7c2d887cb91"
+REVISION = "328a7226694b35c6cac0daa546ce946bc487dbdc"
 
 
 def write_text(path, text):
@@ -219,7 +219,7 @@ class LockTest(LockFixture):
             self.read()
 
     def test_a_short_revision_stops_the_build(self):
-        self.lock["revision"] = "a64c90f"
+        self.lock["revision"] = "328a722"
         with self.assertRaisesRegex(datacore_build.DataCoreError,
                                     "revision"):
             self.read()
@@ -228,7 +228,7 @@ class LockTest(LockFixture):
         lock = self.read()
         self.assertEqual(
             os.path.join("/cache", "phi-linux-client", "datacore",
-                         "a64c90f90df6-1.96.0"),
+                         "328a7226694b-1.96.0"),
             datacore_build.target_dir(lock, "/cache"))
 
     def test_without_an_export_the_revision_is_fetched_and_vendored(self):

@@ -2,13 +2,13 @@
   "comment": "The data core (phi-data-core) the client links: its public git repository and the revision pinned, built by tools/datacore_build.py. The lock names no local path: an export file (PHI_DATACORE_EXPORT, else ../rust-offline/export.json beside this checkout; {revision, source, vendor, cargo_config}) gives a machine that builds offline its source, its vendored crates and the cargo configuration that replaces crates.io by them; without one, the revision is fetched once into out/datacore-src/ and its crates vendored with cargo vendor --locked. The build itself is offline either way. toolchain is the Rust toolchain, used by path (rustup's <toolchain>-<host triple>, else cargo and rustc on PATH of that version), with the target of the library. abi is the interface version phi_core_info_v1 reports (crates/phi-runtime/src/host/convert.rs ABI_MAJOR.ABI_MINOR; the comment in include/phi_core.h is not it), data_schema the store's DATA_VERSION (crates/phi-store/src/schema.rs). The build stops when a sha256 differs: a new revision comes with a deliberate update of this file. host_corpus_sha256 is the digest of the data core's reference cases (compatibility/host/v1/, every file by name: (cd DIR && env LC_ALL=C bash -c 'sha256sum -- *') | sha256sum); the host codec's generator checks it before the unit tests take the cases (datacore/tools/gen_host_codec.py).",
   "kind": "git",
   "repository": "https://github.com/phibrowser/phi-data-core",
-  "revision": "a64c90f90df64c6053f85198d798d7c2d887cb91",
+  "revision": "328a7226694b35c6cac0daa546ce946bc487dbdc",
   "toolchain": "1.96.0",
   "abi": "1.69",
   "data_schema": 13,
-  "host_corpus_sha256": "ec216faeb4a0b49c6ceb9c697ce79523e302594363316ecd75de2244ae6d893c",
+  "host_corpus_sha256": "afcc373fb5341e7097f706f23d8421de3f70f70121ffc66487b5dde3a85c4917",
   "sha256": {
-    "Cargo.lock": "246d77a1412f928e90f5d259a24cf07aa647af3b3a1bdd63b0e5b44539b3b7ec",
+    "Cargo.lock": "464c4f0f1ded62ad618962e67166f811fefd784056dd8a8598757da19453189a",
     "include/phi_core.h": "f718cc6d42c49523c297bd77e342b66d8903490d181983413218df3d52a81980",
     "include/phi_host.proto": "8b8e17bf7662b985f919c44f5fa98e68cb0a03f96a7e628ae51bd832b6ca8fd4"
   }

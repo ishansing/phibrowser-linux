@@ -107,9 +107,9 @@ class OnboardingWindow final : public OnboardingPresenter {
   // as if the user closed it). The usage session ends as window_closed, or
   // as app_terminated while a quit of the application is under way.
   void OnCloseRequested(phi_framework::ShellId shell);
-  // The quit chord pressed in this window: the same close, and the session
-  // ends as app_terminated (Mac's Cmd+Q ends it in applicationWillTerminate,
-  // AppController.swift:392-403).
+  // The quit chord pressed in this window behind the gate, where the user's
+  // close quits: the same close, and the session ends as app_terminated (Mac's
+  // Cmd+Q ends it in applicationWillTerminate, AppController.swift:392-403).
   void OnQuitRequested(phi_framework::ShellId shell);
   // The window's frame (OnShellFrame): where the page draws its close button.
   void OnFrame(phi_framework::ShellId shell, const WindowFrame& frame);

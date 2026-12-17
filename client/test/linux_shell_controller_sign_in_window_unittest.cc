@@ -31,6 +31,7 @@
 #include "client/test/fake_space_host.h"
 #include "client/test/fake_tab_backend.h"
 #include "client/test/framework_driver.h"
+#include "client/test/overlay_message.h"
 #include "gtest/gtest.h"
 
 namespace phi_client {
@@ -164,6 +165,18 @@ class SignInWindowTest : public testing::Test {
       }
     }
     return false;
+  }
+  // The messages that opened a dialog in the overlay of `shell`.
+  std::vector<std::string> QuestionsOn(ShellId shell) const {
+    const std::string prefix = "post:" + std::to_string(shell) + ":";
+    std::vector<std::string> questions;
+    for (const std::string& line : host_.overlay_log) {
+      if (line.rfind(prefix, 0) == 0 &&
+          OverlayHas(line.substr(prefix.size()), R"({"kind":"dialog"})")) {
+        questions.push_back(line.substr(prefix.size()));
+      }
+    }
+    return questions;
   }
   size_t PostsTo(ShellId shell) const {
     size_t count = 0;
@@ -375,9 +388,9 @@ TEST_F(SignInWindowTest, TheLastPhiWindowForgetsABrowserOnItsWay) {
   EXPECT_EQ(strays, (std::vector<int64_t>{200}));
 }
 
-// A Linux choice: the quit chord closes this window only, as in the
-// onboarding window, and every other chord is consumed (no Chromium
-// accelerator, no tab, no window).
+// Every reserved chord but the quit one is consumed and does nothing (no
+// Chromium accelerator, no tab, no window), and so is every key the page
+// leaves.
 TEST_F(SignInWindowTest, ReservedAndPageKeysOpenNothing) {
   PhiWindowUp();
   const ShellId shell = SignInBrowserArrives();
@@ -399,14 +412,50 @@ TEST_F(SignInWindowTest, ReservedAndPageKeysOpenNothing) {
   EXPECT_EQ(tabs_.calls.size(), tab_calls);
   EXPECT_EQ(listener_.closed_by_user, 0);
   EXPECT_FALSE(Closed(shell));
+}
+
+// Mac's Cmd+Q quits the application from any of its windows
+// (phi_app_controller_mac.mm:1233-1271) and asks first while a Browser window
+// is open (:1385-1429). The question is on the Phi window, raised, as for the
+// settings window; nothing of the sign-in ends while it is up.
+TEST_F(SignInWindowTest, TheQuitChordAsksAndEndsNoSignIn) {
+  const ShellId phi = PhiWindowUp();
+  controller_.OnOverlayReady(phi);
+  const ShellId shell = SignInBrowserArrives();
+  PageUp(shell);
+  AreaReported(shell);
+  Committed(200, "https://auth.example.test/authorize");
+  ASSERT_EQ(host_.shows.back(), shell) << "in front of the Phi window";
   bool handled = false;
   controller_.OnShellKey(shell, 200, kVkQ, kCtrl, &handled);
   EXPECT_TRUE(handled);
-  host_.RunTasks();  // The chord's task...
-  host_.RunTasks();  // ...and the close's.
-  EXPECT_EQ(listener_.closed_by_user, 1);
-  EXPECT_TRUE(Closed(shell));
-  EXPECT_EQ(host_.quit_requests, 0) << "no quit";
+  EXPECT_TRUE(QuestionsOn(phi).empty()) << "from a later task (header rule 23)";
+  host_.RunTasks();
+  const std::vector<std::string> questions = QuestionsOn(phi);
+  ASSERT_EQ(questions.size(), 1u);
+  EXPECT_EQ(host_.shows.back(), phi) << "raised for the question";
+  EXPECT_TRUE(host_.last_activate);
+  // Cancel: the sign-in goes on, and the next chord asks again.
+  base::DictValue cancel;
+  cancel.Set("v", 1);
+  cancel.Set("type", "button");
+  cancel.Set("id", static_cast<int>(OverlayId(questions[0])));
+  cancel.Set("button", "cancel");
+  const std::string json = WrittenJson(base::Value(std::move(cancel)));
+  controller_.OnOverlayMessage(phi, json.c_str());
+  host_.RunTasks();
+  EXPECT_EQ(host_.quit_requests, 0);
+  EXPECT_EQ(listener_.closed_by_user, 0);
+  EXPECT_FALSE(Closed(shell));
+  controller_.OnShellKey(shell, 200, kVkQ, kCtrl, &handled);
+  host_.RunTasks();
+  EXPECT_EQ(QuestionsOn(phi).size(), 2u);
+  EXPECT_EQ(host_.quit_requests, 0);
+  // The chord once more, from this window too, confirms the question.
+  controller_.OnShellKey(shell, 200, kVkQ, kCtrl, &handled);
+  host_.RunTasks();
+  EXPECT_EQ(host_.quit_requests, 1);
+  EXPECT_EQ(QuestionsOn(phi).size(), 2u);
 }
 
 // Linux-differs: no Phi window's state in this window. Guard: an

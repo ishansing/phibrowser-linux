@@ -6819,6 +6819,34 @@ class OobeDelegateTest : public GuestSignInDelegateTest {
                      std::ios::binary);
     return OobeIn(std::string(std::istreambuf_iterator<char>(in), {}));
   }
+  // Ctrl+Q with the keyboard in the sign-in window, then its task.
+  void QuitChordInTheSignInWindow() {
+    bool handled = false;
+    shell_.OnShellKey(window_.shell(), 0, 0x51, phi_framework::kShellKeyCtrl,
+                      &handled);
+    EXPECT_TRUE(handled);
+    host_.RunTasks();
+  }
+  // Presses `button` of the dialog in the overlay of `shell`.
+  void PressInDialog(ShellId shell, const std::string& button) {
+    const std::string prefix = "post:" + std::to_string(shell) + ":";
+    std::string open;
+    for (const std::string& line : host_.overlay_log) {
+      if (line.rfind(prefix, 0) == 0 &&
+          OverlayHas(line.substr(prefix.size()), R"({"kind":"dialog"})")) {
+        open = line.substr(prefix.size());
+      }
+    }
+    ASSERT_FALSE(open.empty()) << "no dialog was opened";
+    base::DictValue press;
+    press.Set("v", 1);
+    press.Set("type", "button");
+    press.Set("id", static_cast<int>(OverlayId(open)));
+    press.Set("button", button);
+    const std::string json = WrittenJson(base::Value(std::move(press)));
+    shell_.OnOverlayMessage(shell, json.c_str());
+    host_.RunTasks();
+  }
 
   FakeHttp telemetry_http_;
 };
@@ -6969,6 +6997,51 @@ TEST_F(OobeDelegateTest, AQuitFromThePhiWindowIsAppTerminated) {
   shell_.RequestQuit();
   EXPECT_EQ(1, host_.quit_requests);
   shell_.OnShellClosed(phi);
+  delegate_.WriteTelemetrySpoolAtExit();
+  const std::vector<base::DictValue> spool = SpoolOobe();
+  ASSERT_EQ(Names(spool), std::vector<std::string>({"oobe_interrupted:login"}));
+  EXPECT_EQ(*spool[0].FindStringByDottedPath("properties.reason"),
+            "app_terminated");
+}
+
+// Through the product: Ctrl+Q in the window a guest signs in in asks as in a
+// Phi window; Cancel leaves the window open and reports nothing (Mac: only a
+// close of the window or the termination itself reports, LoginController.swift
+// :200-209, AppController.swift:392-403).
+TEST_F(OobeDelegateTest, AQuitCalledOffInAGuestsSignInWindowReportsNothing) {
+  const ShellId phi = StartAsGuest();
+  shell_.OnOverlayReady(phi);
+  ChooseSignIn();
+  const ShellId sign_in = window_.shell();
+  Flush();
+  telemetry_http_.hold = true;
+  QuitChordInTheSignInWindow();
+  PressInDialog(phi, "cancel");
+  EXPECT_EQ(0, host_.quit_requests);
+  EXPECT_EQ(window_.shell(), sign_in);
+  EXPECT_FALSE(Closed(sign_in));
+  // The user's own close comes later: the one interruption is that close's.
+  shell_.OnShellCloseRequested(sign_in);
+  delegate_.WriteTelemetrySpoolAtExit();
+  const std::vector<base::DictValue> spool = SpoolOobe();
+  ASSERT_EQ(Names(spool), std::vector<std::string>({"oobe_interrupted:login"}));
+  EXPECT_EQ(*spool[0].FindStringByDottedPath("properties.reason"),
+            "window_closed");
+}
+
+// Confirmed, the same quit as from a Phi window runs; the sign-in window goes
+// with the last Phi window and its interruption is app_terminated, once.
+TEST_F(OobeDelegateTest, AQuitConfirmedInAGuestsSignInWindowIsAppTerminated) {
+  const ShellId phi = StartAsGuest();
+  shell_.OnOverlayReady(phi);
+  ChooseSignIn();
+  Flush();
+  telemetry_http_.hold = true;
+  QuitChordInTheSignInWindow();
+  EXPECT_EQ(0, host_.quit_requests) << "asked first";
+  PressInDialog(phi, "quit");
+  EXPECT_EQ(1, host_.quit_requests);
+  shell_.OnShellClosed(phi);  // The framework's quit closes the windows.
   delegate_.WriteTelemetrySpoolAtExit();
   const std::vector<base::DictValue> spool = SpoolOobe();
   ASSERT_EQ(Names(spool), std::vector<std::string>({"oobe_interrupted:login"}));

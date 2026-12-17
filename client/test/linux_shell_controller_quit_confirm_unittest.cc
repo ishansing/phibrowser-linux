@@ -311,7 +311,7 @@ TEST_F(QuitConfirmTest, TheDialogsWindowClosingCallsTheQuestionOff) {
   EXPECT_EQ(host_.quit_requests, 0);
 }
 
-// Mac (PhiChromiumCoordinator.swift:3738-3747): with a key window that is
+// Mac (PhiChromiumCoordinator.swift:3785-3794): with a key window that is
 // not a Phi window the alert stands alone. The overlay has no window of its
 // own: the dialog goes on the Phi window used last, which is raised.
 TEST_F(QuitConfirmTest, TheChordInTheAboutWindowAsksOnTheLastPhiWindow) {

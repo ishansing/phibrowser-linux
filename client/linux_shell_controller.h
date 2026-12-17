@@ -795,8 +795,8 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
     virtual ~SignInWindowListener() = default;
     // The Browser `window_id` has its tab, from a task: load the page.
     virtual void OnSignInWindowReady(int64_t window_id) = 0;
-    // The user closed the window (its close button, the quit chord in it),
-    // or the last Phi window went: the window closes from a task.
+    // The user closed the window (its close button), or the last Phi window
+    // went: the window closes from a task.
     virtual void OnSignInWindowClosedByUser() = 0;
     // The Browser is gone (closed, or it could not be given a window).
     virtual void OnSignInWindowBrowserGone() = 0;
@@ -1356,8 +1356,8 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
   // The task HandleKey posts; frees its context. The quit chord goes to
   // QuitShortcut, every other key to RunKey.
   static void RunKeyTask(void* context);
-  // The quit chord pressed in `shell` (a Phi window, the settings or the
-  // About window), after Mac -confirmQuitIfNeeded
+  // The quit chord pressed in `shell` (a Phi window, the settings, the About
+  // or a sign-in window), after Mac -confirmQuitIfNeeded
   // (phi_app_controller_mac.mm:1385-1428): with no Phi window it quits;
   // with the confirmation up it confirms it (PhiAlert.swift:1229-1236);
   // otherwise it opens the confirmation on `shell`, or on the Phi window
@@ -2515,8 +2515,8 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
   // The windows that live only as long as a Phi window does (the settings
   // and About windows) close: the last Phi window went.
   void CloseAuxiliaryWindows();
-  // A key in the settings or About window (rules 21-22: `handled` as for a
-  // shell).
+  // A key in the settings or About window, or the quit chord in a sign-in
+  // window beside the Phi windows (rules 21-22: `handled` as for a shell).
   void HandleAuxiliaryWindowKey(phi_framework::ShellId shell,
                                 int32_t vk,
                                 uint32_t modifiers,
@@ -2575,8 +2575,7 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
   // Presents and shows the sign-in window once its Browser has committed a
   // web page and its page has placed it; else nothing.
   void PresentSignInWindowWhenPlaced();
-  // The user's close of the window (rule 10), its quit chord, the last Phi
-  // window's close.
+  // The user's close of the window (rule 10), the last Phi window's close.
   void SignInWindowClosedByUser();
   // Browsers held, hidden, in the onboarding window behind the gate. They load
   // no link (the framework's page guard); nothing of theirs is carried on.

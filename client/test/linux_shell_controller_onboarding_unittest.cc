@@ -10,6 +10,7 @@
 // (links held until access); Windows: phi_coordinator.cc :2425-2440, :5232-
 // 5250.
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -27,6 +28,7 @@
 #include "client/test/fake_tab_backend.h"
 #include "client/test/framework_driver.h"
 #include "client/test/json_member.h"
+#include "client/test/overlay_message.h"
 #include "gtest/gtest.h"
 
 namespace phi_client {
@@ -244,6 +246,45 @@ TEST_F(OnboardingControllerTest, OnlyTheQuitChordMeansAnythingInTheWindow) {
   handled = false;
   controller_.OnShellKey(onboarding, 0, 0x51, 1, &handled);
   EXPECT_EQ(actions_.calls, (std::vector<std::string>{"closed_by_user"}));
+}
+
+// A guest signs in in the same window beside the Phi window: the quit chord
+// there is the application's quit (Mac phi_app_controller_mac.mm:1233-1271),
+// and every other reserved chord still does nothing.
+TEST_F(OnboardingControllerTest, BesideAPhiWindowTheQuitChordAsksToQuit) {
+  gate_.open = true;
+  controller_.OnProfileLoaded();
+  const ShellId phi = host_.shows.back();
+  framework_.ChromiumBrowser(100);
+  controller_.OnOverlayReady(phi);
+  window_.Show(OnboardingPage::kLogin);
+  const ShellId sign_in = window_.shell();
+  ASSERT_NE(sign_in, 0);
+  host_.RunTasks();
+  const int creates = host_.create_calls;
+  const size_t shows = host_.shows.size();
+  const size_t overlay = host_.overlay_log.size();
+  bool handled = false;
+  controller_.OnShellKey(sign_in, 0, 0x4E, 1 /*ctrl*/, &handled);
+  EXPECT_TRUE(handled);
+  host_.RunTasks();
+  EXPECT_EQ(host_.create_calls, creates) << "Ctrl+N opens no Phi window";
+  EXPECT_EQ(host_.shows.size(), shows);
+  EXPECT_EQ(host_.overlay_log.size(), overlay);
+  handled = false;
+  controller_.OnShellKey(sign_in, 0, 0x51, 1, &handled);
+  EXPECT_TRUE(handled);
+  host_.RunTasks();
+  EXPECT_TRUE(actions_.calls.empty()) << "nobody closed the window";
+  EXPECT_EQ(host_.shows.back(), phi) << "the question is on the Phi window";
+  const std::string prefix = "post:" + std::to_string(phi) + ":";
+  int questions = 0;
+  for (const std::string& line : host_.overlay_log) {
+    questions += line.rfind(prefix, 0) == 0 &&
+                 OverlayHas(line.substr(prefix.size()), R"({"kind":"dialog"})");
+  }
+  EXPECT_EQ(questions, 1);
+  EXPECT_EQ(host_.quit_requests, 0) << "asked first";
 }
 
 TEST_F(OnboardingControllerTest, TheSignInBrowserIsShownInTheWindow) {

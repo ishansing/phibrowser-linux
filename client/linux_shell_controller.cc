@@ -4922,32 +4922,23 @@ void LinuxShellController::OnShellKey(phi_framework::ShellId shell,
                                       int32_t vk,
                                       uint32_t modifiers,
                                       bool* handled) {
-  if (IsSignInShell(shell)) {
-    // Every reserved chord is taken and does nothing, but the quit chord,
-    // which closes this window only, as in the onboarding window;
-    // from a later task (header rule 23).
+  const bool sign_in = IsSignInShell(shell);
+  if (sign_in || (onboarding_ && onboarding_->Owns(shell))) {
+    // No Phi window to act on: every reserved chord is taken, and only the
+    // quit chord means anything. Beside the Phi windows (a guest signs in, or
+    // the account signs in again) it is the application's quit, as in the
+    // settings window (Mac: Cmd+Q in any window, phi_app_controller_mac.mm
+    // :1233-1271); behind the gate it closes the onboarding window, which
+    // quits (Windows).
     KeyCommand key;
     if (handled) {
       *handled = true;
       if (MapChord(vk, modifiers, &key) && key.command == Command::kQuit) {
-        PostClosure(0, [this, shell] {
-          if (shell == sign_in_.shell) {
-            SignInWindowClosedByUser();
-          }
-        });
-      }
-    }
-    return;
-  }
-  if (onboarding_ && onboarding_->Owns(shell)) {
-    // The onboarding window has no Phi window to act on: of the reserved
-    // chords only the quit means anything (Windows: closing it behind the
-    // gate quits).
-    KeyCommand key;
-    if (handled) {
-      *handled = true;
-      if (MapChord(vk, modifiers, &key) && key.command == Command::kQuit) {
-        onboarding_->OnQuitRequested(shell);
+        if (sign_in || (gate_ && gate_->CanOpenPhiWindow())) {
+          HandleAuxiliaryWindowKey(shell, vk, modifiers, handled);
+        } else {
+          onboarding_->OnQuitRequested(shell);
+        }
       }
     }
     return;
@@ -5697,9 +5688,9 @@ void LinuxShellController::QuitShortcut(phi_framework::ShellId shell) {
   }
   phi_framework::ShellId target = shell;
   if (!FindWindow(target)) {
-    // The settings or the About window: Mac's alert then stands alone
-    // (PhiChromiumCoordinator.swift:3738-3747); the overlay has no window of
-    // its own, so it goes on the Phi window used last, raised.
+    // The settings, the About or a sign-in window: Mac's alert then stands
+    // alone (PhiChromiumCoordinator.swift:3785-3794); the overlay has no
+    // window of its own, so it goes on the Phi window used last, raised.
     target = FocusedShell();
     if (target == 0) {
       target = windows_.begin()->first;

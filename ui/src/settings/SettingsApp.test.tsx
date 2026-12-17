@@ -1893,7 +1893,8 @@ describe('Auto picture-in-picture in Advanced', () => {
     const host = setup({ account: 'signedIn' });
     openAdvanced();
     expect(toggle().getAttribute('aria-checked')).toBe('true');
-    expect(rowText()).toContain('Pop out playing video when you switch tabs or apps');
+    expect(rowText()).toContain('Pop out playing video when you switch tabs');
+    expect(rowText()).not.toContain('or apps');
     act(() => {
       host.set({ autoPictureInPicture: false });
     });

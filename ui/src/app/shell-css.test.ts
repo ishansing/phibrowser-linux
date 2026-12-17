@@ -1069,13 +1069,23 @@ describe('the revealed sidebar', () => {
     expect(Number(shadow?.[1]) + Number(shadow?.[2])).toBe(SIDEBAR_FLOAT_SHADOW);
   });
 
-  it("paints the window's background under the whole cut strip", () => {
+  it("paints the whole cut strip in the panel's colour, a little darker, in both appearances", () => {
     const backdrop = rule('.shell[data-sidebar-revealed]::before');
     expect(backdrop).toContain('position: fixed');
-    expect(backdrop).toContain('background: var(--space-window)');
+    const ground = (black: number) =>
+      `color-mix(in srgb, var(--space-sidebar), #000 ${String(black)}%)`;
+    expect(backdrop.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')')).toContain(
+      `background: light-dark(${ground(8)}, ${ground(20)})`,
+    );
     expect(backdrop).toContain(
       `width: calc(var(--sidebar-width) + ${String(SIDEBAR_FLOAT_INSET + SIDEBAR_FLOAT_SHADOW)}px)`,
     );
+  });
+
+  // A drag begun beside the panel would select the web header's text.
+  it('starts no text selection from the panel, its gaps or its strip, only while revealed', () => {
+    expect(panel()).toContain('user-select: none');
+    expect(rule('.sidebar')).not.toContain('user-select');
   });
 
   it('counts the gaps and the shadow strip as the sidebar for the pointer', () => {

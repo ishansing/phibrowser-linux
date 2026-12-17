@@ -251,6 +251,9 @@
   border-radius: 6px;
   color: var(--menu-muted);
   background: transparent;
+
+  /* A button does not inherit the page's font by itself. */
+  font-family: inherit;
   text-align: left;
 }
 

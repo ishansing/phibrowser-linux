@@ -22,6 +22,7 @@ import type {
 } from './host';
 import { t } from './i18n';
 import { RuleSetInfo } from './RuleSetDetails';
+import { wrapTab } from './wrap-tab';
 
 const TITLES: Readonly<Record<ContentBlockingCategory, string>> = {
   ads: t('settings.privacy.contentBlocking.ruleSets.title.ads'),
@@ -295,6 +296,8 @@ export function RuleSetSheet({
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     // The form has the keys while it is open.
     if (adding) return;
+    // The sheet keeps the keyboard, as Mac's window-modal sheet does.
+    wrapTab(event, dialog.current);
     if (event.key === 'Escape') {
       event.preventDefault();
       // The key held down is one Escape: for the details or for the sheet.

@@ -2052,6 +2052,10 @@ body {
   inset: 5px auto 5px 5px;
   z-index: 10;
 
+  /* A drag begun in the gaps or the strip beside the panel, which are the
+     panel's to the pointer, selects no text of the web header. */
+  user-select: none;
+
   /* 7 and the border's 1 are the docked 8: the contents keep their width. */
   padding: 7px;
 
@@ -2077,13 +2081,20 @@ body {
   content: '';
 }
 
-/* What of the cut strip the panel leaves shows the window's background, not the page below. */
+/*
+ * What of the cut strip the panel leaves is a ground of its own, not the page
+ * below: the panel's colour with a little black in it, so that it follows the
+ * theme and the panel still stands out on it.
+ */
 .shell[data-sidebar-revealed]::before {
   position: fixed;
   inset: 0 auto 0 0;
   z-index: 9;
   width: calc(var(--sidebar-width) + 15px);
-  background: var(--space-window);
+  background: light-dark(
+    color-mix(in srgb, var(--space-sidebar), #000 8%),
+    color-mix(in srgb, var(--space-sidebar), #000 20%)
+  );
   content: '';
 }
 

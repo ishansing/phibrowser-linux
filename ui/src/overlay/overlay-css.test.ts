@@ -4,6 +4,7 @@
 // The numbers the overlay's look stands on, read from the file the page ships.
 import { describe, expect, it } from 'vitest';
 import { styleValue, type Appearance } from '../shared/appearance-test-helpers';
+import extensions from './extensions-menu.css?raw';
 import raw from './overlay.css?raw';
 
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -92,5 +93,15 @@ describe('overlay.css', () => {
 
   it('keeps the dialog inside a small window', () => {
     expect(rule('.dialog')).toContain('max-width: calc(100vw - 32px)');
+  });
+});
+
+// A button does not inherit the page's font by itself.
+describe('extensions-menu.css', () => {
+  it("draws the Website section's row buttons in the popup's font family", () => {
+    const menu = extensions.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(menu).toMatch(
+      /\.extensions-site-certificate,\s*\.extensions-site-blocking,\s*\.extensions-site-settings\s*\{[^}]*font-family: inherit;/,
+    );
   });
 });

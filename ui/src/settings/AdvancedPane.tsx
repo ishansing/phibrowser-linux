@@ -97,7 +97,7 @@ export function AdvancedPane({
           title={t('settings.advanced.pictureInPicture.title')}
           description={
             state.autoPictureInPicture
-              ? t('settings.advanced.pictureInPicture.normalDescription')
+              ? t('linux.settings.advanced.pictureInPicture.normalDescription')
               : t('settings.advanced.pictureInPicture.offDescription')
           }
           on={state.autoPictureInPicture}

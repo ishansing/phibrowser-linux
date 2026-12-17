@@ -4,6 +4,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { SettingsHost } from './host';
 import { t } from './i18n';
+import { wrapTab } from './wrap-tab';
 
 // The line numbers in this file are of Mac's ContentBlockingCustomFilterSheet.swift.
 
@@ -107,6 +108,8 @@ export function CustomFilterForm({
     );
   };
 
+  const dialog = useRef<HTMLDivElement>(null);
+
   // The sheet's own keys rest while the form is open.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.isComposing) {
@@ -119,6 +122,7 @@ export function CustomFilterForm({
       if (!event.repeat) onClose();
       return;
     }
+    wrapTab(event, dialog.current);
     if (event.key !== 'Enter') return;
     if (event.target instanceof Element && event.target.closest('button, textarea')) return;
     event.preventDefault();
@@ -138,6 +142,7 @@ export function CustomFilterForm({
   return (
     <div className="scrim rule-set-scrim">
       <div
+        ref={dialog}
         className="dialog custom-filter-dialog"
         role="dialog"
         aria-modal="true"

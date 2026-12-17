@@ -843,3 +843,75 @@ describe('the rule set sheet (R:80-206)', () => {
     expect(host.calls).toEqual([]);
   });
 });
+
+// The sheet keeps the keyboard, as Mac's window-modal sheet does
+// (ContentBlockingSettingsSection.swift:84-86).
+describe('Tab in the rule set sheet', () => {
+  const openSheet = () => {
+    general(blocking());
+    fireEvent.click(screen.getByRole('switch', { name: 'Block ads' }));
+    return screen.getByRole('dialog', { name: 'Rule sets for blocking ads' });
+  };
+  // Whether the page left the key to the browser.
+  const tab = (shiftKey: boolean) =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Tab', shiftKey });
+  const ends = (dialog: HTMLElement) => ({
+    first: within(dialog).getByRole('checkbox', { name: 'EasyList' }),
+    last: within(dialog).getByRole('button', { name: 'Done' }),
+  });
+
+  it('wraps from the first control back to the last', () => {
+    const { first, last } = ends(openSheet());
+    first.focus();
+    expect(tab(true)).toBe(false);
+    expect(document.activeElement).toBe(last);
+  });
+
+  it('wraps from the last control on to the first', () => {
+    const { first, last } = ends(openSheet());
+    last.focus();
+    expect(tab(false)).toBe(false);
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('goes back to the last from the sheet itself, which has the keyboard at first', () => {
+    const dialog = openSheet();
+    expect(document.activeElement).toBe(dialog);
+    expect(tab(true)).toBe(false);
+    expect(document.activeElement).toBe(ends(dialog).last);
+  });
+
+  it('stays inside from a button that was disabled while it had the keyboard', () => {
+    const { first, last } = ends(openSheet());
+    last.focus();
+    last.setAttribute('disabled', '');
+    expect(tab(false)).toBe(false);
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('leaves the keys between the two ends to the browser', () => {
+    const { first, last } = ends(openSheet());
+    first.focus();
+    expect(tab(false)).toBe(true);
+    last.focus();
+    expect(tab(true)).toBe(true);
+  });
+
+  it('wraps within the Add Filter form while that is over the sheet', () => {
+    const dialog = openSheet();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add Filter\u2026' }));
+    const form = screen.getByRole('dialog', { name: 'Custom filter' });
+    const radios = within(form).getAllByRole('radio');
+    const buttons = within(form).getAllByRole('button');
+    radios[0]?.focus();
+    expect(tab(true)).toBe(false);
+    expect(document.activeElement).toBe(buttons.at(-1));
+    expect(tab(false)).toBe(false);
+    expect(document.activeElement).toBe(radios[0]);
+    // The other kind chosen, its button is the group's one stop.
+    fireEvent.click(radios[1]!);
+    radios[1]?.focus();
+    expect(tab(true)).toBe(false);
+    expect(document.activeElement).toBe(buttons.at(-1));
+  });
+});

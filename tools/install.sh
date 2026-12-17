@@ -192,7 +192,7 @@ phi_paths() {
   # The sizes of the package's icons (ICON_SIZES of its generator).
   icon_files=()
   local size
-  for size in 16 24 48 64 128 256; do
+  for size in 16 24 32 48 64 96 128 256; do
     icon_files+=("${size}x$size/apps/$name.png")
   done
   icon_files+=("scalable/apps/$name.svg")

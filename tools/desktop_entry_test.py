@@ -260,16 +260,20 @@ class EntryTest(unittest.TestCase):
 
 
 class IconTest(unittest.TestCase):
-    def test_seven_icons_from_the_repository_and_where_they_go(self):
+    def test_the_icons_from_the_repository_and_where_they_go(self):
         self.assertEqual([
             ("tools/icons/product_logo_16.png",
              "hicolor/16x16/apps/phi-browser.png"),
             ("tools/icons/product_logo_24.png",
              "hicolor/24x24/apps/phi-browser.png"),
+            ("tools/icons/product_logo_32.png",
+             "hicolor/32x32/apps/phi-browser.png"),
             ("tools/icons/product_logo_48.png",
              "hicolor/48x48/apps/phi-browser.png"),
             ("tools/icons/product_logo_64.png",
              "hicolor/64x64/apps/phi-browser.png"),
+            ("tools/icons/product_logo_96.png",
+             "hicolor/96x96/apps/phi-browser.png"),
             ("tools/icons/product_logo_128.png",
              "hicolor/128x128/apps/phi-browser.png"),
             ("tools/icons/product_logo_256.png",
@@ -314,7 +318,7 @@ class IconFilesTest(unittest.TestCase):
         with open(self.path("tools/icons/product_logo_48.png"), "rb") as f:
             digest = hashlib.sha256(f.read()).hexdigest()
         self.assertEqual(
-            "bf2c8c45bd5b647bb722fc48fc0f15f511de6f2dcbc23b45c9041ce0e185a169",
+            "3b5ca0a740430c713316209fc838994fa6b5fb0845d47a417b2b89291022d406",
             digest)
 
     def test_the_svg_has_no_pixel_snapping_shape_rendering(self):

@@ -525,10 +525,10 @@ class MainTest(MainFixture):
         for rel in ("VERSION", "SHA256SUMS", "CHANNEL", "chrome",
                     "chrome-sandbox", "libphi_client.so", "phi-browser"):
             self.assertIn(f"{v}/" + rel, names)
-        # Choice: the entry and seven icons, checksummed.
+        # Choice: the entry and nine icons, checksummed.
         desktop = sorted(n for n in names if n.startswith(f"{v}/desktop/")
                          and "." in os.path.basename(n))
-        self.assertEqual(8, len(desktop), desktop)
+        self.assertEqual(10, len(desktop), desktop)
         self.assertIn(f"{v}/desktop/phi-browser-canary.desktop", desktop)
         listed = [line.split("  ")[1] for line in self.lines("SHA256SUMS")]
         self.assertEqual(sorted(n[len(f"{v}/"):] for n in desktop),
@@ -1202,15 +1202,17 @@ class DesktopTest(unittest.TestCase):
         with open(os.path.join(self.out, rel)) as f:
             return f.read()
 
-    def test_the_entry_and_seven_icons_go_under_desktop(self):
+    def test_the_entry_and_the_icons_go_under_desktop(self):
         listed = make_package.add_desktop(self.out, "release")
         self.assertEqual([
             "desktop/hicolor/128x128/apps/phi-browser.png",
             "desktop/hicolor/16x16/apps/phi-browser.png",
             "desktop/hicolor/24x24/apps/phi-browser.png",
             "desktop/hicolor/256x256/apps/phi-browser.png",
+            "desktop/hicolor/32x32/apps/phi-browser.png",
             "desktop/hicolor/48x48/apps/phi-browser.png",
             "desktop/hicolor/64x64/apps/phi-browser.png",
+            "desktop/hicolor/96x96/apps/phi-browser.png",
             "desktop/hicolor/scalable/apps/phi-browser.svg",
             "desktop/phi-browser.desktop"], listed)
         self.assertEqual(desktop_entry.entry_text("release"),

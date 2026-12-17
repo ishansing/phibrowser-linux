@@ -43,7 +43,7 @@ PACKAGE_DIR = "desktop"
 # The Phi icon files of the package, under the repository: one PNG per
 # size and the scalable SVG. The package copies them as they are.
 ICON_SOURCE_DIR = "tools/icons"
-ICON_SIZES = (16, 24, 48, 64, 128, 256)
+ICON_SIZES = (16, 24, 32, 48, 64, 96, 128, 256)
 
 ENTRY = """\
 [Desktop Entry]

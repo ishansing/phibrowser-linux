@@ -1880,7 +1880,7 @@ class DesktopTest(InstallTestBase):
 
     def test_release_install_and_uninstall_leave_the_canary_files(self):
         before = self.canary_files()
-        self.assertEqual(8, len(before))
+        self.assertEqual(10, len(before))
         self.install("0.1.0")
         self.assert_desktop()
         self.assertEqual(before, self.canary_tree())

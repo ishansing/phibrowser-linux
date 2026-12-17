@@ -453,34 +453,45 @@ bool PinnedBookmarksUi::CloseSplitSavedInSidebar(phi_framework::ShellId shell,
          bookmarks_->CloseSplitSavedInSidebar(where, host_.RawTabs(shell), tab);
 }
 
-bool PinnedBookmarksUi::InPinnedSplit(phi_framework::ShellId shell,
+bool PinnedBookmarksUi::IsPinnedWhole(phi_framework::ShellId shell,
                                       int32_t tab) const {
   if (!pinned_ || !host_.ShowsPinsAndBookmarks(shell)) {
     return false;
   }
   const std::vector<TabSplit> splits = host_.Splits(shell);
   const TabSplit* split = FindSplitOfTab(splits, tab);
-  if (!split) {
-    return false;
-  }
   const TabFiling filing = FileTabs(WhereOf(shell), host_.RawTabs(shell));
+  if (!split) {
+    // The one open pane of a pinned split is no tab alone: Mac counts it as
+    // a pane of its record's split (splitMembership, Tab.swift:993-1002).
+    const std::vector<PinCell> cells = Pinned(shell);
+    return filing.pinned.count(tab) != 0 &&
+           std::none_of(
+               cells.begin(), cells.end(), [tab, &cells](const PinCell& cell) {
+                 return cell.tab == tab && !PinnedUnit(cells, cell).empty();
+               });
+  }
   return std::all_of(
       split->tabs.begin(), split->tabs.end(),
       [&filing](int32_t pane) { return filing.pinned.count(pane) != 0; });
 }
 
-bool PinnedBookmarksUi::FreeSplitForNewPane(phi_framework::ShellId shell,
-                                            int64_t instance,
-                                            int32_t tab,
-                                            int32_t top) {
+bool PinnedBookmarksUi::FreeForNewPane(phi_framework::ShellId shell,
+                                       int64_t instance,
+                                       int32_t tab,
+                                       int32_t top) {
   if (!pinned_ || !host_.ShowsPinsAndBookmarks(shell)) {
     return true;
   }
   const PinnedActions::Where where = WhereOf(shell);
   const std::vector<TabSplit> splits = host_.Splits(shell);
   const TabSplit* split = FindSplitOfTab(splits, tab);
-  if (where.instance != instance || !split) {
+  if (where.instance != instance) {
     return false;
+  }
+  if (!split) {
+    pinned_->FreeTabForSplit(instance, tab, top);
+    return true;
   }
   const TabSplit copy = *split;  // The calls below re-enter.
   const bool freed =
@@ -517,11 +528,12 @@ void PinnedBookmarksUi::OnPinAction(phi_framework::ShellId shell,
     OpenIconPicker(shell, action);
     return;
   }
-  if (!FindCell(state->pinned, action.guid)) {
+  const PinCell* cell = FindCell(state->pinned, action.guid);
+  if (!cell) {
     return;  // Not a cell of this window's grid.
   }
-  const PinnedActions::Where where = WhereOf(shell);
   // Copied: the calls re-enter.
+  const PinnedActions::Where where = WhereOf(shell);
   const std::vector<TabItem> tabs = host_.RawTabs(shell);
   switch (action.kind) {
     case PageActionKind::kPinClick:
@@ -534,8 +546,27 @@ void PinnedBookmarksUi::OnPinAction(phi_framework::ShellId shell,
         pinned_->ReturnToSaved(where, tabs, action.guid);
       }
       break;
+    case PageActionKind::kPinClose: {
+      const std::vector<PinCell> unit = PinnedUnit(state->pinned, *cell);
+      CloseOpenTabs(where.instance,
+                    unit.empty() ? std::vector<PinCell>{*cell} : unit);
+      break;
+    }
     default:
       break;
+  }
+}
+
+void PinnedBookmarksUi::CloseOpenTabs(int64_t browser,
+                                      const std::vector<PinCell>& panes) {
+  std::vector<int32_t> open;
+  for (const PinCell& pane : panes) {
+    if (pane.tab != 0) {
+      open.push_back(pane.tab);
+    }
+  }
+  if (!open.empty()) {
+    host_.CloseTabs(browser, open);
   }
 }
 
@@ -636,13 +667,7 @@ void PinnedBookmarksUi::OnPinnedMenuResult(phi_framework::ShellId shell,
         host_.RefreshAllTabs();
       }
     } else if (id == menu_id::kClose) {
-      std::vector<int32_t> open;
-      for (const PinCell& pane : unit) {
-        if (pane.tab != 0) {
-          open.push_back(pane.tab);
-        }
-      }
-      host_.CloseTabs(browser, open);
+      CloseOpenTabs(browser, unit);
     } else if (id == menu_id::kCloseOthers) {
       std::vector<int32_t> ids;
       ids.reserve(normal.size());
@@ -672,9 +697,7 @@ void PinnedBookmarksUi::OnPinnedMenuResult(phi_framework::ShellId shell,
     pinned_->ReplaceSavedUrl(where, tabs, guid);
     host_.RefreshAllTabs();
   } else if (id == menu_id::kClose) {
-    if (cell.tab != 0) {
-      host_.Tabs()->CloseTab(browser, cell.tab);
-    }
+    CloseOpenTabs(browser, {cell});
   } else if (id == menu_id::kCloseOthers) {
     std::vector<int32_t> ids;
     ids.reserve(normal.size());

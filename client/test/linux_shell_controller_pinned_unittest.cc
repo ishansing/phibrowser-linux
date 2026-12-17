@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include "client/pinned_actions.h"
 #include "client/pinned_tabs.h"
@@ -222,12 +223,70 @@ TEST_F(PinnedTest, ABoundTabLeavesTheNormalListAndOpensItsCell) {
   EXPECT_NE(LastPage(shell, "\"pinned\"").find("\"tab\":2"), std::string::npos);
 }
 
-// No split of a pinned tab's tab for now (Mac would
-// move it to the list and split it, BrowserState+Split.swift:1662-1666).
-TEST_F(PinnedTest, SplitWithNewTabDoesNothingOnAPinnedTabsTab) {
+// A pinned tab alone on tab 2 (record B, in the middle of three) with the
+// focus; tabs 1 and 3 are the normal list.
+void FocusedPinnedTab(FakeTabBackend& tabs, std::vector<PinRecord>* records) {
+  *records = {Rec("A", "https://a/"), Rec("B", "https://saved-b/"),
+              Rec("C", "https://c/")};
+  tabs.windows[100] = ThreeTabs();
+  tabs.windows[100].items[0].active = false;
+  tabs.windows[100].items[1].active = true;
+  Retag(tabs, 100, 2, "B");
+}
+
+// Split with New Tab (the key) with the focus on a pinned tab alone (Mac
+// splitFocusedTabWithNewTab -> makeTabNormalOpened, BrowserState+Split.swift:
+// 1892-1912, 1655-1721): the tab leaves its record, which stays in its place
+// as a closed cell, and goes to the top of the normal list; the new tab
+// opens on its right.
+TEST_F(PinnedTest, SplitWithNewTabOnAPinnedTabMakesItANormalTabFirst) {
+  FocusedPinnedTab(tabs_, &source_.pins.records);
+  const std::vector<PinRecord> records = source_.pins.records;
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  source_.pins.calls.clear();
+  bool handled = false;
+  controller_.OnShellKey(
+      shell, 100, 0xDC,
+      phi_framework::kShellKeyCtrl | phi_framework::kShellKeyShift, &handled);
+  host_.RunTasks();
+  EXPECT_TRUE(handled);
+  EXPECT_EQ(tabs_.calls,
+            (std::vector<std::string>{
+                "tag 100 2 ", "unkeep 100 2", "before 100 2 1", "open 100 ",
+                "snapshot 100", "after 100 9000 2 ", "split 100 9000 2"}));
+  EXPECT_TRUE(source_.pins.calls.empty());
+  EXPECT_EQ(source_.pins.records, records);
+}
+
+// Split with Current on the normal tab 1 with the focus on a pinned tab
+// alone (Mac Tab.swift:943-950): the menu offers it; the pinned tab is made a
+// normal one at the top of the list, keeps the left pane, and the pressed
+// tab comes right after it.
+TEST_F(PinnedTest, SplitWithCurrentOnAPinnedTabMakesItANormalTabFirst) {
+  FocusedPinnedTab(tabs_, &source_.pins.records);
+  const std::vector<PinRecord> records = source_.pins.records;
+  const ShellId shell = Start();
+  RightClickTab(shell, 1);
+  EXPECT_NE(LastOpen(shell, "menu").find("\"id\":\"split_with_current\""),
+            std::string::npos);
+  tabs_.calls.clear();
+  source_.pins.calls.clear();
+  Choose(shell, "split_with_current");
+  EXPECT_EQ(tabs_.calls,
+            (std::vector<std::string>{"tag 100 2 ", "unkeep 100 2",
+                                      "before 100 2 1", "snapshot 100",
+                                      "after 100 1 2 ", "split 100 2 1"}));
+  EXPECT_TRUE(source_.pins.calls.empty());
+  EXPECT_EQ(source_.pins.records, records);
+}
+
+// With no normal tab there is no top to go before: the end of the strip.
+TEST_F(PinnedTest, SplitWithNewTabOnTheOnlyTabWhichIsPinned) {
   source_.pins.records = {Rec("A", "https://a/")};
   tabs_.windows[100] = ThreeTabs();
-  Retag(tabs_, 100, 1, "A");  // The active tab.
+  tabs_.windows[100].items.resize(1);
+  Retag(tabs_, 100, 1, "A");
   const ShellId shell = Start();
   tabs_.calls.clear();
   bool handled = false;
@@ -235,9 +294,9 @@ TEST_F(PinnedTest, SplitWithNewTabDoesNothingOnAPinnedTabsTab) {
       shell, 100, 0xDC,
       phi_framework::kShellKeyCtrl | phi_framework::kShellKeyShift, &handled);
   host_.RunTasks();
-  EXPECT_TRUE(handled);
-  EXPECT_EQ(tabs_.CountCalls("open"), 0);
-  EXPECT_EQ(tabs_.CountCalls("split"), 0);
+  EXPECT_EQ(tabs_.CountCalls("tag 100 1 "), 1);
+  EXPECT_EQ(tabs_.CountCalls("before"), 0);
+  EXPECT_EQ(tabs_.CountCalls("split 100 9000 1"), 1);
 }
 
 TEST_F(PinnedTest, APressOnAClosedCellOpensItsUrlAndBindsIt) {
@@ -400,6 +459,95 @@ void LivePinnedSplit(FakeTabBackend& tabs,
   snapshot.items[1].active = true;
   snapshot.splits = {split};
   tabs.windows[100] = snapshot;
+}
+
+// The guids of each item of the pinned slice in `state`, the item's own then
+// its further panes', in the order the page draws them.
+std::vector<std::vector<std::string>> PinnedItems(const std::string& state) {
+  std::vector<std::vector<std::string>> items;
+  const std::optional<base::Value> slice = StateSlice(state, "pinned");
+  const base::ListValue* list =
+      slice && slice->is_dict() ? slice->GetDict().FindList("items") : nullptr;
+  if (!list) {
+    return items;
+  }
+  for (const base::Value& item : *list) {
+    std::vector<std::string> guids = {*item.GetDict().FindString("guid")};
+    if (const base::ListValue* panes = item.GetDict().FindList("panes")) {
+      for (const base::Value& pane : *panes) {
+        guids.push_back(*pane.GetDict().FindString("guid"));
+      }
+    }
+    items.push_back(std::move(guids));
+  }
+  return items;
+}
+
+// The order of a pinned split's icons (Mac PinnedTabViewController.swift:
+// 778-788): the live split's panes while it is made of every pane of the
+// record, the stored order otherwise. Nothing is written to the records.
+TEST_F(PinnedTest, APinnedSplitsIconsFollowTheLivePanesWhileAllAreOpen) {
+  using Items = std::vector<std::vector<std::string>>;
+  LivePinnedSplit(tabs_, &source_.pins.records, 3);  // Tabs 2, 3, 4.
+  const std::vector<PinRecord> records = source_.pins.records;
+  const ShellId shell = Start();
+  EXPECT_EQ(PinnedItems(LastPage(shell, "\"pinned\"")),
+            (Items{{"A", "B", "C"}}));
+  const auto changed = [this](const TabsSnapshot& now) {
+    tabs_.windows[100] = now;
+    ViewOf view(100, now);
+    controller_.OnWindowChanged(view.view,
+                                phi_framework::WindowChangeReason::kSplits);
+    host_.RunTasks();
+  };
+  // The last pane goes first: only the order changed, and the page is told.
+  TabsSnapshot now = tabs_.windows[100];
+  std::rotate(now.items.begin() + 1, now.items.begin() + 3, now.items.end());
+  now.splits[0].tabs = {4, 2, 3};
+  changed(now);
+  EXPECT_EQ(PinnedItems(LastPage(shell, "\"pinned\"")),
+            (Items{{"C", "A", "B"}}));
+  // A tab that is no pane of the record joins the split: not the record's
+  // split as a whole, so the stored order.
+  TabsSnapshot joined = now;
+  joined.items[0].split_id = "s1";
+  joined.splits[0].tabs = {1, 4, 2, 3};
+  changed(joined);
+  EXPECT_EQ(PinnedItems(LastPage(shell, "\"pinned\"")),
+            (Items{{"A", "B", "C"}}));
+  // The middle pane closes: the stored order, that pane in its place.
+  now.items.erase(now.items.begin() + 2);  // Tab 2, record A.
+  now.splits[0].tabs = {4, 3};
+  changed(now);
+  EXPECT_EQ(PinnedItems(LastPage(shell, "\"pinned\"")),
+            (Items{{"A", "B", "C"}}));
+  EXPECT_EQ(source_.pins.records, records);
+}
+
+// The focus on the one open pane of a pinned split whose other pane is
+// closed: Mac counts the tab as a pane of a split (splitMembership,
+// Tab.swift:993-1002), so no tab pairs with it; the menu offers Open as
+// Split, and neither command takes the tab out of its record.
+TEST_F(PinnedTest, TheOnlyOpenPaneOfAPinnedSplitIsNoPinnedTabAlone) {
+  LivePinnedSplit(tabs_, &source_.pins.records);  // Tabs 2 and 3.
+  TabsSnapshot& now = tabs_.windows[100];
+  now.items.erase(now.items.begin() + 2);
+  now.items[1].split_id.clear();
+  now.splits.clear();
+  ASSERT_TRUE(now.items[1].active);
+  const ShellId shell = Start();
+  RightClickTab(shell, 1);
+  const std::string menu = LastOpen(shell, "menu");
+  EXPECT_EQ(menu.find("\"id\":\"split_with_current\""), std::string::npos);
+  EXPECT_NE(menu.find("\"id\":\"open_as_split\""), std::string::npos);
+  tabs_.calls.clear();
+  bool handled = false;
+  controller_.OnShellKey(
+      shell, 100, 0xDC,
+      phi_framework::kShellKeyCtrl | phi_framework::kShellKeyShift, &handled);
+  host_.RunTasks();
+  EXPECT_EQ(tabs_.CountCalls("tag"), 0);
+  EXPECT_EQ(tabs_.CountCalls("split"), 0);
 }
 
 // Split with New Tab (the key) with the focus in a live pinned pair (Mac
@@ -576,6 +724,25 @@ TEST_F(PinnedTest, CloseOfAnOpenCellClosesThePageAndKeepsTheRecord) {
   Choose(shell, "close");
   EXPECT_EQ(tabs_.calls, (std::vector<std::string>{"close 100 2"}));
   EXPECT_EQ(source_.pins.records.size(), 1u);
+}
+
+// A middle press on a cell (Mac PinnedTabItem.swift:149-157, :268-273 ->
+// BrowserState.swift:1514-1523 closeOpenPinnedTab): what the menu's Close
+// does; a cell with nothing open does nothing.
+TEST_F(PinnedTest, AMiddlePressClosesTheCellsPageAndKeepsTheRecord) {
+  source_.pins.records = {Rec("A", "https://a/"), Rec("B", "https://b/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  tabs_.calls.clear();
+  source_.pins.calls.clear();
+  Page(shell, "{\"v\":1,\"type\":\"pin_close\",\"guid\":\"A\"}");
+  EXPECT_EQ(tabs_.calls, (std::vector<std::string>{"close 100 2"}));
+  tabs_.calls.clear();
+  Page(shell, "{\"v\":1,\"type\":\"pin_close\",\"guid\":\"B\"}");
+  EXPECT_TRUE(tabs_.calls.empty());
+  EXPECT_TRUE(source_.pins.calls.empty());
+  EXPECT_EQ(source_.pins.records.size(), 2u);
 }
 
 // Change Icon... asks the page for the cell's box, the

@@ -78,15 +78,19 @@ describe('pinned grid', () => {
     expect(bridge.sent).toEqual([{ type: 'pin_click', guid: 'a' }]);
   });
 
-  it('does nothing for the middle button', () => {
+  // Mac acts on the press (PinnedTabItem.swift:149-157, :268-273); whether the
+  // cell has an open tab to close is the client's to know.
+  it('sends pin_close once for the middle button, without an autoscroll', () => {
     const { bridge, cellOf } = setup();
-    fireEvent.mouseDown(cellOf('Title a'), { button: 1 });
-    fireEvent.mouseUp(cellOf('Title a'), { button: 1 });
-    expect(bridge.sent).toEqual([]);
+    const notPrevented = fireEvent.mouseDown(cellOf('Title b'), { button: 1 });
+    fireEvent.mouseUp(cellOf('Title b'), { button: 1 });
+    expect(bridge.sent).toEqual([{ type: 'pin_close', guid: 'b' }]);
+    expect(notPrevented).toBe(false);
   });
 
   // Mac: a cell's menu is its view's own menu (PinnedTabItem.swift:350) and
-  // the middle button has no handler: the first responder is not touched.
+  // its middle press does not call super (:149-157): the first responder is
+  // not touched.
   it('gives the keyboard back to the web page when a right or middle press took it', () => {
     const { bridge, cellOf } = setup();
     shellFocusedAt(1000.5);
@@ -101,6 +105,7 @@ describe('pinned grid', () => {
       { type: 'focus_content' },
       { type: 'pin_menu', guid: 'b', x: 10, y: 20 },
       { type: 'focus_content' },
+      { type: 'pin_close', guid: 'a' },
     ]);
   });
 
@@ -111,7 +116,10 @@ describe('pinned grid', () => {
       pressAt(cellOf('Title b'), 2, 3000);
       pressAt(cellOf('Title a'), 1, 3001);
     });
-    expect(bridge.sent).toEqual([{ type: 'pin_menu', guid: 'b', x: 10, y: 20 }]);
+    expect(bridge.sent).toEqual([
+      { type: 'pin_menu', guid: 'b', x: 10, y: 20 },
+      { type: 'pin_close', guid: 'a' },
+    ]);
   });
 
   it('sends pin_return on a double click', () => {
@@ -271,6 +279,16 @@ describe('pinned split cell', () => {
       { type: 'pin_click', guid: 'r' },
       { type: 'pin_click', guid: 'm' },
     ]);
+  });
+
+  // Mac closes every open pane whichever the pointer is over
+  // (BrowserState.swift:1514-1523), so the split is named by its first.
+  it('sends one pin_close for a middle press anywhere on the cell', () => {
+    const { bridge, grid } = setup([split()]);
+    const target = within(grid()).getByRole('button');
+    target.getBoundingClientRect = () => new DOMRect(100, 0, 60, 45);
+    fireEvent.mouseDown(target, { button: 1, clientX: 140 });
+    expect(bridge.sent).toEqual([{ type: 'pin_close', guid: 'l' }]);
   });
 
   it('sends a double click for the pane under the pointer, the first without a box (:127, :356-360)', () => {

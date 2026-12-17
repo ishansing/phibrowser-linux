@@ -593,6 +593,23 @@ TEST_F(PinnedSplitUiTest, CloseOnTheCellClosesEveryOpenPane) {
   EXPECT_EQ(spaces_.counted_pins.records.size(), 3u);
 }
 
+// A middle press on the cell closes every open pane, whichever pane it names
+// and also when that one is closed (Mac BrowserState.swift:1514-1523).
+TEST_F(PinnedSplitUiTest, AMiddlePressOnTheCellClosesEveryOpenPane) {
+  PinnedAndOpen();
+  PageAction press;
+  press.kind = PageActionKind::kPinClose;
+  press.guid = "L";
+  module_->OnPinAction(kShell, press);
+  EXPECT_EQ(host_.closed_tabs, (std::vector<std::string>{"100 5", "100 6"}));
+  host_.closed_tabs.clear();
+  host_.raw_tabs[kShell] = {Tab(3, "https://x/"), Tab(6, "https://r/", "R")};
+  RunPass(host_.raw_tabs[kShell]);
+  module_->OnPinAction(kShell, press);
+  EXPECT_EQ(host_.closed_tabs, (std::vector<std::string>{"100 6"}));
+  EXPECT_EQ(spaces_.counted_pins.records.size(), 3u);
+}
+
 TEST_F(PinnedSplitUiTest, CtrlWInAPaneClosesThePinnedSplit) {
   PinnedAndOpen();
   host_.tabs.calls.clear();

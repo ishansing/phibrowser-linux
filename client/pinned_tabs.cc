@@ -41,6 +41,24 @@ std::vector<PinCell> PinnedUnit(const std::vector<PinCell>& cells,
   return unit;
 }
 
+std::vector<PinCell> InShownOrder(std::vector<PinCell> unit) {
+  if (unit.empty() || unit.front().split.size() != unit.size()) {
+    return unit;
+  }
+  std::vector<PinCell> shown;
+  shown.reserve(unit.size());
+  for (const int32_t pane : unit.front().split) {
+    const auto cell =
+        std::find_if(unit.begin(), unit.end(),
+                     [pane](const PinCell& c) { return c.tab == pane; });
+    if (cell == unit.end()) {
+      return unit;
+    }
+    shown.push_back(*cell);
+  }
+  return shown;
+}
+
 PinnedView BuildPinnedView(const std::vector<PinRecord>& records,
                            const std::vector<TabItem>& tabs,
                            const std::set<int32_t>& binding,
@@ -69,6 +87,11 @@ PinnedView BuildPinnedView(const std::vector<PinRecord>& records,
       cell.tab_url = tab.url;
       cell.tab_title = tab.title;
       cell.agent = tab.agent;
+      for (const TabItem& pane : tabs) {
+        if (!tab.split_id.empty() && pane.split_id == tab.split_id) {
+          cell.split.push_back(pane.id);
+        }
+      }
       continue;
     }
     if (!tab.tag.empty() && it == cell_of.end() &&

@@ -239,11 +239,17 @@ export function PinnedGrid({ client, inert }: PinnedGridProps) {
               data-open={open ? 'true' : undefined}
               data-unloaded={unloaded ? 'true' : undefined}
               data-picker-open={cell.guid === pickerGuid ? 'true' : undefined}
-              // Mac acts on mouse down (PinnedTabItem.swift:237-242); the
-              // middle button does nothing.
+              // Mac acts on mouse down (PinnedTabItem.swift:237-242), the
+              // middle button too: it closes what the cell has open, every
+              // pane of a split (:149-157, BrowserState.swift:1514-1523).
               onMouseDown={(event) => {
                 keepPageKeyboard(client, event);
-                if (event.button === 0) press();
+                if (event.button === 0) {
+                  press();
+                } else if (event.button === 1) {
+                  event.preventDefault(); // No autoscroll.
+                  client.send({ type: 'pin_close', guid: cell.guid });
+                }
               }}
               onDoubleClick={(event) => {
                 // A split's double click is the pane under the pointer, the

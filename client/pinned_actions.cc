@@ -762,6 +762,13 @@ bool PinnedActions::FreeSplitForNewPane(const Where& where,
   return true;
 }
 
+void PinnedActions::FreeTabForSplit(int64_t instance,
+                                    int32_t tab,
+                                    int32_t top) {
+  Release(instance, tab);
+  PlaceAtNewTabPosition(instance, tab, top);
+}
+
 bool PinnedActions::ConvertPinnedSplit(const Where& where,
                                        const std::string& guid,
                                        bool horizontal) {

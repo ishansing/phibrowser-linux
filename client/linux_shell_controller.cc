@@ -470,9 +470,9 @@ class LinuxShellController::FeatureHost final : public ShellFeatureHost {
   bool CanSplitWithNewTab(phi_framework::ShellId shell) const override {
     return controller_->SplitWithNewTabAnchor(shell) != 0;
   }
-  std::vector<TabItem> FocusedPinnedSplit(
+  std::vector<TabItem> FocusedPinnedTabs(
       phi_framework::ShellId shell) const override {
-    return controller_->FocusedPinnedSplit(shell);
+    return controller_->FocusedPinnedTabs(shell);
   }
   int64_t ShownPeek(phi_framework::ShellId shell) const override {
     // The same answer the menu's click gets (PageCommandTarget).
@@ -8437,6 +8437,7 @@ bool IsPinOrBookmarkRequest(PageActionKind kind) {
   switch (kind) {
     case PageActionKind::kPinClick:
     case PageActionKind::kPinReturn:
+    case PageActionKind::kPinClose:
     case PageActionKind::kPinMenu:
     case PageActionKind::kPinIconPicker:
     case PageActionKind::kBmClick:
@@ -8513,6 +8514,7 @@ void LinuxShellController::HandleAction(phi_framework::ShellId shell,
   switch (action.kind) {
     case PageActionKind::kPinClick:
     case PageActionKind::kPinReturn:
+    case PageActionKind::kPinClose:
     case PageActionKind::kPinMenu:
     case PageActionKind::kPinIconPicker:
       if (action.kind == PageActionKind::kPinClick) {
@@ -8766,6 +8768,7 @@ void LinuxShellController::HandleAction(phi_framework::ShellId shell,
     case PageActionKind::kSpaceCardHide:
     case PageActionKind::kPinClick:
     case PageActionKind::kPinReturn:
+    case PageActionKind::kPinClose:
     case PageActionKind::kPinMenu:
     case PageActionKind::kPinIconPicker:
     case PageActionKind::kBmClick:

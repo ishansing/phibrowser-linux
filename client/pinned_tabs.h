@@ -49,6 +49,10 @@ struct PinCell {
   std::string tab_url;  // The bound tab's current URL, "" when not open.
   std::string tab_title;
   bool agent = false;  // The bound tab's TabItem::agent.
+  // The tabs of the live split the bound tab is a pane of, in pane order
+  // (the framework keeps a split's panes together in the strip in that
+  // order); empty for none.
+  std::vector<int32_t> split;
 
   // What the cell stands for now: the open page's URL, else the saved one.
   const std::string& Url() const { return tab != 0 ? tab_url : record.url; }
@@ -74,6 +78,12 @@ struct PinnedView {
 // is then a cell of its own.
 std::vector<PinCell> PinnedUnit(const std::vector<PinCell>& cells,
                                 const PinCell& cell);
+
+// `unit`, the cells of a pinned split in the grid's order (PinnedUnit), in the
+// order its icons are shown (Mac PinnedTabViewController.swift:778-788): the
+// live split's panes while that split is made of exactly these cells' tabs,
+// the grid's order otherwise.
+std::vector<PinCell> InShownOrder(std::vector<PinCell> unit);
 
 // The marker prefix of Peek tabs, which share the mark's slot but are not
 // bindings (phi_tab_data.h IsPhiPeekMarkerValue).

@@ -1131,7 +1131,8 @@ export interface NotificationMenuMessage {
 
 /**
  * Page -> client: the pinned grid. `pin_click` is a press on a cell,
- * `pin_return` a double click (back to the saved URL), `pin_menu` a right
+ * `pin_return` a double click (back to the saved URL), `pin_close` a middle
+ * press (closes the cell's open tabs, the record stays), `pin_menu` a right
  * click (x, y as for tab_menu).
  */
 export interface PinClickMessage {
@@ -1140,6 +1141,10 @@ export interface PinClickMessage {
 }
 export interface PinReturnMessage {
   readonly type: 'pin_return';
+  readonly guid: string;
+}
+export interface PinCloseMessage {
+  readonly type: 'pin_close';
   readonly guid: string;
 }
 export interface PinMenuMessage {
@@ -1311,6 +1316,7 @@ export type PageMessage =
   | SpaceCardHideMessage
   | PinClickMessage
   | PinReturnMessage
+  | PinCloseMessage
   | PinMenuMessage
   | PinIconPickerAnchorMessage
   | BmClickMessage

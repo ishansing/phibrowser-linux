@@ -192,6 +192,7 @@ enum class PageActionKind {
   kSpaceCardHide,   // the strip's hover card is to go
   kPinClick,        // guid: a press on a pinned cell
   kPinReturn,       // guid: a double click, back to the saved URL
+  kPinClose,        // guid: a middle press, its open tabs close
   kPinMenu,         // guid, x, y: a right click on a pinned cell
   kPinIconPicker,   // guid, x, y, width, height, view_width, view_height:
                     // the pinned cell's box and the client area's size (the

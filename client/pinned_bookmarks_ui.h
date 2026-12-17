@@ -197,16 +197,19 @@ class PinnedBookmarksUi {
   bool CloseSplitSavedInSidebar(phi_framework::ShellId shell,
                                 int64_t instance,
                                 int32_t tab);
-  // Whether `tab` of the presented Browser of `shell` is a pane of a split
-  // whose every pane is a pinned tab: a live pinned split.
-  bool InPinnedSplit(phi_framework::ShellId shell, int32_t tab) const;
-  // Before a pane joins the live pinned split of `tab` in the Browser
-  // `instance` shown in `shell` (PinnedActions::FreeSplitForNewPane, `top`
-  // the first tab of the normal list): true when the pane may be added.
-  bool FreeSplitForNewPane(phi_framework::ShellId shell,
-                           int64_t instance,
-                           int32_t tab,
-                           int32_t top);
+  // Whether `tab` of the presented Browser of `shell` is a pinned tab in no
+  // split, or a pane of a split whose every pane is a pinned tab (a live
+  // pinned split). The one open pane of a pinned split is neither.
+  bool IsPinnedWhole(phi_framework::ShellId shell, int32_t tab) const;
+  // Before a pane is put beside the pinned tab `tab`, or into its live pinned
+  // split, in the Browser `instance` shown in `shell`: the tab or the split
+  // is made a normal one (PinnedActions::FreeTabForSplit,
+  // FreeSplitForNewPane; `top` the first tab of the normal list). True when
+  // the pane may be added.
+  bool FreeForNewPane(phi_framework::ShellId shell,
+                      int64_t instance,
+                      int32_t tab,
+                      int32_t top);
 
   // --- The framework ---
 
@@ -274,6 +277,10 @@ class PinnedBookmarksUi {
   PinnedActions::Where WhereOf(phi_framework::ShellId shell) const;
 
   // pinned_ui.cc
+  // Closes the open tabs of one cell's records, every pane of a pinned split
+  // (Mac closeOpenPinnedTab, BrowserState.swift:1514-1523): the menu's Close
+  // and a middle press. The records stay; nothing when none is open.
+  void CloseOpenTabs(int64_t browser, const std::vector<PinCell>& panes);
   // The layout the menu of `unit` (a pinned split's cells) shows and its
   // Convert turns from, true for stacked: the live split's of the first
   // pane while that pane is in one, else the one the records keep.

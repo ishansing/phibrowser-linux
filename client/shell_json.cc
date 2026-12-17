@@ -1862,6 +1862,8 @@ bool ParsePageAction(std::string_view json, PageAction* action) {
        false, false, false, false, true},
       {"pin_return", PageActionKind::kPinReturn, false, false, false, false,
        false, false, false, false, true},
+      {"pin_close", PageActionKind::kPinClose, false, false, false, false,
+       false, false, false, false, true},
       {"pin_menu", PageActionKind::kPinMenu, false, false, false, false, false,
        true, false, false, true},
       {"pin_icon_picker", PageActionKind::kPinIconPicker, false, false, false,
@@ -2187,17 +2189,18 @@ base::DictValue PinCellDict(const PinCell& cell) {
 base::DictValue PinnedSlice(const std::vector<PinCell>& cells) {
   base::ListValue items;
   for (const PinCell& cell : cells) {
-    // A pinned split is one item, at its first pane's place, the other
-    // panes in `panes` in the grid's order.
+    // A pinned split is one item, at its first record's place: the first
+    // pane shown, the others in `panes`.
     const std::vector<PinCell> unit = PinnedUnit(cells, cell);
     if (!unit.empty() && unit[0].record.guid != cell.record.guid) {
       continue;
     }
-    base::DictValue item = PinCellDict(cell);
-    if (!unit.empty()) {
+    const std::vector<PinCell> shown = InShownOrder(unit);
+    base::DictValue item = PinCellDict(shown.empty() ? cell : shown[0]);
+    if (!shown.empty()) {
       base::ListValue panes;
-      for (size_t i = 1; i < unit.size(); ++i) {
-        panes.Append(PinCellDict(unit[i]));
+      for (size_t i = 1; i < shown.size(); ++i) {
+        panes.Append(PinCellDict(shown[i]));
       }
       item.Set("panes", std::move(panes));
     }

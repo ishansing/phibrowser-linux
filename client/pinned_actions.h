@@ -117,6 +117,13 @@ class PinnedActions {
                            const std::vector<TabItem>& tabs,
                            const TabSplit& split,
                            int32_t top);
+  // Before a split is made with the pinned tab `tab` of `instance`, in no
+  // split (Mac makeTabNormalOpened -> demotePinnedTabLeavingPlaceholder,
+  // BrowserState+Split.swift:1655-1721): the tab loses its mark and goes
+  // before `top` (as FreeSplitForNewPane). Its record stays in its place as a
+  // closed cell of the saved address, where Mac writes a new record of that
+  // address (which loses a custom icon); nothing is written.
+  void FreeTabForSplit(int64_t instance, int32_t tab, int32_t top);
   // Ctrl+W on `tab` (Mac closeSplitSavedInSidebar, BrowserState+Split.swift:
   // 890-895, CommandDispatcher.swift:229-239): true when it is a pane of a
   // split bound to a record of a whole pinned split of any pane count, and

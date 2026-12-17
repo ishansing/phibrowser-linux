@@ -221,9 +221,9 @@ class FakeFeatureHost : public ShellFeatureHost {
   bool CanSplitWithNewTab(phi_framework::ShellId shell) const override {
     return HasWindow(shell) && can_split.count(shell) != 0;
   }
-  std::vector<TabItem> FocusedPinnedSplit(
+  std::vector<TabItem> FocusedPinnedTabs(
       phi_framework::ShellId shell) const override {
-    return HasWindow(shell) ? focused_pinned_split : std::vector<TabItem>();
+    return HasWindow(shell) ? focused_pinned_tabs : std::vector<TabItem>();
   }
   bool ReaderViewOn(phi_framework::ShellId shell) const override {
     return HasWindow(shell) && reader_on.count(shell) != 0;
@@ -372,8 +372,8 @@ class FakeFeatureHost : public ShellFeatureHost {
   bool always_show_url_path = false;
   std::set<phi_framework::ShellId> placeholder;
   std::set<phi_framework::ShellId> can_split;
-  // The panes FocusedPinnedSplit answers for every window.
-  std::vector<TabItem> focused_pinned_split;
+  // What FocusedPinnedTabs answers for every window.
+  std::vector<TabItem> focused_pinned_tabs;
   std::set<phi_framework::ShellId> reader_on;
   // The Peek each window shows (ShownPeek); none when absent.
   std::map<phi_framework::ShellId, int64_t> shown_peek;

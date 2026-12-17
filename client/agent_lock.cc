@@ -184,6 +184,7 @@ bool AgentLockAllowsPageAction(const PageAction& action,
     // Not drawn for an agent Space (no pinned cells, no bookmarks).
     case PageActionKind::kPinClick:
     case PageActionKind::kPinReturn:
+    case PageActionKind::kPinClose:
     case PageActionKind::kPinMenu:
     case PageActionKind::kPinIconPicker:
     case PageActionKind::kBmClick:

@@ -612,6 +612,7 @@ TEST(ProtocolFixturesTest, PageToClientFixturesAreTheOnesTheClientKnows) {
                                    "tab_menu",
                                    "pin_click",
                                    "pin_return",
+                                   "pin_close",
                                    "pin_menu",
                                    "pin_icon_picker",
                                    "tab_new",
@@ -789,8 +790,9 @@ TEST(ProtocolFixturesTest, PinnedStateIsTheFixture) {
 }
 
 // A pinned split of three or four is one item at its first pane's place, the
-// other panes in `panes` in the grid's order (Mac PinnedSplitItem.swift:
-// 11-15, PinnedTabViewController.swift:784-788).
+// other panes in `panes` in the stored order while no live split names
+// another (Mac PinnedSplitItem.swift:11-15, PinnedTabViewController.swift:
+// 778-788).
 TEST(ProtocolFixturesTest, StatePinnedSplitOfThreeOrFourIsOneItem) {
   ShellState state;
   state.has_pinned = true;
@@ -941,6 +943,9 @@ TEST(ProtocolFixturesTest, PinActionFixturesAreRead) {
   EXPECT_EQ("4F2A-1", action.guid);
   action = ReadAction("pin_return");
   EXPECT_EQ(PageActionKind::kPinReturn, action.kind);
+  EXPECT_EQ("4F2A-1", action.guid);
+  action = ReadAction("pin_close");
+  EXPECT_EQ(PageActionKind::kPinClose, action.kind);
   EXPECT_EQ("4F2A-1", action.guid);
   action = ReadAction("pin_menu");
   EXPECT_EQ(PageActionKind::kPinMenu, action.kind);

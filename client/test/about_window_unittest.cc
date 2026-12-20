@@ -91,8 +91,8 @@ TEST_F(AboutWindowTest, TheReadyPageGetsTheNameAndTheVersionFromTheHeader) {
       JsonEq(std::string("\"") + kPhiVersion + "\"", Member(post, "version")));
   EXPECT_TRUE(
       JsonEq(std::string("\"") + kPhiBuild + "\"", Member(post, "build")));
-  // 0.1.5 build 0.
-  EXPECT_STREQ(kPhiVersion, "0.1.5");
+  // 0.1.6 build 0.
+  EXPECT_STREQ(kPhiVersion, "0.1.6");
   EXPECT_STREQ(kPhiBuild, "0");
 }
 

@@ -227,7 +227,7 @@ class VersionTest(unittest.TestCase):
         self.assertEqual("1.2.3", make_package.read_version(path))
 
     def test_the_checkout_header_is_the_default_source_and_is_0_1_4(self):
-        self.assertEqual("0.1.5", make_package.read_version())
+        self.assertEqual("0.1.6", make_package.read_version())
 
     def test_a_header_without_the_constant_fails(self):
         with self.assertRaises(SystemExit):

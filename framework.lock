@@ -4,15 +4,15 @@
   "linux_shell_abi_version": 33,
   "release": {
     "repository": "phibrowser/phibrowser-framework",
-    "tag": "linux-v0.1.5.4",
+    "tag": "linux-v0.1.6.48",
     "assets": {
       "x64": {
         "name": "phi-browser-framework-linux-x64.tar.gz",
-        "sha256": "1643810c87ccaf548235ea9ece9e4dd7aadc866ea192fb656041c83ad9d497a7"
+        "sha256": "dce2017096da3c092ef6441598dee7dc83d570ba880431c464fad3211c472303"
       },
       "arm64": {
         "name": "phi-browser-framework-linux-arm64.tar.gz",
-        "sha256": "d2f687846ce7604e33500e0bd6cbaac1b02b5587bc324963dd47e960a0b635b2"
+        "sha256": "6c7ed0b1abfe5ee0e6171b8f46f6e1f601fd4029fb48eca765fde168b77f76a3"
       }
     }
   }

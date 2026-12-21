@@ -1116,8 +1116,10 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
     std::optional<session_restore::WindowRect> rect;
     // Maximized underneath fullscreen: the maximized bit of the last
     // frame that was not fullscreen, or of a fullscreen frame that has it
-    // (X11). On Wayland a fullscreen frame has no maximized bit. A window
-    // brought back from the record starts with the entry's value.
+    // (X11), and cleared by a fullscreen frame that has lost it (an X11
+    // window manager's unmaximize). On Wayland a fullscreen frame has no
+    // maximized bit. A window brought back from the record starts with the
+    // entry's value.
     bool maximized_under_fullscreen = false;
     // The Spaces the window has switched away from, the latest first
     // (SpaceForProfilePage). Deleted ones stay and are skipped.
@@ -1386,6 +1388,13 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
     phi_framework::ShellId shell;
   };
   static void RunActivatedTask(void* context);
+  // Asks a window that left fullscreen to normal for maximized again
+  // (OnShellFrame).
+  struct PostedMaximizeAgain {
+    LinuxShellController* controller;
+    phi_framework::ShellId shell;
+  };
+  static void RunMaximizeAgainTask(void* context);
   // Gives the shell page the keyboard for a field of its own (rule 24). A
   // cover that holds it (the fog, the group overview) lends it first: the
   // framework would refuse while the overlay has it.

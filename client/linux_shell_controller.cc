@@ -3864,9 +3864,26 @@ void LinuxShellController::OnShellFrame(phi_framework::ShellId shell,
   // Kept before the post, which may re-enter; a dropped post (the page is not
   // ready) loses nothing, OnShellPageReady sends the whole state.
   const int32_t min_before = SidebarMinWidth(window->state);
+  // The fullscreen the client asked to leave had maximized underneath, and
+  // the window came out of it normal: a window manager that took the start's
+  // Maximize and EnterFullscreen as one change (GNOME's mutter) put the
+  // window into fullscreen from normal, and Chromium's way back follows what
+  // the window manager said before (wayland_toplevel_window.cc SetFullscreen,
+  // previously_maximized_). Asked for maximized once more. Not when the
+  // client asked for nothing (a window manager's minimize on X11, the
+  // windows of a quit).
+  const bool maximize_again =
+      window->state.has_frame && window->state.frame.fullscreen &&
+      !frame.fullscreen && !frame.maximized &&
+      window->maximized_under_fullscreen && !window->fullscreen.fullscreen();
+  // A fullscreen frame that loses the maximized bit it had (X11 keeps it in
+  // fullscreen) is the window manager's unmaximize.
+  const bool unmaximized_in_fullscreen =
+      window->state.has_frame && window->state.frame.fullscreen &&
+      window->state.frame.maximized && frame.fullscreen && !frame.maximized;
   window->state.has_frame = true;
   window->state.frame = frame;
-  if (!frame.fullscreen || frame.maximized) {
+  if (!frame.fullscreen || frame.maximized || unmaximized_in_fullscreen) {
     window->maximized_under_fullscreen = frame.maximized;
   }
   window->fullscreen.OnShellReported(frame.fullscreen);
@@ -3889,6 +3906,26 @@ void LinuxShellController::OnShellFrame(phi_framework::ShellId shell,
   if (const Window* kept = FindWindow(id)) {
     peek_->OnCornerIsland(id, HasCornerIsland(kept->state));
   }
+  if (maximize_again) {
+    // From a task: the framework stores the frame it told only once this call
+    // returns, and the maximize reports its own frame at once.
+    host_->PostTask(&LinuxShellController::RunMaximizeAgainTask,
+                    new PostedMaximizeAgain{this, id}, 0);
+  }
+}
+
+void LinuxShellController::RunMaximizeAgainTask(void* context) {
+  std::unique_ptr<PostedMaximizeAgain> posted(
+      static_cast<PostedMaximizeAgain*>(context));
+  LinuxShellController* controller = posted->controller;
+  const Window* window = controller->FindWindow(posted->shell);
+  // Still normal, and nobody asked for fullscreen meanwhile.
+  if (!window || window->state.frame.fullscreen ||
+      window->state.frame.maximized || window->fullscreen.fullscreen()) {
+    return;
+  }
+  controller->host_->ShellWindowAction(posted->shell,
+                                       phi_framework::kShellWindowMaximize);
 }
 
 bool LinuxShellController::RecordedMaximized(const Window& window) {

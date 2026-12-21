@@ -690,5 +690,111 @@ TEST_F(AutoArchiveTest, AWindowThatClosesDuringTheScanIsNotDue) {
   EXPECT_TRUE(sink_.units.empty());
 }
 
+// --- A restart. Mac's last use is the same max(kept, now - elapsed)
+// (TAC:323-327). On both, Chromium's session restore gives a tab back the
+// last active time it had (session_restore.cc RestoreTab), and a tab made
+// visible counts as active then (web_contents_impl.cc
+// UpdateVisibilityAndNotifyPageAndView). The framework makes every pane of a
+// restored split that holds the active tab visible at once, on Mac as here
+// (tabs_proxy.cc OnSplitTabChanged): such a split is used at the start, and
+// its time runs from when the user leaves it. A split that does not hold the
+// active tab is not shown and keeps its time, as a background tab does. ---
+
+class AutoArchiveRestartTest : public AutoArchiveTest {
+ protected:
+  // A first run of six hours: a split of tabs 1 and 2 and a background tab 4
+  // left alone, tab 3 active; with `split_last`, the user then goes to the
+  // split. Then the quit, and the start a minute later on the same store,
+  // with the setting as it was.
+  void RunThenQuit(bool split_last) {
+    AddTab(1, "https://a.test/");
+    AddTab(2, "https://b.test/");
+    AddTab(3, "https://active.test/");
+    AddTab(4, "https://background.test/");
+    Split({1, 2});
+    SetActive(3);
+    Start();
+    first_seen_ = port_.wall + AutoArchive::kSettleDelayMs;
+    port_.RunFor(6 * kHour);
+    ASSERT_TRUE(sink_.units.empty());
+    // Written by the first run's scans.
+    ASSERT_EQ(StoredUse(Key("https://a.test/")), first_seen_);
+    ASSERT_EQ(StoredUse(Key("https://b.test/")), first_seen_);
+    if (split_last) {
+      Activate(1);
+      port_.RunFor(2 * kSecond);
+    }
+    archive_.reset();
+    port_.tasks.clear();
+    port_.mono += kMinute;
+    port_.wall += kMinute;
+  }
+  // The start: the window shows the active tab, and both panes of a split
+  // that holds it.
+  void StartAgain(int32_t active) {
+    SetActive(active);
+    port_.states[active].active_at = port_.mono;
+    if (active == 1 || active == 2) {
+      port_.states[1].active_at = port_.mono;
+      port_.states[2].active_at = port_.mono;
+    }
+    archive_ = std::make_unique<AutoArchive>(port_, sink_);
+    archive_->OnStoreChanged();
+    // Every change of the restored window names its active tab
+    // (ClientDelegate::OnWindowChanged).
+    archive_->OnActiveTab(kWindow, active);
+  }
+  // The user switches to `tab`.
+  void Activate(int32_t tab) {
+    SetActive(tab);
+    port_.states[tab].active_at = port_.mono;
+    archive_->OnActiveTab(kWindow, tab);
+  }
+  // The units handed over so far, each once (the fake sink closes nothing, so
+  // a due unit is handed over again by every later scan).
+  std::set<std::vector<int32_t>> Due() const {
+    const Units tabs = sink_.Tabs();
+    return {tabs.begin(), tabs.end()};
+  }
+  // When the first run's first scan saw the tabs: their last use.
+  int64_t first_seen_ = 0;
+};
+
+TEST_F(AutoArchiveRestartTest,
+       ASplitShownAtTheStartRunsFromWhenTheUserLeavesIt) {
+  RunThenQuit(/*split_last=*/true);
+  StartAgain(/*active=*/1);
+  // The user goes back to tab 3 a minute after the start.
+  port_.RunFor(kMinute);
+  const int64_t left = port_.wall;
+  Activate(3);
+  // Six hours and a few minutes on: the background tab's twelve hours from
+  // the run before have passed, the split's have not.
+  port_.RunFor(6 * kHour + 6 * kMinute);
+  EXPECT_EQ(Due(), (std::set<std::vector<int32_t>>{{4}}));
+  // Not until twelve hours after the user left it, a minute before.
+  port_.RunFor(5 * kHour + 53 * kMinute);
+  EXPECT_EQ(Due(), (std::set<std::vector<int32_t>>{{4}}));
+  // Due by the scan after it, its last use the moment it was left.
+  sink_.units.clear();
+  port_.RunFor(8 * kMinute);
+  ASSERT_EQ(Due(), (std::set<std::vector<int32_t>>{{1, 2}, {4}}));
+  for (const AutoArchiveDueUnit& unit : sink_.units) {
+    if (unit.members.size() == 2) {
+      EXPECT_EQ(unit.last_active_at_ms, left);
+    }
+  }
+}
+
+TEST_F(AutoArchiveRestartTest, ASplitNotShownAtTheStartKeepsItsLastUse) {
+  RunThenQuit(/*split_last=*/false);
+  StartAgain(/*active=*/3);
+  port_.RunFor(6 * kHour + 7 * kMinute);
+  ASSERT_EQ(Due(), (std::set<std::vector<int32_t>>{{1, 2}, {4}}));
+  for (const AutoArchiveDueUnit& unit : sink_.units) {
+    EXPECT_EQ(unit.last_active_at_ms, first_seen_);
+  }
+}
+
 }  // namespace
 }  // namespace phi_client

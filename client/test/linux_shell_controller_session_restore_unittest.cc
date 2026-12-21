@@ -33,6 +33,7 @@ using session_restore::RestoreRecord;
 
 constexpr int32_t kVkDigit1 = 0x31;
 constexpr int32_t kVkQ = 0x51;
+constexpr int32_t kVkF11 = 0x7A;
 // A modifier key pressed by itself, as Chromium codes it on Linux (X11:
 // ui/events/keycodes/keyboard_code_conversion_x.cc; Wayland:
 // ui/events/keycodes/dom_us_layout_data.h kDomKeyToKeyboardCodeMap).
@@ -630,6 +631,7 @@ TEST_F(SessionRestoreTest, WithTheSwitchOffNoColdStartPlanIsArmed) {
 
 constexpr int32_t kMaximize = phi_framework::kShellWindowMaximize;
 constexpr int32_t kEnterFullscreen = phi_framework::kShellWindowEnterFullscreen;
+constexpr int32_t kExitFullscreen = phi_framework::kShellWindowExitFullscreen;
 constexpr uint32_t kMax = phi_framework::kShellFrameMaximized;
 constexpr uint32_t kFull = phi_framework::kShellFrameFullscreen;
 constexpr uint32_t kContent = phi_framework::kShellFrameContentFullscreen;
@@ -664,6 +666,14 @@ class WindowStateTest : public SessionRestoreTest {
     second_ = framework_.SessionRestoredBrowser(100, 9);
     framework_.SessionRestoredBrowser(200, 7);
     framework_.SessionRestoredBrowser(300, 8);
+    host_.RunTasks();
+  }
+  // The user presses F11 in `window`'s page.
+  void F11(int64_t window) {
+    bool handled = false;
+    controller_.OnPageKey(window, kVkF11, /*ctrl=*/false, /*shift=*/false,
+                          /*alt=*/false, &handled);
+    EXPECT_TRUE(handled);
     host_.RunTasks();
   }
 };
@@ -849,6 +859,81 @@ TEST_F(WindowStateTest, LeavingFullscreenToNormalClearsMaximized) {
   Frame(second_, kFull);
   EXPECT_FALSE(source_.record[1].maximized);
   EXPECT_TRUE(source_.record[1].fullscreen);
+}
+
+// --- Leaving a fullscreen that came back over a maximized window. A
+// window manager may take the start's two requests as one (GNOME's mutter):
+// the window then enters fullscreen from normal, and Chromium's own way back
+// (wayland_toplevel_window.cc SetFullscreen, previously_maximized_) leads to
+// normal. The client asks for maximized again. ---
+
+TEST_F(WindowStateTest, LeavingARestoredFullscreenToNormalMaximizesAgain) {
+  RestoreStated(false, false, true, true);
+  Frame(second_, kFull);
+  host_.window_actions.clear();
+  F11(100);
+  EXPECT_EQ(ActionsOf(second_), std::vector<int32_t>{kExitFullscreen});
+  Frame(second_, 0);
+  EXPECT_EQ(ActionsOf(second_),
+            (std::vector<int32_t>{kExitFullscreen, kMaximize}));
+}
+
+TEST_F(WindowStateTest, LeavingARestoredFullscreenToMaximizedAsksNothingMore) {
+  // Chromium's way back was maximized (weston; X11 keeps the bit).
+  RestoreStated(false, false, true, true);
+  Frame(second_, kFull);
+  host_.window_actions.clear();
+  F11(100);
+  Frame(second_, kMax);
+  EXPECT_EQ(ActionsOf(second_), std::vector<int32_t>{kExitFullscreen});
+}
+
+TEST_F(WindowStateTest, LeavingAFullscreenOverANormalWindowAsksNothingMore) {
+  RestoreStated(false, false, false, true);
+  Frame(second_, kFull);
+  host_.window_actions.clear();
+  F11(100);
+  Frame(second_, 0);
+  EXPECT_EQ(ActionsOf(second_), std::vector<int32_t>{kExitFullscreen});
+}
+
+TEST_F(WindowStateTest, AMaximizedBitDroppedInFullscreenIsNotAskedForAgain) {
+  // X11 keeps the bit in fullscreen: a fullscreen frame that loses it is the
+  // window manager's unmaximize, and leaving fullscreen gives normal.
+  RestoreTwoWindows();
+  Frame(second_, kMax);
+  Frame(second_, kMax | kFull);
+  Frame(second_, kFull);
+  EXPECT_FALSE(source_.record[1].maximized);
+  host_.window_actions.clear();
+  F11(100);
+  Frame(second_, 0);
+  EXPECT_EQ(ActionsOf(second_), std::vector<int32_t>{kExitFullscreen});
+}
+
+TEST_F(WindowStateTest, ANormalFrameTheClientDidNotAskForAsksNothing) {
+  // A window manager's minimize of the fullscreen window on X11 reports
+  // neither bit; so do the windows of a quit.
+  RestoreStated(false, false, true, true);
+  Frame(second_, kFull);
+  host_.window_actions.clear();
+  Frame(second_, 0);
+  EXPECT_TRUE(ActionsOf(second_).empty());
+}
+
+TEST_F(WindowStateTest, AFullscreenAskedForBeforeTheMaximizeRunsKeepsIt) {
+  // A page asks for fullscreen before the posted maximize runs, which then
+  // asks nothing.
+  RestoreStated(false, false, true, true);
+  Frame(second_, kFull);
+  host_.window_actions.clear();
+  F11(100);
+  controller_.OnShellFrame(second_, 0, ":");
+  bool handled = false;
+  controller_.OnHostedWindowFullscreen(100, true, &handled);
+  host_.RunTasks();
+  EXPECT_EQ(ActionsOf(second_),
+            (std::vector<int32_t>{kExitFullscreen, kEnterFullscreen}));
 }
 
 // --- The window's windowed rectangle (shell interface rule 54; Mac

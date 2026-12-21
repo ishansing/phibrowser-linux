@@ -178,6 +178,7 @@ updater), `tools/make_framework_kit.py` (the framework kit `tools/fetch-framewor
 and project from `SENTRY_ORG` and `SENTRY_PROJECT` in the environment and stops when either is not set). They
 work on a build of the framework from its source, so they need that source.
 
-A release library carries the build number: `python3 build-client.py --channel release --stamp-build` (it also needs
-the framework's source) compiles in the commit count of the checkout, and `tools/make_package.py` refuses a library
-without it.
+A release library carries the build number: `python3 build-client.py --channel release --stamp-build N` (it also
+needs the framework's source) compiles in the number N given for that package, and `tools/make_package.py
+--build-number N` refuses a library stamped with another number. The number is given when a package is made; it
+goes up by one for each numbered package and is not reset with a new version.

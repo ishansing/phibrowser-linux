@@ -17,57 +17,18 @@ sys.path.insert(0, TOOLS_DIR)
 import build_number  # noqa: E402
 
 
-def git(repo, *args):
-    subprocess.run(["git", "-C", repo, "-c", "user.name=t",
-                    "-c", "user.email=t@example.com"] + list(args),
-                   check=True, capture_output=True)
+class StampNumberTest(unittest.TestCase):
+    def test_a_number_of_one_or_more_is_taken(self):
+        for text in ("1", "49", "9999", "100"):
+            self.assertEqual(text, build_number.stamp_number(text))
 
-
-class CommitCountTest(unittest.TestCase):
-    def setUp(self):
-        self.dir = tempfile.mkdtemp(prefix="build_number_test.")
-        self.addCleanup(shutil.rmtree, self.dir)
-
-    def commit(self, name):
-        with open(os.path.join(self.dir, name), "w") as f:
-            f.write(name)
-        git(self.dir, "add", name)
-        git(self.dir, "commit", "-q", "-m", name)
-
-    def test_the_count_is_the_number_of_commits_of_head(self):
-        git(self.dir, "init", "-q")
-        for name in ("a", "b", "c"):
-            self.commit(name)
-        self.assertEqual("3", build_number.commit_count(self.dir))
-        self.commit("d")
-        self.assertEqual("4", build_number.commit_count(self.dir))
-
-    def test_a_directory_that_is_no_repository_fails_with_a_message(self):
-        with self.assertRaises(SystemExit) as raised:
-            build_number.commit_count(self.dir)
-        self.assertIn("build number", str(raised.exception))
-
-    def test_a_repository_without_a_commit_fails(self):
-        git(self.dir, "init", "-q")
-        with self.assertRaises(SystemExit):
-            build_number.commit_count(self.dir)
-
-    def test_a_shallow_checkout_fails_instead_of_counting_wrong(self):
-        source = os.path.join(self.dir, "source")
-        os.makedirs(source)
-        git(source, "init", "-q")
-        for name in ("a", "b"):
-            with open(os.path.join(source, name), "w") as f:
-                f.write(name)
-            git(source, "add", name)
-            git(source, "commit", "-q", "-m", name)
-        shallow = os.path.join(self.dir, "shallow")
-        subprocess.run(["git", "clone", "-q", "--depth", "1",
-                        "file://" + source, shallow], check=True,
-                       capture_output=True)
-        with self.assertRaises(SystemExit) as raised:
-            build_number.commit_count(shallow)
-        self.assertIn("shallow", str(raised.exception))
+    def test_zero_and_what_is_no_number_exit_saying_what_to_pass(self):
+        for text in ("0", "", "abc", "-3", "07", "4 ", "1.5"):
+            with self.subTest(text):
+                with self.assertRaises(SystemExit) as raised:
+                    build_number.stamp_number(text)
+                self.assertIn("build number", str(raised.exception))
+                self.assertIn("1 or more", str(raised.exception))
 
 
 class MarkerTest(unittest.TestCase):

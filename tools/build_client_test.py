@@ -1374,11 +1374,13 @@ class KitRefusalTest(TempDirTest):
                               "framework-" + build_client.host_arch()))
 
     def test_each_option_that_needs_the_framework_source_is_refused(self):
-        for option in ("--check-shell", "--tidy", "--stamp-build"):
+        for option in ("--check-shell", "--tidy", "--stamp-build=5"):
+            option, _, value = option.partition("=")
             with self.subTest(option):
                 result = subprocess.run(
                     [sys.executable, "-B",
-                     os.path.join(self.dir, "build-client.py"), option],
+                     os.path.join(self.dir, "build-client.py"), option]
+                    + ([value] if value else []),
                     capture_output=True, text=True)
                 self.assertEqual(1, result.returncode, result.stdout)
                 self.assertEqual(
@@ -3168,8 +3170,15 @@ class OptionsTest(unittest.TestCase):
         for mode in ("--test", "--sanitize", "--tidy", "--overlay-demo",
                      "--check-fast", "--check"):
             with self.subTest(mode):
-                self.assertRefused([mode, "--stamp-build"], mode,
+                self.assertRefused([mode, "--stamp-build", "5"], mode,
                                    "--stamp-build")
+
+    def test_stamp_build_needs_a_number_of_one_or_more(self):
+        for args in (["--stamp-build"], ["--stamp-build", "0"],
+                     ["--stamp-build", "abc"], ["--stamp-build", "-4"],
+                     ["--stamp-build", "07"], ["--stamp-build", ""]):
+            with self.subTest(args):
+                self.assertRefused(args, "--stamp-build", "build number")
 
     def test_modes_refused_together(self):
         for first, second in (("--test", "--sanitize"), ("--test", "--tidy"),

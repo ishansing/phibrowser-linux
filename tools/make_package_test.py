@@ -429,16 +429,13 @@ class MainFixture(unittest.TestCase):
         os.chmod(gn, 0o755)
         self.out = os.path.join(self.dir, "out")
         self.tarballs = os.path.join(self.dir, "tarballs")
-        self.count = "4321"
+        # The number a run passes as --build-number (None: none), and the
+        # number the fixture library is stamped with.
+        self.given = "4321"
         fake_icons(self.dir)
         self.addCleanup(setattr, make_package, "ICON_ROOT",
                         make_package.ICON_ROOT)
         make_package.ICON_ROOT = self.dir
-
-    def commit_count(self, repo):
-        if self.count is None:
-            raise SystemExit("build_number: no repository")
-        return self.count
 
     def run_main(self, *extra, strip=False):
         argv = ["make_package.py", "--build-dir", self.build,
@@ -451,9 +448,10 @@ class MainFixture(unittest.TestCase):
         # What the run printed, kept also when it fails.
         self.printed = io.StringIO()
         argv += list(self.package_flags) + list(extra)
+        if (self.given is not None and "--dev-copy" not in extra
+                and "--build-number" not in extra):
+            argv += ["--build-number", self.given]
         with mock.patch.object(sys, "argv", argv), \
-                mock.patch.object(build_number, "commit_count",
-                                  self.commit_count), \
                 mock.patch.dict(os.environ, env), \
                 contextlib.redirect_stdout(self.printed), \
                 contextlib.redirect_stderr(self.printed):
@@ -553,7 +551,7 @@ class MainTest(MainFixture):
         self.assertIn("BUILD", listed)
 
     def test_a_library_stamped_with_another_number_is_refused(self):
-        self.count = "4322"
+        self.given = "4322"
         with self.assertRaises(SystemExit) as raised:
             self.run_main()
         self.assertIn("4321", str(raised.exception))
@@ -573,11 +571,21 @@ class MainTest(MainFixture):
             self.run_main()
         self.assertIn("PHI-CLIENT-BUILD", str(raised.exception))
 
-    def test_a_count_that_cannot_be_read_stops_the_package(self):
-        self.count = None
-        with self.assertRaises(SystemExit):
+    def test_a_package_without_a_build_number_is_refused(self):
+        self.given = None
+        with self.assertRaises(SystemExit) as raised:
             self.run_main()
+        self.assertIn("--build-number", str(raised.exception))
         self.assertFalse(os.path.exists(self.out))
+
+    def test_a_build_number_that_is_not_a_number_or_is_zero_is_refused(self):
+        for bad in ("0", "abc", "-3", "01", ""):
+            with self.subTest(bad):
+                self.given = bad
+                with self.assertRaises(SystemExit) as raised:
+                    self.run_main()
+                self.assertIn("--build-number", str(raised.exception))
+                self.assertFalse(os.path.exists(self.out))
 
 
     # Every ELF file the package ships is in the one
@@ -660,6 +668,14 @@ class DevCopyTest(MainFixture):
         listed = [line.split("  ")[1] for line in self.lines("SHA256SUMS")]
         self.assertIn("DEV_COPY", listed)
         self.assertEqual([], make_package.strip_candidates(["DEV_COPY"]))
+
+    def test_a_development_copy_refuses_a_build_number(self):
+        self.dev_library()
+        with self.assertRaises(SystemExit) as raised:
+            self.run_main("--dev-copy", "--build-number", "5")
+        self.assertIn("--build-number", str(raised.exception))
+        self.assertIn("--dev-copy", str(raised.exception))
+        self.assertFalse(os.path.exists(self.out))
 
     # Choice: a development copy has the package's files and layout,
     # install.sh included.
@@ -796,6 +812,14 @@ class VmTestTest(MainFixture):
         with self.assertRaises(SystemExit) as raised:
             self.run_main("--vm-test")
         self.assertIn("--stamp-build", str(raised.exception))
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_vm_test_package_without_a_build_number_is_refused(self):
+        self.component_build()
+        self.given = None
+        with self.assertRaises(SystemExit) as raised:
+            self.run_main("--vm-test")
+        self.assertIn("--build-number", str(raised.exception))
         self.assertFalse(os.path.exists(self.out))
 
     # Choice: a build that is not a component build is refused: a release

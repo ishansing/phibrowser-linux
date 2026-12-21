@@ -2232,6 +2232,11 @@ def refuse_ignored_options(args):
         if others:
             fail("%s %s; drop %s" % (mode, why, ", ".join(others)))
 
+    if getattr(args, "stamp_build", None) is not None:
+        try:
+            build_number.stamp_number(args.stamp_build)
+        except SystemExit as error:
+            fail("--stamp-build: " + str(error))
     options = ("arch", "out", "skip_ui", "install", "test", "sanitize",
                "strict_lock", "check_fast", "check", "check_shell", "tidy",
                "overlay_demo", "channel", "stamp_build", "framework",
@@ -2262,7 +2267,7 @@ def refuse_ignored_options(args):
             args, "overlay_demo", False):
         fail("--overlay-demo is a Canary development library; drop "
              "--channel release")
-    if getattr(args, "stamp_build", False) and getattr(
+    if getattr(args, "stamp_build", None) is not None and getattr(
             args, "overlay_demo", False):
         fail("--stamp-build is for a package library: drop --overlay-demo")
     if args.overlay_demo and args.install:
@@ -2329,11 +2334,12 @@ def main():
                         help="build the development library that also has "
                         "the overlay demo (client/demo/), in "
                         "out/<arch>-overlay-demo; never installed")
-    parser.add_argument("--stamp-build", action="store_true",
-                        help="compile the commit count of this checkout in "
-                        "as the build number (a package build; "
-                        "make_package.py refuses a library without it, "
-                        "make_package.py --dev-copy one with it). "
+    parser.add_argument("--stamp-build", nargs="?", const="", metavar="N",
+                        help="compile the build number N (a whole number of "
+                        "1 or more, given when a package is made) in "
+                        "(a package build; make_package.py refuses a "
+                        "library stamped with another number, "
+                        "make_package.py --dev-copy one with any). "
                         "Builds in out/<arch>[-release]-stamped")
     parser.add_argument("--install", metavar="CHROME_OUT_DIR",
                         help="copy the library next to chrome there")
@@ -2426,11 +2432,7 @@ def main():
             fail("--check-shell: no browser build at %s; build chrome in "
                  "the framework's build directory first (gn_out of %s)" % (
                      chrome, framework_base.CHECKOUT_FILE))
-    try:
-        number = build_number.commit_count(REPO_DIR) if args.stamp_build \
-            else None
-    except SystemExit as error:
-        fail(str(error))
+    number = args.stamp_build
     plan = plan_build(framework, args.arch, args.out, core=core,
                       demo=args.overlay_demo, channel=channel,
                       stamp=number, framework_flags=framework_flags,

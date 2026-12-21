@@ -5,7 +5,7 @@
 self-contained directory (a package), ready to be archived.
 
   make_package.py --build-dir DIR --chromium-src DIR --client LIB --out DIR
-                  --channel canary|release [--no-strip]
+                  --channel canary|release [--no-strip] [--build-number N]
                   [--tarball DIR | --dev-copy | --vm-test [--tarball DIR]]
                   [--telemetry-config PATH | --no-telemetry]
 
@@ -30,9 +30,10 @@ as `chrome-sandbox` (the name Chromium looks for beside chrome,
 sandbox/linux/suid/client/setuid_sandbox_host.cc), mode 0755, never setuid.
 VERSION (one line) holds Phi's version, read from kPhiVersion in
 client/phi_version.h of the checkout this script is in. BUILD (one line)
-holds the build number: the commit count of this checkout
-(tools/build_number.py); the library must be stamped with it
-(build-client.py --stamp-build) or the package is refused. The package's ELF
+holds the build number given with --build-number N (a package and a VM
+test package need it, a development copy refuses it); the library must be
+stamped with the same N (build-client.py --stamp-build N) or the package is
+refused. The package's ELF
 files, the client library among them, are stripped with the framework's
 llvm-strip (any architecture) unless --no-strip; the build directory and the
 --client file are never touched (tools/upload_symbols.py takes the debug
@@ -277,12 +278,25 @@ def check_build(library, number):
     stamped = build_number.library_build(library)
     if stamped is None:
         fail("%s carries no %s<number> marker: build it with "
-             "build-client.py --stamp-build" % (
+             "build-client.py --stamp-build N" % (
                  library, build_number.MARKER_PREFIX.decode()))
     if stamped != number:
-        fail("%s is stamped with build %s but this checkout's build number "
-             "is %s (build the library again from this checkout with "
-             "--stamp-build)" % (library, stamped, number))
+        fail("%s is stamped with build %s but --build-number is %s (build "
+             "the library again with --stamp-build %s, or pass "
+             "--build-number %s)" % (library, stamped, number, number,
+                                     stamped))
+
+
+def check_build_number(given):
+    """|given| (--build-number) when it can number a package, else fails."""
+    if given is None:
+        fail("a package and a VM test package need --build-number N, the "
+             "number of this package (the library carries the same N: "
+             "build-client.py --stamp-build N)")
+    try:
+        return build_number.stamp_number(given)
+    except SystemExit as error:
+        fail("--build-number: " + str(error))
 
 
 def check_dev_build(library):
@@ -670,6 +684,11 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--channel", required=True,
                         choices=library_channel.PACKAGE_CHANNELS)
+    parser.add_argument("--build-number", metavar="N",
+                        help="the number of this package, a whole number of "
+                        "1 or more; the library must be stamped with it "
+                        "(build-client.py --stamp-build N). Needed for a "
+                        "package and --vm-test, refused with --dev-copy")
     parser.add_argument("--no-strip", action="store_true")
     parser.add_argument("--tarball", metavar="DIR",
                         help="also write DIR/phi-browser-<version>-<arch>"
@@ -699,6 +718,9 @@ def main():
     if args.dev_copy and args.tarball:
         fail("--tarball with --dev-copy: a development copy is never an "
              "archive to hand out")
+    if args.dev_copy and args.build_number is not None:
+        fail("--build-number with --dev-copy: a development copy is build "
+             "%s" % DEV_BUILD)
     if args.vm_test and args.dev_copy:
         fail("--vm-test with --dev-copy: a VM test package is a package "
              "(stamped library, BUILD); a development copy is not")
@@ -707,8 +729,8 @@ def main():
     if args.telemetry_config is not None:
         telemetry_bytes = read_telemetry_config(args.telemetry_config)
     version = read_version()
-    number = (DEV_BUILD if args.dev_copy
-              else build_number.commit_count(REPO_ROOT))
+    number = DEV_BUILD if args.dev_copy else check_build_number(
+        args.build_number)
     check_library(args.client, args.channel, number, args.dev_copy)
     build = os.path.abspath(args.build_dir)
     if os.path.exists(args.out) and os.listdir(args.out):

@@ -1,16 +1,16 @@
 # Copyright 2026 Phinomenon Inc.
 # Licensed under the Apache License, Version 2.0; see the LICENSE file.
-"""The build number of a package build: the commit count of the client's
-checkout, worked out here once. build-client.py --stamp-build
-compiles it into the library; make_package.py writes it to the package's BUILD
-file and refuses a library stamped with another number.
+"""The build number of a package build: a number given when the package is
+made. It goes up by one for each numbered package and is not reset with a
+new version. build-client.py --stamp-build N compiles it into the library;
+make_package.py --build-number N writes it to the package's BUILD file and
+refuses a library stamped with another number.
 
 The library carries `PHI-CLIENT-BUILD=<N>` (client/build_marker.cc), so the
 number can be read without starting the browser.
 """
 
 import re
-import subprocess
 
 DEFINE = "PHI_CLIENT_BUILD_NUMBER"
 MARKER_PREFIX = b"PHI-CLIENT-BUILD="
@@ -24,27 +24,15 @@ def check_number(number):
     return number
 
 
-def _git(repo, *args):
-    try:
-        done = subprocess.run(["git", "-C", repo] + list(args),
-                              capture_output=True, text=True)
-    except OSError as error:
-        raise SystemExit("build_number: cannot run git: %s" % error)
-    if done.returncode:
+def stamp_number(number):
+    """|number| if it can stamp a package library (decimal digits, 1 or
+    more; 0 is the development number), else exits saying what to pass."""
+    if not _DIGITS.match(number) or number == "0":
         raise SystemExit(
-            "build_number: cannot work out the build number of %s: %s" % (
-                repo, done.stderr.strip() or "git failed"))
-    return done.stdout.strip()
-
-
-def commit_count(repo):
-    """`git rev-list --count HEAD` of |repo| as a string. Exits with a
-    message when |repo| is no repository, has no commit, or is a shallow
-    checkout (its count would be too small)."""
-    if _git(repo, "rev-parse", "--is-shallow-repository") == "true":
-        raise SystemExit("build_number: %s is a shallow checkout: its "
-                         "commit count is not the build number" % repo)
-    return check_number(_git(repo, "rev-list", "--count", "HEAD"))
+            "build_number: %r is not a build number for a package: pass "
+            "the number of this package, a whole number of 1 or more" %
+            number)
+    return number
 
 
 def library_build(binary):

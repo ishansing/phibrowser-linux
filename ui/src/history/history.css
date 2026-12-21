@@ -609,6 +609,13 @@ button {
   color: var(--danger);
 }
 
+/* The page's dark red is 4.0:1 on the button background; this one is 4.5:1. */
+@media (prefers-color-scheme: dark) {
+  .selection-bar .destructive {
+    --danger: #ff8279;
+  }
+}
+
 .selection-bar .destructive:disabled {
   color: var(--tertiary);
 }

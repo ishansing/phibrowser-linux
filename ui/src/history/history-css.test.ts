@@ -174,3 +174,31 @@ describe('history.css calendar mode buttons', () => {
     expect(declarations(css, '.segmented').size).toBe(0);
   });
 });
+
+// WCAG 2.x contrast of two #rrggbb colours.
+function luminance(hex: string): number {
+  const channel = (at: number) => {
+    const v = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+function contrast(a: string, b: string): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+describe('history.css selection bar Delete button in dark mode', () => {
+  it('its red text reaches 4.5:1 on the button background', () => {
+    const dark = darkRoot(css);
+    const root = (name: string) =>
+      new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(dark)?.[1] ?? '';
+    const local =
+      /prefers-color-scheme:\s*dark\)\s*\{\s*\.selection-bar \.destructive\s*\{\s*--danger:\s*(#[0-9a-f]{6})/i.exec(
+        css,
+      )?.[1];
+    const text = local ?? root('--danger');
+    expect(contrast(text, root('--button-bg'))).toBeGreaterThanOrEqual(4.5);
+  });
+});

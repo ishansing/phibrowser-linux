@@ -624,6 +624,10 @@ class FakeShellHost : public phi_framework::PhiLinuxShellHost {
   // The {shell, left, duration_ms} of SetShellContentCover, in order.
   std::vector<std::array<int64_t, 3>> content_covers;
   int metrics_reads = 0;
+  // Header rules 67 and 68: nothing in the client calls them yet, so they
+  // record nothing.
+  void GetChromiumAccelerators(phi_framework::PhiStringSink*) override {}
+  void MovePinnedExtension(int64_t, const char*, int32_t) override {}
   bool PostToOverlay(phi_framework::ShellId shell,
                      const char* json_utf8) override {
     if (CountIfDead(shell)) {

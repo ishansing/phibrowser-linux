@@ -173,6 +173,8 @@ class RecordingHost : public phi_framework::PhiLinuxShellHost {
   int64_t QueryStoredFavicon(int64_t, const char*) override { return 0; }
   void SetShellContentCover(phi_framework::ShellId, int32_t, int32_t) override {
   }
+  void GetChromiumAccelerators(phi_framework::PhiStringSink*) override {}
+  void MovePinnedExtension(int64_t, const char*, int32_t) override {}
   bool ShowOverlayWithRegions(phi_framework::ShellId,
                               const phi_framework::PhiOverlayPlacement*,
                               const phi_framework::PhiShellRect*,

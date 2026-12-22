@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -591,6 +592,60 @@ bool LinuxShellController::MoveTabNow(int64_t source,
   }
   tab_backend_->CloseTab(source, tab);
   return true;
+}
+
+// A press on a closed pinned cell whose page is open in another Space of
+// this window takes that tab over, page and all, instead of loading the
+// saved URL again here (issue #6; MoveTabToSpace's move above). Only a
+// stored Space of the presented Space's profile counts: a live page cannot
+// cross a profile (as there), and a record of the Space scope names a
+// different record in the other Space, so its mark never matches `guid`
+// (nor the copy ResolvePin gives it there). A pane of a split is not moved
+// alone. The moved tab arrives active in the presented Browser
+// (MoveTabToWindowById), still bound: its mark is the tab's own data.
+bool LinuxShellController::MovePinnedTabHere(phi_framework::ShellId shell,
+                                             const std::string& guid) {
+  Window* window = FindWindow(shell);
+  if (!window || !SpacesEnabled() || window->presented == 0 || !tab_backend_ ||
+      guid.empty()) {
+    return false;
+  }
+  const SpaceInfo* presented_space =
+      space_model_.FindStored(SpacesOf(*window).current.id);
+  if (!presented_space) {
+    return false;
+  }
+  PinStore* pins = spaces_ ? spaces_->Pins() : nullptr;
+  // Copied: the calls below re-enter.
+  const int64_t presented = window->presented;
+  const std::string profile_id = presented_space->profile_id;
+  const std::set<int64_t> instances = window->instances;
+  for (int64_t instance : instances) {
+    if (instance == presented) {
+      continue;
+    }
+    const SpaceInfo* space =
+        space_model_.FindStored(space_model_.SpaceOfWindow(instance));
+    if (!space || space->profile_id != profile_id) {
+      continue;
+    }
+    TabsSnapshot snapshot;
+    if (!tab_backend_->Snapshot(instance, &snapshot)) {
+      continue;
+    }
+    for (const TabItem& tab : snapshot.items) {
+      if (tab.tag.empty() || !tab.split_id.empty()) {
+        continue;
+      }
+      const bool bound = tab.tag == guid ||
+                         (pins && pins->ResolvePin(tab.tag, space->profile_id,
+                                                   space->id) == guid);
+      if (bound) {
+        return tab_backend_->MoveTabToWindow(instance, tab.id, presented);
+      }
+    }
+  }
+  return false;
 }
 
 void LinuxShellController::RunPendingMoves(phi_framework::ShellId shell,

@@ -1684,6 +1684,9 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
                   const std::string& url,
                   bool same_profile,
                   int64_t destination);
+  // ShellFeatureHost::MovePinnedTabHere: the tab bound to `guid` in another
+  // Space's Browser of `shell` (same profile as presented) moves here.
+  bool MovePinnedTabHere(phi_framework::ShellId shell, const std::string& guid);
   // The Space of `profile_id` a settings page of that profile opens in from
   // `window`: the one it shows, else the one of the profile it showed last,
   // else the first in the strip's order. "" when no Space uses the profile.

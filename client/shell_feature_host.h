@@ -154,6 +154,14 @@ class ShellFeatureHost {
                                   int32_t tab) = 0;
   // Closes the tabs `tabs` of the Browser `browser`, one by one.
   virtual void CloseTabs(int64_t browser, const std::vector<int32_t>& tabs) = 0;
+  // Moves the tab bound to the pinned record `guid` from another Browser of
+  // `shell` (another Space of the presented Space's profile) into the
+  // Browser `shell` presents: true when it moved there, so the press that
+  // asked is done. A live page cannot cross a profile, and a pane of a
+  // split stays in its split, so what is open only in another profile, or
+  // as a split pane, is not moved.
+  virtual bool MovePinnedTabHere(phi_framework::ShellId shell,
+                                 const std::string& guid) = 0;
   // Gives the keyboard to the window's shell page (shell rule 24).
   virtual void FocusShellPage(phi_framework::ShellId shell) = 0;
   // Runs `task(context)` from a later task, `delay_ms` from now (shell rule

@@ -191,6 +191,26 @@ TEST_F(PinnedBookmarksUiTest,
   EXPECT_TRUE(module_->HasBookmarks(kShell));
 }
 
+// A press on a cell closed here whose tab the host moves here from
+// another Space opens nothing (issue #6); without the move it opens the
+// saved URL, as before.
+TEST_F(PinnedBookmarksUiTest, APressOnAClosedCellMovesItsTabHereWhenAsked) {
+  host_.raw_tabs[kShell] = {Tab(3, "https://x/")};
+  RunPass(host_.raw_tabs[kShell]);
+  PageAction press;
+  press.kind = PageActionKind::kPinClick;
+  press.guid = "A";
+  host_.tabs.calls.clear();
+  host_.move_pinned_here = true;
+  module_->OnPinAction(kShell, press);
+  EXPECT_EQ(host_.moved_pinned, (std::vector<std::string>{"7 A"}));
+  EXPECT_EQ(host_.tabs.CountCalls("open 100"), 0);
+  host_.move_pinned_here = false;
+  host_.tabs.calls.clear();
+  module_->OnPinAction(kShell, press);
+  EXPECT_EQ(host_.tabs.CountCalls("open 100 https://a/"), 1);
+}
+
 TEST_F(PinnedBookmarksUiTest, TheSlicesLeavePinnedFirstAndOnlyWhenChanged) {
   RunPass(Tabs());
   EXPECT_EQ(host_.slice_log, (std::vector<std::pair<ShellId, StateSlices>>{
@@ -555,6 +575,22 @@ TEST_F(PinnedSplitUiTest, APressOnAClosedPairsCellOpensBothPanes) {
   EXPECT_EQ(host_.tabs.CountCalls("open 100 https://l/"), 1);
   EXPECT_EQ(host_.tabs.CountCalls("open 100 https://r/"), 1);
   EXPECT_EQ(host_.tabs.CountCalls("split 100"), 1);
+}
+
+// A pinned split's panes are not moved apart: a press on its closed cell
+// never asks the host for the other Space's tab (issue #6).
+TEST_F(PinnedSplitUiTest, APressOnAClosedPairsCellNeverMovesAPaneHere) {
+  PinnedAndOpen();
+  host_.move_pinned_here = true;
+  host_.raw_tabs[kShell] = {Tab(3, "https://x/")};
+  RunPass(host_.raw_tabs[kShell]);
+  host_.tabs.calls.clear();
+  PageAction press;
+  press.kind = PageActionKind::kPinClick;
+  press.guid = "L";
+  module_->OnPinAction(kShell, press);
+  EXPECT_TRUE(host_.moved_pinned.empty());
+  EXPECT_EQ(host_.tabs.CountCalls("open 100 https://l/"), 1);
 }
 
 TEST_F(PinnedSplitUiTest, PinSplitPinsThePanesOfTheTabsSplit) {

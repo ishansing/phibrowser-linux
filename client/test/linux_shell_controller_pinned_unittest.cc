@@ -367,6 +367,49 @@ TEST_F(PinnedTest, AMoveOfNoCellOfTheWindowAsksTheStoreNothing) {
   EXPECT_TRUE(source_.pins.calls.empty());
 }
 
+// A pinned tab open in another Space's Browser of this window: a press on
+// its cell here moves that tab into this Browser (the page, with its
+// history and scroll, instead of a fresh load of the saved URL) (issue #6).
+TEST_F(PinnedTest, APressOnACellOpenInAnotherSpaceMovesItsTabHere) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  Visit(shell, "s2", 200);
+  tabs_.calls.clear();
+  Page(shell, "{\"v\":1,\"type\":\"pin_click\",\"guid\":\"A\"}");
+  EXPECT_EQ(tabs_.CountCalls("move 100 2 200"), 1);
+  EXPECT_EQ(tabs_.CountCalls("open 200"), 0);
+}
+
+// A live page cannot cross a profile: the press opens the saved URL here.
+TEST_F(PinnedTest, APressOnACellOpenInAnotherProfileOpensItsUrlHere) {
+  source_.spaces[1].profile_id = "Other";
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  Visit(shell, "s2", 200, "Other");
+  tabs_.calls.clear();
+  Page(shell, "{\"v\":1,\"type\":\"pin_click\",\"guid\":\"A\"}");
+  EXPECT_EQ(tabs_.CountCalls("move "), 0);
+  EXPECT_EQ(tabs_.CountCalls("open 200 https://a/"), 1);
+}
+
+// A refused move leaves the press to open the saved URL, as before.
+TEST_F(PinnedTest, ARefusedMoveFallsBackToOpeningItsUrl) {
+  source_.pins.records = {Rec("A", "https://a/")};
+  tabs_.windows[100] = ThreeTabs();
+  Retag(tabs_, 100, 2, "A");
+  const ShellId shell = Start();
+  Visit(shell, "s2", 200);
+  tabs_.moves_succeed = false;
+  tabs_.calls.clear();
+  Page(shell, "{\"v\":1,\"type\":\"pin_click\",\"guid\":\"A\"}");
+  EXPECT_EQ(tabs_.CountCalls("move 100 2 200"), 1);
+  EXPECT_EQ(tabs_.CountCalls("open 200 https://a/"), 1);
+}
+
 TEST_F(PinnedTest, APressOnAnOpenCellOnlySwitchesToItsTab) {
   source_.pins.records = {Rec("A", "https://a/")};
   tabs_.windows[100] = ThreeTabs();

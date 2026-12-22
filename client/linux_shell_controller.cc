@@ -428,6 +428,10 @@ class LinuxShellController::FeatureHost final : public ShellFeatureHost {
   void CloseTabs(int64_t browser, const std::vector<int32_t>& tabs) override {
     controller_->CloseTabsOf(browser, tabs);
   }
+  bool MovePinnedTabHere(phi_framework::ShellId shell,
+                         const std::string& guid) override {
+    return controller_->MovePinnedTabHere(shell, guid);
+  }
   void OpenUserNewTab(int64_t browser, const std::string& url) override {
     controller_->OpenUserNewTab(browser, url);
   }

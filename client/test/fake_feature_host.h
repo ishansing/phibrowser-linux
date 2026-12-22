@@ -174,6 +174,11 @@ class FakeFeatureHost : public ShellFeatureHost {
       closed_tabs.push_back(std::to_string(browser) + " " + std::to_string(id));
     }
   }
+  bool MovePinnedTabHere(phi_framework::ShellId shell,
+                         const std::string& guid) override {
+    moved_pinned.push_back(std::to_string(shell) + " " + guid);
+    return move_pinned_here;
+  }
   void FocusShellPage(phi_framework::ShellId shell) override {
     focused.push_back(shell);
   }
@@ -321,6 +326,9 @@ class FakeFeatureHost : public ShellFeatureHost {
   std::map<phi_framework::ShellId, int64_t> presented;
   std::map<phi_framework::ShellId, OverlayRect> more_buttons;
   std::vector<std::string> page_posts;
+  // MovePinnedTabHere answers `move_pinned_here` and keeps its asks here.
+  bool move_pinned_here = false;
+  std::vector<std::string> moved_pinned;
   // PlaceUserNewTabSince calls: "<browser> <tabs before>".
   std::vector<std::string> placed_since;
   // The group whose overview a window shows, and the calls about groups.

@@ -368,8 +368,16 @@ bool PinnedBookmarksUi::PressFromSearch(phi_framework::ShellId shell,
   }
   if (!bookmark) {
     // As kPinClick (OnPinAction): only a cell of this window's grid.
-    if (!HasPinned(shell) || !FindCell(state->pinned, guid)) {
+    const PinCell* found =
+        HasPinned(shell) ? FindCell(state->pinned, guid) : nullptr;
+    if (!found) {
       return false;
+    }
+    const PinCell cell = *found;  // Copied: the calls below re-enter.
+    const bool closed_alone =
+        cell.tab == 0 && PinnedUnit(state->pinned, cell).empty();
+    if (closed_alone && host_.MovePinnedTabHere(shell, guid)) {
+      return true;  // Its tab moved here from another Space (issue #6).
     }
     // Copied: the calls re-enter. The store is asked again: the cells are
     // the last pass's.
@@ -538,6 +546,16 @@ void PinnedBookmarksUi::OnPinAction(phi_framework::ShellId shell,
   switch (action.kind) {
     case PageActionKind::kPinClick:
       if (where.instance != 0) {
+        // A cell closed here whose tab is open in another Space of this
+        // window takes that tab over instead of loading the saved URL
+        // again (issue #6); a split's panes are not moved apart, so a
+        // pinned split presses as before. The cell is copied first: the
+        // move re-enters.
+        const PinCell pressed = *cell;
+        if (pressed.tab == 0 && PinnedUnit(state->pinned, pressed).empty() &&
+            host_.MovePinnedTabHere(shell, action.guid)) {
+          break;
+        }
         pinned_->Click(where, tabs, action.guid);
       }
       break;

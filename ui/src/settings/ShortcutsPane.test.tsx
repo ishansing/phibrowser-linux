@@ -375,6 +375,263 @@ describe('filter', () => {
   });
 });
 
+describe('recording', () => {
+  const NEW_TAB = 34014;
+  const COPY_URL = 90020;
+  const HELP = 'Click the shortcut to record a new combination.';
+  const RECORDING_HELP = 'Press Escape to cancel, or Backspace to remove the shortcut.';
+  const PROMPT = 'Press shortcut\u2026';
+  const UNSUPPORTED = 'Use a modifier key. Letters and symbols require Ctrl or Alt.';
+  const SAVE_FAILED =
+    'The change could not be saved. Your previous shortcuts are still active. Try the change again.';
+  const rowOf = (name: string) => options().find((o) => titleOfOption(o) === name)!;
+  const rowKey = (name: string) => within(rowOf(name)).getByRole('button');
+  const caps = () => detail().querySelector<HTMLButtonElement>('.shortcut-record')!;
+  const capTexts = () => Array.from(detail().querySelectorAll('kbd')).map((k) => k.textContent);
+  const press = (keyCode: number, k: string, init: KeyboardEventInit = {}) =>
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: k, keyCode, ...init });
+  const recording = () => screen.queryByRole('button', { name: PROMPT }) !== null;
+  const start = (name = 'New Tab', state: Partial<SettingsState> = {}) => {
+    const host = open(state);
+    fireEvent.click(rowKey(name));
+    expect(recording()).toBe(true);
+    return host;
+  };
+  const T = (mods: object) =>
+    JSON.stringify({ vk: 84, ctrl: false, shift: false, alt: false, ...mods });
+  const change = (id: number, rest: Partial<ShortcutRow>) =>
+    GROUPS.map((g) => ({
+      ...g,
+      rows: g.rows.map((r) => (r.commandId === id ? { ...r, ...rest } : r)),
+    }));
+
+  it('starts from the key in the list: selects the row, says so, asks for a key', () => {
+    const host = open();
+    expect(rowKey('New Tab').getAttribute('title')).toBe(HELP);
+    expect(within(detail()).getByText(HELP)).toBeTruthy();
+    fireEvent.click(rowKey('New Tab'));
+    expect(selected()).toEqual(['New Tab']);
+    expect(host.calls).toEqual(['shortcutRecording:on']);
+    expect(caps().getAttribute('aria-label')).toBe(PROMPT);
+    expect(document.activeElement).toBe(caps());
+    expect(within(detail()).getByText(RECORDING_HELP)).toBeTruthy();
+    expect(within(detail()).queryByText(HELP)).toBeNull();
+  });
+
+  it('starts and stops from the key in the detail', () => {
+    const host = open();
+    expect(caps().getAttribute('aria-label')).toBe('Ctrl+,');
+    fireEvent.click(caps());
+    expect(recording()).toBe(true);
+    fireEvent.click(caps());
+    expect(recording()).toBe(false);
+    expect(host.calls).toEqual(['shortcutRecording:on', 'shortcutRecording:off']);
+  });
+
+  it('shows the held modifiers and an ellipsis (ShortcutRecordingSection.swift:22-30)', () => {
+    start();
+    expect(capTexts()).toEqual(['Ctrl', 'T']);
+    press(17, 'Control', { ctrlKey: true });
+    press(16, 'Shift', { ctrlKey: true, shiftKey: true });
+    expect(capTexts()).toEqual(['Ctrl', 'Shift', '\u2026']);
+    fireEvent.keyUp(caps(), { key: 'Shift', keyCode: 16, ctrlKey: true });
+    expect(capTexts()).toEqual(['Ctrl', '\u2026']);
+    fireEvent.keyUp(caps(), { key: 'Control', keyCode: 17 });
+    expect(capTexts()).toEqual(['Ctrl', 'T']);
+  });
+
+  it('shows the ellipsis alone for a row without a key', () => {
+    start('Copy URL');
+    expect(capTexts()).toEqual(['\u2026']);
+  });
+
+  it('saves a recorded key at once and ends', () => {
+    const host = start();
+    press(84, 't', { altKey: true });
+    expect(host.calls).toEqual([
+      'shortcutRecording:on',
+      `setShortcut:${String(NEW_TAB)}:${T({ alt: true })}`,
+      'shortcutRecording:off',
+    ]);
+    expect(recording()).toBe(false);
+  });
+
+  it('cancels on Escape without closing the window', () => {
+    const host = start();
+    press(27, 'Escape');
+    expect(host.calls).toEqual(['shortcutRecording:on', 'shortcutRecording:off']);
+    press(27, 'Escape');
+    expect(host.calls.at(-1)).toBe('close');
+  });
+
+  it('does nothing more for the repeats of the key that ended it', () => {
+    const host = start();
+    press(27, 'Escape');
+    press(27, 'Escape', { repeat: true });
+    expect(host.calls).toEqual(['shortcutRecording:on', 'shortcutRecording:off']);
+    fireEvent.click(caps());
+    press(70, 'f', { ctrlKey: true });
+    press(70, 'f', { ctrlKey: true, repeat: true });
+    expect(document.activeElement).not.toBe(field());
+  });
+
+  it('records Ctrl+F instead of moving to the search field', () => {
+    const host = start();
+    press(70, 'f', { ctrlKey: true });
+    expect(host.calls[1]).toContain('"vk":70');
+    expect(document.activeElement).not.toBe(field());
+  });
+
+  it('removes the key on Backspace', () => {
+    const host = start();
+    press(8, 'Backspace');
+    expect(host.calls).toEqual([
+      'shortcutRecording:on',
+      `setShortcut:${String(NEW_TAB)}:null`,
+      'shortcutRecording:off',
+    ]);
+  });
+
+  it('sends nothing for Backspace on a row that has no key', () => {
+    const host = start('Copy URL');
+    press(8, 'Backspace');
+    expect(host.calls).toEqual(['shortcutRecording:on', 'shortcutRecording:off']);
+  });
+
+  it('goes back to no change when a key given to an empty row is removed', () => {
+    const host = start('Copy URL');
+    press(84, 't', { altKey: true });
+    act(() => {
+      host.set({ shortcuts: change(COPY_URL, { key: cap('T', { alt: true }), overridden: true }) });
+    });
+    // The page remembers it across panes (Mac's view model lives as long).
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Shortcuts' }));
+    fireEvent.click(rowKey('Copy URL'));
+    press(8, 'Backspace');
+    expect(host.calls).toContain(`resetShortcut:${String(COPY_URL)}`);
+    expect(host.calls).not.toContain(`setShortcut:${String(COPY_URL)}:null`);
+  });
+
+  it('disables a row the user had changed before this page', () => {
+    const host = start('Copy URL', {
+      shortcuts: change(COPY_URL, { key: cap('T', { alt: true }), overridden: true }),
+    });
+    press(8, 'Backspace');
+    expect(host.calls).toContain(`setShortcut:${String(COPY_URL)}:null`);
+  });
+
+  it.each([
+    [
+      'a press on another row',
+      () => {
+        fireEvent.click(rowOf('Reload Page'));
+      },
+    ],
+    [
+      'another filter',
+      () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Filter Shortcuts' }));
+        fireEvent.click(screen.getByRole('menuitemradio', { name: 'File' }));
+      },
+    ],
+    ['the window losing the keyboard', () => fireEvent.blur(window)],
+    [
+      'the key losing the keyboard',
+      () => {
+        act(() => {
+          field().focus();
+        });
+      },
+    ],
+    [
+      'another pane',
+      () => {
+        fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));
+      },
+    ],
+  ])('ends with %s', (_name, act_) => {
+    const host = start();
+    act_();
+    expect(recording()).toBe(false);
+    expect(host.calls).toEqual(['shortcutRecording:on', 'shortcutRecording:off']);
+  });
+
+  it('takes a key the window took, once, and only while recording', () => {
+    const taken = { vk: 87, ctrl: true, shift: false, alt: false };
+    const host = start();
+    act(() => {
+      host.set({ shortcutKey: taken });
+      host.set({ shortcutKey: { ...taken, vk: 81 } });
+      host.set({ shortcutKey: null });
+    });
+    expect(host.calls).toEqual([
+      'shortcutRecording:on',
+      `setShortcut:${String(NEW_TAB)}:${JSON.stringify(taken)}`,
+      'shortcutRecording:off',
+    ]);
+    act(() => {
+      host.set({ shortcutKey: taken });
+    });
+    expect(host.calls).toHaveLength(3);
+  });
+
+  it('says what an unsupported key lacks and goes on recording', () => {
+    const host = start();
+    press(65, 'a');
+    expect(screen.getByText(UNSUPPORTED)).toBeTruthy();
+    expect(recording()).toBe(true);
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+    // The press must not take the keyboard from the key: that would end it.
+    expect(fireEvent.mouseDown(dismiss)).toBe(false);
+    fireEvent.click(dismiss);
+    expect(screen.queryByText(UNSUPPORTED)).toBeNull();
+    expect(recording()).toBe(true);
+    press(27, 'Escape', { shiftKey: true });
+    expect(screen.getByText('Escape shortcuts require Ctrl.')).toBeTruthy();
+    press(84, 't', { altKey: true });
+    expect(screen.queryByText('Escape shortcuts require Ctrl.')).toBeNull();
+    expect(host.calls.filter((c) => c.startsWith('setShortcut:'))).toHaveLength(1);
+  });
+
+  it('drops the unsupported line on another row', () => {
+    start();
+    press(65, 'a');
+    fireEvent.click(rowOf('Reload Page'));
+    expect(screen.queryByText(UNSUPPORTED)).toBeNull();
+  });
+
+  it('resets a changed row only', () => {
+    const host = open({ shortcuts: change(NEW_TAB, { overridden: true }) });
+    const reset = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Reset' });
+    expect(reset().disabled).toBe(true);
+    fireEvent.click(rowOf('New Tab'));
+    expect(reset().disabled).toBe(false);
+    fireEvent.click(reset());
+    expect(host.calls).toEqual([`resetShortcut:${String(NEW_TAB)}`]);
+  });
+
+  it('keeps the save failure until Dismiss or the next change', () => {
+    const host = open({ shortcuts: change(NEW_TAB, { overridden: true }) });
+    const fail = () => {
+      act(() => {
+        host.set({ shortcutSaveFailed: true });
+        host.set({ shortcutSaveFailed: false });
+      });
+    };
+    fail();
+    expect(screen.getByText(SAVE_FAILED)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText(SAVE_FAILED)).toBeNull();
+    fail();
+    fireEvent.click(rowOf('New Tab'));
+    expect(screen.getByText(SAVE_FAILED)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.queryByText(SAVE_FAILED)).toBeNull();
+  });
+});
+
 describe('keys', () => {
   it('puts the keyboard in the field with Ctrl+F on this pane only', () => {
     const host = new FakeSettingsHost({ shortcuts: GROUPS });

@@ -28,13 +28,19 @@
 #include "client/key_commands.h"
 #include "client/linux_shell_controller.h"
 #include "client/secret_store.h"
+#include "client/settings_window.h"
+#include "client/shortcut_table.h"
 #include "client/space_host.h"
 #include "client/space_model.h"
 #include "client/store/global_preferences_file.h"
+#include "client/test/data_core_test_dir.h"
 #include "client/test/fake_auth.h"
+#include "client/test/fake_content_blocking_backend.h"
 #include "client/test/fake_shell_host.h"
 #include "client/test/fake_space_host.h"
 #include "client/test/framework_driver.h"
+#include "client/test/json_equal.h"
+#include "client/test/json_member.h"
 #include "gtest/gtest.h"
 
 namespace phi_client {
@@ -189,6 +195,176 @@ TEST_F(ClientDelegateShortcutsTest, ABadFileGivesTheDefaultsAndIsLeftAlone) {
                          std::istreambuf_iterator<char>());
   EXPECT_EQ(bad, kept);
   delegate.SetShell(nullptr);
+}
+
+// The Shortcuts pane's writes, from the page's message to the file and the
+// reserved keys the host gets.
+class ClientDelegateShortcutWriteTest : public ClientDelegateShortcutsTest {
+ protected:
+  void SetUp() override {
+    ClientDelegateShortcutsTest::SetUp();
+    shell_ = std::make_unique<LinuxShellController>(&host_, &NoResource, 10, 1);
+    settings_ = std::make_unique<SettingsWindow>(&host_);
+    delegate_.SetFrameworkPortForTest(&port_);
+    delegate_.SetSpaceSourceOpenerForTest(&NewSource);
+    delegate_.SetInstanceHostForTest(&instances_);
+    delegate_.SetContentBlockingBackendForTest(&content_blocking_);
+    delegate_.EnableSpaces();
+    delegate_.SetShell(shell_.get());
+    shell_->SetSettings(settings_.get());
+    delegate_.SetSettingsWindow(settings_.get());
+    // The page's calls are the access side's: a guest's start.
+    OpenGlobalPreferences(root_.string())->SetGuestModeEnabled(true);
+    delegate_.SetAuthSession(&auth_);
+    delegate_.EnableAccess({"chrome"});
+    delegate_.OnFrameworkReady(FakeFramework(), root_.c_str());
+    delegate_.OnProfileLoaded("Default");
+    settings_->Open();
+    settings_->OnPageReady(settings_->shell());
+  }
+  void TearDown() override {
+    delegate_.SetShell(nullptr);
+    host_.RunTasks();
+    // The delegate still holds its account's mount here.
+    RemoveDirOnceDataCoreMountsEnded(root_);
+  }
+  void Send(const std::string& message) {
+    settings_->OnPageMessage(settings_->shell(), message.c_str());
+    host_.RunTasks();
+  }
+  // `modifiers`: any of the letters c, s and a.
+  void Record(int id, int vk, const std::string& modifiers) {
+    const auto flag = [&modifiers](char c) {
+      return modifiers.find(c) == std::string::npos ? "false" : "true";
+    };
+    Send(R"({"v":1,"type":"set_shortcut","command_id":)" + std::to_string(id) +
+         R"(,"key":{"vk":)" + std::to_string(vk) + R"(,"ctrl":)" + flag('c') +
+         R"(,"shift":)" + flag('s') + R"(,"alt":)" + flag('a') + "}}");
+  }
+  void Clear(int id) {
+    Send(R"({"v":1,"type":"set_shortcut","command_id":)" + std::to_string(id) +
+         R"(,"key":null})");
+  }
+  void Reset(int id) {
+    Send(R"({"v":1,"type":"set_shortcut_reset","command_id":)" +
+         std::to_string(id) + "}");
+  }
+  fs::path File() const { return root_ / "Phi" / "CustomShortcuts.json"; }
+  std::string Saved() const {
+    std::ifstream in(File(), std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)),
+                       std::istreambuf_iterator<char>());
+  }
+
+  FakeSecrets secrets_;
+  FakeHttp http_;
+  AuthSession auth_{ProductionAuthConfig(), &http_, &secrets_,
+                    TokenStorage::kCryptohome,
+                    [](size_t n) { return std::string(n, 'x'); }};
+  FakeShellHost host_;
+  SilentPort port_;
+  FakeContentBlockingBackend content_blocking_;
+  FakeInstanceHost instances_;
+  std::unique_ptr<LinuxShellController> shell_;
+  std::unique_ptr<SettingsWindow> settings_;
+  ClientDelegate delegate_;
+};
+
+TEST_F(ClientDelegateShortcutWriteTest, ARecordedKeyIsSavedAndReserved) {
+  Record(kCommandIdNewTab, kVkF9, "c");
+  EXPECT_TRUE(JsonEq(kNewTabOnF9, Saved()));
+  EXPECT_TRUE(Reserved(host_, kVkF9));
+  EXPECT_FALSE(Reserved(host_, kVkT));
+  // The page got the new list.
+  EXPECT_NE(host_.posts.back().json.find("\"vk\":120"), std::string::npos);
+}
+
+TEST_F(ClientDelegateShortcutWriteTest, TheDefaultKeyIsNoOverride) {
+  Record(kCommandIdNewTab, kVkF9, "c");
+  Record(kCommandIdNewTab, kVkT, "c");
+  EXPECT_TRUE(JsonEq("[]", Saved()));
+  EXPECT_TRUE(Reserved(host_, kVkT));
+  EXPECT_FALSE(Reserved(host_, kVkF9));
+}
+
+TEST_F(ClientDelegateShortcutWriteTest, ClearingDisablesAndResetRestores) {
+  Clear(kCommandIdNewTab);
+  EXPECT_TRUE(JsonEq(R"([{"commandId":34014,"key":null}])", Saved()));
+  EXPECT_TRUE(shell_->shortcut_table().KeysOf(kCommandIdNewTab).empty());
+  Reset(kCommandIdNewTab);
+  EXPECT_TRUE(JsonEq("[]", Saved()));
+  EXPECT_FALSE(shell_->shortcut_table().KeysOf(kCommandIdNewTab).empty());
+}
+
+TEST_F(ClientDelegateShortcutWriteTest, WhatNoRecorderSendsIsRefused) {
+  const struct {
+    int id;
+    int vk;
+    const char* modifiers;
+  } kRefused[] = {
+      {kCommandIdQuit, kVkF9, "c"},            // Fixed.
+      {kCommandIdToggleDevTools, kVkF9, "c"},  // Fixed.
+      {34018, kVkF9, "c"},                     // Select tab 1: no row.
+      {kCommandIdSelectSpace0 + 5, kVkF9, "c"},
+      {kCommandIdNewTab, 'A', ""},
+      {kCommandIdNewTab, 0x25, ""},  // Left alone.
+      {kCommandIdNewTab, 0x84, ""},  // F21 alone.
+      {kCommandIdNewTab, 'A', "s"},
+      {kCommandIdNewTab, 0x20, "s"},  // Space.
+      {kCommandIdNewTab, 0x60, "s"},  // Numpad 0.
+      {kCommandIdNewTab, 0xBA, "s"},
+      {kCommandIdNewTab, 0xDE, "s"},
+      {kCommandIdNewTab, 0xE2, "s"},
+      {kCommandIdNewTab, 0x1B, "s"},  // Escape.
+      {kCommandIdNewTab, 0x1B, "a"},
+      {kCommandIdNewTab, 0, "c"},
+      {kCommandIdNewTab, 255, "c"},
+      {kCommandIdNewTab, 300, "c"},
+      {kCommandIdNewTab, 0x11, "c"},  // Ctrl itself.
+      {kCommandIdNewTab, 0x5B, "c"},  // The Windows key.
+      {kCommandIdNewTab, 0xA0, "c"},  // Left Shift.
+  };
+  for (const auto& refused : kRefused) {
+    const size_t posts = host_.posts.size();
+    testing::internal::CaptureStderr();
+    Record(refused.id, refused.vk, refused.modifiers);
+    const std::string log = testing::internal::GetCapturedStderr();
+    EXPECT_NE(std::string::npos, log.find("[PhiClient]")) << refused.vk;
+    EXPECT_EQ(host_.posts.size(), posts) << refused.vk;
+    EXPECT_FALSE(fs::exists(File()))
+        << refused.id << " " << refused.vk << refused.modifiers;
+  }
+  testing::internal::CaptureStderr();
+  Clear(kCommandIdQuit);
+  Reset(kCommandIdQuit);
+  testing::internal::GetCapturedStderr();
+  EXPECT_FALSE(fs::exists(File()));
+}
+
+TEST_F(ClientDelegateShortcutWriteTest, WhatTheRecorderTakesIsSaved) {
+  const struct {
+    int vk;
+    const char* modifiers;
+  } kTaken[] = {{0x70, ""},  {0x83, ""},  {0x84, "c"},  {0x74, "s"},
+                {0x25, "s"}, {0x1B, "c"}, {0x1B, "cs"}, {'1', "a"},
+                {0x08, "c"}, {0x2E, "s"}, {'A', "cs"}};
+  for (const auto& taken : kTaken) {
+    Reset(kCommandIdNewTab);
+    ASSERT_TRUE(JsonEq("[]", Saved()));
+    Record(kCommandIdNewTab, taken.vk, taken.modifiers);
+    EXPECT_NE(Saved().find("34014"), std::string::npos)
+        << taken.vk << taken.modifiers;
+  }
+}
+
+TEST_F(ClientDelegateShortcutWriteTest, AFailedWriteIsToldAndChangesNothing) {
+  // The file's place is taken by a directory: the write fails.
+  fs::create_directories(File() / "in-the-way");
+  Record(kCommandIdNewTab, kVkF9, "c");
+  EXPECT_TRUE(
+      JsonEq("true", Member(host_.posts.back().json, "shortcut_save_failed")));
+  EXPECT_TRUE(Reserved(host_, kVkT));
+  EXPECT_FALSE(Reserved(host_, kVkF9));
 }
 
 // Needs sign-in, which a build without it (PHI_OSS_BUILD) does not have.

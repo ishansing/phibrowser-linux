@@ -1067,6 +1067,7 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
   // press is answered from the defaults, these and Chromium's own table from
   // now on, and the reserved keys are declared again when they were already.
   void SetShortcutOverrides(const ShortcutOverrides& overrides);
+  const ShortcutTable& shortcut_table() const { return shortcuts_; }
 
  private:
   // AgentUrlRuleHost: the editor's store and push, and the

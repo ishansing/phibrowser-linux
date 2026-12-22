@@ -20,6 +20,7 @@
 #include "client/pin_store.h"
 #include "client/profile_list.h"
 #include "client/shell_json.h"
+#include "client/shortcut_table.h"
 #include "client/space_model.h"
 #include "client/sync_pane.h"
 #include "client/url_rule_editing.h"
@@ -122,6 +123,12 @@ class SettingsActions : public SyncPaneActions {
   virtual std::string DefaultSpaceId() const = 0;
   // The Shortcuts pane's groups of rows (shortcut_pane.h).
   virtual std::vector<SettingsShortcutGroup> ShortcutGroups() const = 0;
+  // The user recorded a key for command `command_id`, removed its key
+  // (kDisabled) or reset it (nullopt; Mac ShortcutsViewModel.swift:450-487).
+  // The checks and the write are the client's; a write that failed is told
+  // with SettingsWindow::ShortcutSaveFailed.
+  virtual void SetShortcut(int command_id,
+                           const std::optional<ShortcutOverride>& state) = 0;
   // The user asked for a profile with this name (the page's create dialog,
   // Mac ProfilesSettingsView.swift:301-305). The name is as typed: the rule
   // and the framework call are the client's.
@@ -372,6 +379,16 @@ class SettingsWindow {
   // Sends the state once more saying why the deletion did not happen; the
   // page tells the user. Only this state says so.
   void DeleteFailed(SettingsView::DeleteFailure why);
+  // True while the page records a shortcut (Mac ShortcutsSettingsView.swift:
+  // 167-178 swallows every key then): the shell's keys go to the page with
+  // ShortcutKeyTaken and run nothing.
+  bool recording() const { return recording_; }
+  // Sends the state once more with `chord`, a key the window's shell took
+  // while the page records. Only this state carries it.
+  void ShortcutKeyTaken(phi_framework::PhiShellChord chord);
+  // Sends the state once more saying the shortcut change was not written.
+  // Only this state says so.
+  void ShortcutSaveFailed();
 
   phi_framework::ShellId shell() const { return one_.shell(); }
   bool Owns(phi_framework::ShellId shell) const { return one_.Owns(shell); }
@@ -497,7 +514,8 @@ class SettingsWindow {
     kSyncSetupStartOverSignInCancel,
     kSyncSetupStartOverCancelRequest,
     kSyncSetupStartOverFinish,
-    kReread  // The client's own, see kRereadMs.
+    kSetShortcut,  // A new key, none, or the defaults again.
+    kReread        // The client's own, see kRereadMs.
   };
   struct Posted;
   static void RunPosted(void* context);
@@ -574,6 +592,11 @@ class SettingsWindow {
   // The profile named in the state being sent, see ProfileCreated.
   std::string created_;
   bool rename_failed_ = false;
+  // The page records a shortcut (set_shortcut_recording).
+  bool recording_ = false;
+  // For the one state being sent, see ShortcutKeyTaken, ShortcutSaveFailed.
+  std::optional<phi_framework::PhiShellChord> shortcut_key_;
+  bool shortcut_save_failed_ = false;
   // The answer to the last new Space the page asked for, kept in every state
   // after it, named by the page's request ("" before the first).
   std::string space_create_request_;

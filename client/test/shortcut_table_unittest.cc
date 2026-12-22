@@ -4,6 +4,7 @@
 #include "client/shortcut_table.h"
 
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <utility>
 #include <vector>
@@ -365,6 +366,24 @@ TEST(ShortcutTableTest, CopyUrlHasARowAndNoDefaultKey) {
   table.SetOverrides({{kCommandIdCopyUrl, Custom('U', kC | kS)}});
   EXPECT_EQ(1u, table.overrides().size());
   EXPECT_EQ(Command::kCopyUrl, Map(table, 'U', kC | kS).command);
+}
+
+// The key a recorded one is compared with (Mac Shortcuts+Custom.swift:
+// 405-408): the command's own first key, whatever the overrides say.
+TEST(ShortcutTableTest, TheDefaultKeyOfACommand) {
+  ShortcutTable table({Row(kIdcFind, 'F', kC), Row(kIdcFind, 'G', kC | kA)});
+  const auto is = [&table](int id, int32_t vk, uint32_t modifiers) {
+    const std::optional<PhiShellChord> key = table.DefaultKeyOf(id);
+    return key && key->vk == vk && key->modifiers == modifiers;
+  };
+  EXPECT_TRUE(is(kIdcNewTab, 'T', kC));
+  EXPECT_TRUE(is(kIdcReload, 'R', kC));
+  EXPECT_TRUE(is(kCommandIdQuit, 'Q', kC));
+  EXPECT_TRUE(is(kIdcFind, 'F', kC));
+  EXPECT_FALSE(table.DefaultKeyOf(kCommandIdCopyUrl));
+  EXPECT_FALSE(table.DefaultKeyOf(kIdcSavePage));  // Not in the rows.
+  table.SetOverrides({{kIdcNewTab, {ShortcutOverride::Kind::kDisabled, {}}}});
+  EXPECT_TRUE(is(kIdcNewTab, 'T', kC));
 }
 
 // Mac Preferences/Shortcuts/README.md:198-200: F12 is Chromium's

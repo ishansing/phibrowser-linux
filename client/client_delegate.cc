@@ -76,6 +76,8 @@
 #include "client/search_engines.h"
 #include "client/settings_window.h"
 #include "client/shell_json.h"
+#include "client/shortcut_pane.h"
+#include "client/shortcut_table.h"
 #include "client/sign_in_wait.h"
 #include "client/skill_installer.h"
 #include "client/space_model.h"
@@ -688,6 +690,10 @@ struct ClientDelegate::Account final
   std::vector<SettingsShortcutGroup> ShortcutGroups() const override {
     return owner->shell_ ? owner->shell_->ShortcutGroupsForSettings()
                          : std::vector<SettingsShortcutGroup>();
+  }
+  void SetShortcut(int command_id,
+                   const std::optional<ShortcutOverride>& state) override {
+    owner->SetShortcutRequest(command_id, state);
   }
   std::string DefaultSpaceId() const override {
     return owner->shell_ ? owner->shell_->DefaultSpaceForSettings()
@@ -2947,6 +2953,68 @@ void ClientDelegate::RenameProfileRequest(const std::string& profile_id,
     return;
   }
   RefreshProfiles();
+}
+
+namespace {
+
+// True for the code of a key that types a character: space, digits, letters,
+// the number pad, punctuation.
+bool TypesCharacter(int32_t vk) {
+  return vk == 0x20 || (vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z') ||
+         (vk >= 0x60 && vk <= 0x6F) || (vk >= 0xBA && vk <= 0xC0) ||
+         (vk >= 0xDB && vk <= 0xDF) || vk == 0xE2;
+}
+
+// What the page's recorder may send (Mac Shortcuts.swift:378-413), checked
+// again so that no fault of the page writes a key that breaks typing.
+bool IsRecordable(phi_framework::PhiShellChord key) {
+  constexpr int32_t kEscape = 0x1B;
+  const int32_t vk = key.vk;
+  if (vk < 1 || vk > 254 || (vk >= 0x10 && vk <= 0x12) ||
+      (vk >= 0x5B && vk <= 0x5D) || (vk >= 0xA0 && vk <= 0xA5)) {
+    return false;  // No key, or a modifier's own.
+  }
+  if (vk == kEscape && !(key.modifiers & phi_framework::kShellKeyCtrl)) {
+    return false;
+  }
+  if (key.modifiers == 0) {
+    return vk >= 0x70 && vk <= 0x83;  // F1 to F20.
+  }
+  return key.modifiers != phi_framework::kShellKeyShift || !TypesCharacter(vk);
+}
+
+}  // namespace
+
+void ClientDelegate::SetShortcutRequest(int id,
+                                        std::optional<ShortcutOverride> state) {
+  if (!shell_) {
+    return;
+  }
+  const bool custom = state && state->kind == ShortcutOverride::Kind::kCustom;
+  if (!HasShortcutRow(shell_->ShortcutGroupsForSettings(), id) ||
+      (custom && !IsRecordable(state->key))) {
+    std::fprintf(stderr,
+                 "[PhiClient] a shortcut change of command %d was refused\n",
+                 id);
+    return;
+  }
+  if (custom) {
+    const std::optional<phi_framework::PhiShellChord> default_key =
+        shell_->shortcut_table().DefaultKeyOf(id);
+    if (default_key && default_key->vk == state->key.vk &&
+        default_key->modifiers == state->key.modifiers) {
+      state.reset();
+    }
+  }
+  if (!store_open_ ||
+      !custom_shortcuts_.Set(CustomShortcutsPath(user_data_dir_, data_account_),
+                             id, state)) {
+    if (settings_) {
+      settings_->ShortcutSaveFailed();
+    }
+    return;
+  }
+  shell_->SetShortcutOverrides(custom_shortcuts_.overrides());
 }
 
 std::vector<ProfileEntry> ClientDelegate::ProfileEntries() const {

@@ -270,5 +270,17 @@ TEST(ShortcutPaneTest, ModifiersBecomeFlags) {
   EXPECT_EQ(KeycapOf({'N', kS}), Cap('N', false, true, false, "N"));
 }
 
+TEST(ShortcutPaneTest, ACommandHasARowOrNot) {
+  const std::vector<SettingsShortcutGroup> groups =
+      BuildShortcutGroups(ShortcutTable(), {"Work"});
+  EXPECT_TRUE(HasShortcutRow(groups, kCommandIdNewTab));
+  EXPECT_TRUE(HasShortcutRow(groups, kCommandIdCopyUrl));
+  EXPECT_TRUE(HasShortcutRow(groups, kCommandIdSelectSpace0));
+  EXPECT_FALSE(HasShortcutRow(groups, kCommandIdSelectSpace0 + 1));
+  EXPECT_FALSE(HasShortcutRow(groups, kCommandIdQuit));
+  EXPECT_FALSE(HasShortcutRow(groups, kCommandIdToggleDevTools));
+  EXPECT_FALSE(HasShortcutRow(groups, 0));
+}
+
 }  // namespace
 }  // namespace phi_client

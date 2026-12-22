@@ -214,11 +214,15 @@ const GROUP_TITLES: Readonly<Record<string, Key>> = {
 
 /** The key's tokens in the order Ctrl, Alt, Shift, key (Mac keycapTokens :603-618). */
 export function keycapTokens(keycap: ShortcutKeycap): string[] {
+  return [...modifierTokens(keycap), keycap.key];
+}
+
+/** The held modifiers' tokens, in the same order. */
+export function modifierTokens(held: Pick<ShortcutKeycap, 'ctrl' | 'alt' | 'shift'>): string[] {
   const tokens: string[] = [];
-  if (keycap.ctrl) tokens.push(t('linux.settings.shortcuts.keycap.ctrl'));
-  if (keycap.alt) tokens.push(t('linux.settings.shortcuts.keycap.alt'));
-  if (keycap.shift) tokens.push(t('linux.settings.shortcuts.keycap.shift'));
-  tokens.push(keycap.key);
+  if (held.ctrl) tokens.push(t('linux.settings.shortcuts.keycap.ctrl'));
+  if (held.alt) tokens.push(t('linux.settings.shortcuts.keycap.alt'));
+  if (held.shift) tokens.push(t('linux.settings.shortcuts.keycap.shift'));
   return tokens;
 }
 

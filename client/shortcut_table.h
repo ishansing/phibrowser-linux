@@ -115,6 +115,10 @@ class ShortcutTable {
 
   // The override of `id`, null for none.
   const ShortcutOverride* OverrideOf(int id) const;
+  // The default main key of `id`: the first key of the client's row, or
+  // Chromium's first key of a Chromium command. Null when it has none or
+  // `id` is no command of the table.
+  std::optional<phi_framework::PhiShellChord> DefaultKeyOf(int id) const;
   // The keys of command `id`, for the menus and conflict checks: with no
   // override its default key, the default's aliases and Chromium's keys of
   // the same command; the custom key; none when disabled.

@@ -35,6 +35,8 @@ describe('parseSettingsState', () => {
       contentBlocking: null,
       contentBlockingAdd: null,
       shortcuts: [],
+      shortcutKey: null,
+      shortcutSaveFailed: false,
       profiles: [
         { id: 'Default', name: 'Person 1', isDefault: true, spaceCount: 2 },
         { id: 'P 1', name: 'Work', isDefault: false, spaceCount: 0 },
@@ -90,6 +92,8 @@ describe('parseSettingsState', () => {
       contentBlocking: null,
       contentBlockingAdd: null,
       shortcuts: [],
+      shortcutKey: null,
+      shortcutSaveFailed: false,
       profiles: [],
       spaces: [],
       defaultSpace: '',
@@ -815,6 +819,8 @@ describe('the shared settings fixtures', () => {
       'state-content-blocking-add-ok',
       'state-content-blocking-degraded',
       'state-no-sign-in',
+      'state-shortcut-key',
+      'state-shortcut-save-failed',
       'state-shortcuts',
       'state-skill-failed',
       'state-sync',
@@ -884,6 +890,11 @@ describe('the shared settings fixtures', () => {
       'profile-rename',
       'profile-show',
       'restore-last-session',
+      'shortcut-clear',
+      'shortcut-recording-off',
+      'shortcut-recording-on',
+      'shortcut-reset',
+      'shortcut-set',
       'sign-out',
       'skill-answer',
       'skill-install',
@@ -962,6 +973,8 @@ describe('the shared settings fixtures', () => {
       contentBlocking: null,
       contentBlockingAdd: null,
       shortcuts: [],
+      shortcutKey: null,
+      shortcutSaveFailed: false,
       profiles: [
         { id: 'Default', name: 'Person 1', isDefault: true, spaceCount: 2 },
         { id: 'Profile 1', name: 'Work', isDefault: false, spaceCount: 0 },
@@ -2037,6 +2050,49 @@ describe('parseSettingsState: space_create', () => {
 });
 
 // The answer to the last custom list added, kept in the states after it.
+describe('parseSettingsState: recording a shortcut', () => {
+  it('reads the taken key and the failed save, each absent from other states', () => {
+    const taken = parseSettingsState(TO_PAGE.get('state-shortcut-key')!);
+    expect(taken?.shortcutKey).toEqual({ vk: 84, ctrl: true, shift: false, alt: false });
+    expect(taken?.shortcutSaveFailed).toBe(false);
+    const failed = parseSettingsState(TO_PAGE.get('state-shortcut-save-failed')!);
+    expect(failed?.shortcutKey).toBeNull();
+    expect(failed?.shortcutSaveFailed).toBe(true);
+  });
+
+  it('takes nothing that is not a key', () => {
+    for (const member of ['"Ctrl+T"', '{"vk":"84","ctrl":true,"shift":false,"alt":false}', '{}']) {
+      expect(parseSettingsState(STATE(`,"shortcut_key":${member}`))?.shortcutKey).toBeNull();
+    }
+    expect(parseSettingsState(STATE(',"shortcut_save_failed":1'))?.shortcutSaveFailed).toBe(false);
+  });
+
+  it('writes the messages as the fixtures', () => {
+    const wire = (message: SettingsPageMessage) =>
+      JSON.parse(encodeSettingsMessage(message)) as unknown;
+    const fixture = (name: string) => JSON.parse(TO_CLIENT.get(name)!) as unknown;
+    expect(wire({ type: 'set_shortcut_recording', text: 'on' })).toEqual(
+      fixture('shortcut-recording-on'),
+    );
+    expect(wire({ type: 'set_shortcut_recording', text: 'off' })).toEqual(
+      fixture('shortcut-recording-off'),
+    );
+    expect(
+      wire({
+        type: 'set_shortcut',
+        command_id: 34014,
+        key: { vk: 120, ctrl: true, shift: true, alt: false },
+      }),
+    ).toEqual(fixture('shortcut-set'));
+    expect(wire({ type: 'set_shortcut', command_id: 40010, key: null })).toEqual(
+      fixture('shortcut-clear'),
+    );
+    expect(wire({ type: 'set_shortcut_reset', command_id: 34014 })).toEqual(
+      fixture('shortcut-reset'),
+    );
+  });
+});
+
 describe('parseSettingsState: shortcuts', () => {
   const parse = (member: string) => parseSettingsState(STATE(`,"shortcuts":${member}`))?.shortcuts;
   const cap = '{"vk":82,"ctrl":true,"shift":false,"alt":false,"key":"R"}';

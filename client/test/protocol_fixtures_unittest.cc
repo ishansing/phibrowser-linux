@@ -2485,6 +2485,8 @@ TEST(SettingsFixturesTest, TheFixturesAreTheOnesThisTestKnows) {
                                    "state-content-blocking-add-ok",
                                    "state-content-blocking-degraded",
                                    "state-no-sign-in",
+                                   "state-shortcut-key",
+                                   "state-shortcut-save-failed",
                                    "state-shortcuts",
                                    "state-skill-failed",
                                    "state-sync",
@@ -2555,6 +2557,11 @@ TEST(SettingsFixturesTest, TheFixturesAreTheOnesThisTestKnows) {
                                    "profile-rename",
                                    "profile-show",
                                    "restore-last-session",
+                                   "shortcut-clear",
+                                   "shortcut-recording-off",
+                                   "shortcut-recording-on",
+                                   "shortcut-reset",
+                                   "shortcut-set",
                                    "sign-out",
                                    "skill-answer",
                                    "skill-install",
@@ -2773,6 +2780,48 @@ TEST(SettingsFixturesTest, TheShortcutsStateIsTheFixture) {
   // No list, no member: the other fixtures stay as they are.
   view.shortcuts.clear();
   EXPECT_EQ(MakeSettingsState(view).find("shortcuts"), std::string::npos);
+}
+
+TEST(SettingsFixturesTest, TheShortcutRecordingStatesAreTheFixtures) {
+  SettingsView view;
+  EXPECT_EQ(MakeSettingsState(view).find("shortcut"), std::string::npos);
+  view.shortcut_key = {84, phi_framework::kShellKeyCtrl};
+  EXPECT_TRUE(JsonEq(LoadCompact("client-to-settings", "state-shortcut-key"),
+                     MakeSettingsState(view)));
+  view.shortcut_key.reset();
+  view.shortcut_save_failed = true;
+  EXPECT_TRUE(
+      JsonEq(LoadCompact("client-to-settings", "state-shortcut-save-failed"),
+             MakeSettingsState(view)));
+}
+
+TEST(SettingsFixturesTest, TheShortcutMessagesAreRead) {
+  const auto read = [](const char* fixture) {
+    SettingsMessage message;
+    EXPECT_TRUE(ParseSettingsMessage(LoadCompact("settings-to-client", fixture),
+                                     &message))
+        << fixture;
+    return message;
+  };
+  const SettingsMessage on = read("shortcut-recording-on");
+  EXPECT_EQ(on.type, SettingsMessage::Type::kShortcutRecording);
+  EXPECT_EQ(on.text, "on");
+  EXPECT_EQ(read("shortcut-recording-off").text, "off");
+  const SettingsMessage set = read("shortcut-set");
+  EXPECT_EQ(set.type, SettingsMessage::Type::kSetShortcut);
+  EXPECT_EQ(set.command_id, 34014);
+  ASSERT_TRUE(set.shortcut_key);
+  const auto key = set.shortcut_key.value_or(phi_framework::PhiShellChord{});
+  EXPECT_EQ(key.vk, 120);
+  EXPECT_EQ(key.modifiers,
+            phi_framework::kShellKeyCtrl | phi_framework::kShellKeyShift);
+  const SettingsMessage clear = read("shortcut-clear");
+  EXPECT_EQ(clear.type, SettingsMessage::Type::kSetShortcut);
+  EXPECT_EQ(clear.command_id, 40010);
+  EXPECT_FALSE(clear.shortcut_key);
+  const SettingsMessage reset = read("shortcut-reset");
+  EXPECT_EQ(reset.type, SettingsMessage::Type::kResetShortcut);
+  EXPECT_EQ(reset.command_id, 34014);
 }
 
 TEST(SettingsFixturesTest, TheContentBlockingMessagesAreRead) {

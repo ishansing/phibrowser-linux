@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
+#include "client/about_window.h"
 #include "client/content_blocking.h"
 #include "client/default_browser.h"
 #include "client/layout_mode.h"
@@ -79,6 +80,7 @@ class NoActions final : public SettingsActions {
     return shell ? shell->ShortcutGroupsForSettings()
                  : std::vector<SettingsShortcutGroup>();
   }
+  void SetShortcut(int, const std::optional<ShortcutOverride>&) override {}
   // The controller whose table and Spaces the pane shows.
   const LinuxShellController* shell = nullptr;
   void CreateProfile(const std::string&) override {}
@@ -376,6 +378,86 @@ std::vector<std::string> StatesTo(const FakeShellHost& host,
     }
   }
   return states;
+}
+
+constexpr char kRecordingOn[] =
+    R"({"v":1,"type":"set_shortcut_recording","text":"on"})";
+constexpr char kRecordingOff[] =
+    R"({"v":1,"type":"set_shortcut_recording","text":"off"})";
+
+// While the page records a shortcut every key the window's shell takes is
+// the page's (Mac ShortcutsSettingsView.swift:167-178 swallows them all).
+TEST_F(SettingsControllerTest, WhileRecordingAKeyGoesToThePageAndRunsNothing) {
+  const ShellId settings = SettingsUp(OpenWithInstance());
+  controller_.OnShellPageReady(settings);
+  controller_.OnShellPageMessage(settings, kRecordingOn);
+  for (const int32_t vk : {int32_t{'T'}, int32_t{'W'}, int32_t{'Q'}, kComma}) {
+    host_.closes.clear();
+    const size_t shows = host_.shows.size();
+    const size_t posts = host_.posts.size();
+    EXPECT_TRUE(ShellKey(settings, 0, vk, kC)) << vk;
+    host_.RunTasks();
+    const std::vector<std::string> states = StatesTo(host_, settings, posts);
+    ASSERT_EQ(states.size(), 1u) << vk;
+    EXPECT_NE(states[0].find("\"shortcut_key\""), std::string::npos) << vk;
+    EXPECT_NE(states[0].find("\"vk\":" + std::to_string(vk)), std::string::npos)
+        << vk;
+    EXPECT_TRUE(host_.closes.empty()) << vk;
+    EXPECT_EQ(host_.shows.size(), shows) << vk;  // Nothing raised or asked.
+  }
+  EXPECT_TRUE(commands_.calls.empty());
+  EXPECT_EQ(host_.quit_requests, 0);
+  EXPECT_EQ(settings_.shell(), settings);
+}
+
+TEST_F(SettingsControllerTest, AfterRecordingTheWindowsKeysWorkAgain) {
+  const ShellId phi = OpenWithInstance();
+  ShellId settings = SettingsUp(phi);
+  controller_.OnShellPageReady(settings);
+  controller_.OnShellPageMessage(settings, kRecordingOn);
+  controller_.OnShellPageMessage(settings, kRecordingOff);
+  ShellKey(settings, 0, 'W', kC);
+  host_.RunTasks();
+  EXPECT_EQ(settings_.shell(), 0);
+  settings = SettingsUp(phi);
+  controller_.OnShellPageReady(settings);
+  controller_.OnShellPageMessage(settings, kRecordingOn);
+  controller_.OnShellPageMessage(settings, kRecordingOff);
+  ShellKey(settings, 0, 'Q', kC);
+  host_.RunTasks();
+  ShellKey(settings, 0, 'Q', kC);
+  host_.RunTasks();
+  EXPECT_EQ(host_.quit_requests, 1);
+}
+
+TEST_F(SettingsControllerTest, APhiWindowsKeysRunWhileTheSettingsPageRecords) {
+  const ShellId phi = OpenWithInstance();
+  const ShellId settings = SettingsUp(phi);
+  controller_.OnShellPageReady(settings);
+  controller_.OnShellPageMessage(settings, kRecordingOn);
+  commands_.calls.clear();
+  EXPECT_TRUE(ShellKey(phi, 100, 'T', kC));
+  host_.RunTasks();
+  EXPECT_FALSE(commands_.calls.empty());
+}
+
+TEST_F(SettingsControllerTest,
+       TheAboutWindowsKeysWorkWhileTheSettingsPageRecords) {
+  AboutWindow about(&host_);
+  controller_.SetAbout(&about);
+  const ShellId settings = SettingsUp(OpenWithInstance());
+  controller_.OnShellPageReady(settings);
+  controller_.OnShellPageMessage(settings, kRecordingOn);
+  controller_.OpenAbout();
+  const ShellId shell = about.shell();
+  ASSERT_NE(shell, 0);
+  const size_t posts = host_.posts.size();
+  EXPECT_TRUE(ShellKey(shell, 0, 'W', kC));
+  host_.RunTasks();
+  EXPECT_EQ(about.shell(), 0);
+  EXPECT_EQ(settings_.shell(), settings);
+  EXPECT_TRUE(StatesTo(host_, settings, posts).empty());
+  controller_.SetAbout(nullptr);
 }
 
 TEST_F(SettingsControllerTest, NewShortcutOverridesSendOneStateWithTheKey) {

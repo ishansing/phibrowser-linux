@@ -32,6 +32,9 @@ std::vector<SettingsShortcutGroup> BuildShortcutGroups(
     const ShortcutTable& table,
     const std::vector<std::string>& space_names);
 
+// True when command `id` has a row in `groups`.
+bool HasShortcutRow(const std::vector<SettingsShortcutGroup>& groups, int id);
+
 }  // namespace phi_client
 
 #endif  // CLIENT_SHORTCUT_PANE_H_

@@ -14,6 +14,7 @@
 #include "base/json/json_reader.h"
 #include "base/values.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
+#include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
 #include "client/json_write.h"
 #include "client/layout_mode.h"
 #include "client/store/sync_pane_source.h"
@@ -1811,6 +1812,48 @@ TEST(ShellJsonTest, TheSettingsStateCarriesTheGroupLinksSwitchWhileOn) {
   view.group_tabs_from_links = true;
   EXPECT_TRUE(JsonEq(R"(true)",
                      Member(MakeSettingsState(view), "group_tabs_from_links")));
+}
+
+TEST(ShellJsonTest, ParsesAShortcutChange) {
+  SettingsMessage m;
+  ASSERT_TRUE(ParseSettingsMessage(
+      R"({"v":1,"type":"set_shortcut","command_id":34014,)"
+      R"("key":{"vk":120,"ctrl":true,"shift":false,"alt":true}})",
+      &m));
+  EXPECT_EQ(m.type, SettingsMessage::Type::kSetShortcut);
+  EXPECT_EQ(m.command_id, 34014);
+  ASSERT_TRUE(m.shortcut_key);
+  const auto key = m.shortcut_key.value_or(phi_framework::PhiShellChord{});
+  EXPECT_EQ(key.vk, 120);
+  EXPECT_EQ(key.modifiers,
+            phi_framework::kShellKeyCtrl | phi_framework::kShellKeyAlt);
+  ASSERT_TRUE(ParseSettingsMessage(
+      R"({"v":1,"type":"set_shortcut","command_id":34014,"key":null})", &m));
+  EXPECT_FALSE(m.shortcut_key);
+  ASSERT_TRUE(ParseSettingsMessage(
+      R"({"v":1,"type":"set_shortcut_reset","command_id":40010})", &m));
+  EXPECT_EQ(m.type, SettingsMessage::Type::kResetShortcut);
+  EXPECT_EQ(m.command_id, 40010);
+}
+
+TEST(ShellJsonTest, DropsAMalformedShortcutChange) {
+  SettingsMessage m;
+  for (const char* json : {
+           R"({"v":1,"type":"set_shortcut","key":null})",
+           R"({"v":1,"type":"set_shortcut","command_id":"1","key":null})",
+           R"({"v":1,"type":"set_shortcut","command_id":1})",
+           R"({"v":1,"type":"set_shortcut","command_id":1,"key":"Ctrl+T"})",
+           R"({"v":1,"type":"set_shortcut","command_id":1,"key":{"vk":"84",)"
+           R"("ctrl":true,"shift":false,"alt":false}})",
+           R"({"v":1,"type":"set_shortcut","command_id":1,"key":{"vk":84.5,)"
+           R"("ctrl":true,"shift":false,"alt":false}})",
+           R"({"v":1,"type":"set_shortcut","command_id":1,"key":{"vk":84,)"
+           R"("ctrl":true,"shift":false}})",
+           R"({"v":1,"type":"set_shortcut_reset"})",
+           R"({"v":1,"type":"set_shortcut_recording"})",
+       }) {
+    EXPECT_FALSE(ParseSettingsMessage(json, &m)) << json;
+  }
 }
 
 TEST(ShellJsonTest, ParsesTheGroupLinksMessage) {

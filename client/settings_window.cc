@@ -27,6 +27,7 @@
 #include "client/pin_store.h"
 #include "client/profile_list.h"
 #include "client/shell_json.h"
+#include "client/shortcut_table.h"
 #include "client/skill_installer.h"
 #include "client/space_model.h"
 #include "client/store/sync_pane_source.h"
@@ -41,9 +42,9 @@ namespace phi_client {
 // windows, which a callback may not do (shell interface rule 7). It belongs
 // to the window it came from and is dropped once that window is gone.
 struct SettingsWindow::Posted {
-  SettingsWindow* window;
-  phi_framework::ShellId shell;
-  Intent intent;
+  SettingsWindow* window = nullptr;
+  phi_framework::ShellId shell = 0;
+  Intent intent = Intent::kClose;
   // kSyncRequestApprove: the code the row showed.
   std::string text;
   std::string profile_id;
@@ -67,6 +68,9 @@ struct SettingsWindow::Posted {
     std::string rules;
   };
   std::optional<ListSource> source = std::nullopt;
+  // kSetShortcut: the command and its new state, nullopt for its defaults.
+  int command_id = 0;
+  std::optional<ShortcutOverride> shortcut = std::nullopt;
 };
 
 namespace {
@@ -238,6 +242,7 @@ void SettingsWindow::UserClose() {
 
 void SettingsWindow::OnPageReady(phi_framework::ShellId shell) {
   if (one_.PageReady(shell)) {
+    recording_ = false;  // A reloaded page is not recording.
     Send();
   }
 }
@@ -332,6 +337,8 @@ void SettingsWindow::Send() {
   view.space_create_request = space_create_request_;
   view.space_create_ok = space_create_ok_;
   view.content_blocking_add = content_blocking_add_;
+  view.shortcut_key = shortcut_key_;
+  view.shortcut_save_failed = shortcut_save_failed_;
   view.rename_failed = rename_failed_;
   view.delete_failed = delete_failed_;
   view.pin_scope_result = pin_scope_result_;
@@ -464,6 +471,18 @@ void SettingsWindow::ContentBlockingAdded(const std::string& request,
   }
   content_blocking_add_ = {.request = request, .ok = ok, .error = error};
   Send();
+}
+
+void SettingsWindow::ShortcutKeyTaken(phi_framework::PhiShellChord chord) {
+  shortcut_key_ = chord;
+  Send();
+  shortcut_key_.reset();
+}
+
+void SettingsWindow::ShortcutSaveFailed() {
+  shortcut_save_failed_ = true;
+  Send();
+  shortcut_save_failed_ = false;
 }
 
 void SettingsWindow::RenameFailed() {
@@ -834,6 +853,31 @@ void SettingsWindow::OnPageMessage(phi_framework::ShellId shell,
                      NoRows(), NoIds()},
           0);
       return;
+    case SettingsMessage::Type::kShortcutRecording:
+      // Set here, not from a task: a chord the shell takes comes from the
+      // next task and must find it.
+      if (message.text == "on" || message.text == "off") {
+        recording_ = message.text == "on";
+      }
+      return;
+    case SettingsMessage::Type::kSetShortcut:
+    case SettingsMessage::Type::kResetShortcut: {
+      auto posted = std::make_unique<Posted>();
+      posted->window = this;
+      posted->shell = shell;
+      posted->intent = Intent::kSetShortcut;
+      posted->command_id = message.command_id;
+      if (message.type == SettingsMessage::Type::kSetShortcut) {
+        ShortcutOverride state;  // Disabled, the page's null.
+        if (message.shortcut_key) {
+          state.kind = ShortcutOverride::Kind::kCustom;
+          state.key = *message.shortcut_key;
+        }
+        posted->shortcut = state;
+      }
+      host_->PostTask(&SettingsWindow::RunPosted, posted.release(), 0);
+      return;
+    }
     case SettingsMessage::Type::kSyncSetupPairingContinue:
       intent = Intent::kSyncSetupPairingContinue;
       break;
@@ -1007,6 +1051,11 @@ void SettingsWindow::RunPosted(void* context) {
     case Intent::kCreateProfile:
       if (window->actions_) {
         window->actions_->CreateProfile(posted->text);
+      }
+      break;
+    case Intent::kSetShortcut:
+      if (window->actions_) {
+        window->actions_->SetShortcut(posted->command_id, posted->shortcut);
       }
       break;
     case Intent::kRenameProfile:
@@ -1582,6 +1631,7 @@ void SettingsWindow::Forget() {
   folder_shell_ = 0;
   folder_profile_.clear();
   archive_failed_.clear();
+  recording_ = false;
   content_blocking_add_.reset();
   // The pane's source and its tick go with the window.
   sync_.Forget();

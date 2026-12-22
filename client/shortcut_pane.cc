@@ -166,4 +166,15 @@ std::vector<SettingsShortcutGroup> BuildShortcutGroups(
   return groups;
 }
 
+bool HasShortcutRow(const std::vector<SettingsShortcutGroup>& groups, int id) {
+  for (const SettingsShortcutGroup& group : groups) {
+    for (const SettingsShortcutRow& row : group.rows) {
+      if (row.command_id == id) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 }  // namespace phi_client

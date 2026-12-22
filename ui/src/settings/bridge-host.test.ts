@@ -35,6 +35,8 @@ describe('BridgeSettingsHost', () => {
       contentBlocking: null,
       contentBlockingAdd: null,
       shortcuts: [],
+      shortcutKey: null,
+      shortcutSaveFailed: false,
       profiles: [],
       spaces: [],
       defaultSpace: '',
@@ -371,6 +373,24 @@ describe('BridgeSettingsHost', () => {
       { type: 'set_sync_setup_finish' },
       // Done stays its own message.
       { type: 'set_sync_setup_done' },
+    ]);
+  });
+
+  it('turns the Shortcuts pane\u2019s calls into their messages', () => {
+    const bridge = new FakeBridge<SettingsState, SettingsPageMessage>();
+    const host = new BridgeSettingsHost(bridge);
+    const key = { vk: 120, ctrl: true, shift: true, alt: false };
+    host.setShortcutRecording(true);
+    host.setShortcutRecording(false);
+    host.setShortcut(34014, key);
+    host.setShortcut(40010, null);
+    host.resetShortcut(34014);
+    expect(bridge.sent).toEqual([
+      { type: 'set_shortcut_recording', text: 'on' },
+      { type: 'set_shortcut_recording', text: 'off' },
+      { type: 'set_shortcut', command_id: 34014, key },
+      { type: 'set_shortcut', command_id: 40010, key: null },
+      { type: 'set_shortcut_reset', command_id: 34014 },
     ]);
   });
 

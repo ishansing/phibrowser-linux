@@ -189,6 +189,9 @@ export interface ShortcutKeycap {
   readonly key: string;
 }
 
+/** A recorded key as the client stores it. */
+export type ShortcutKey = Omit<ShortcutKeycap, 'key'>;
+
 /** A command's row of the Shortcuts pane. */
 export interface ShortcutRow {
   /** Mac's command id (Chromium's number for a Chromium command, 90000 and up for Phi's own). */
@@ -755,6 +758,13 @@ export interface SettingsState {
   readonly contentBlockingAdd: ContentBlockingAddAnswer | null;
   /** The Shortcuts pane's groups, in Mac's order; empty until the client has said. */
   readonly shortcuts: readonly ShortcutGroup[];
+  /**
+   * Set in the one state that follows a key the window took before the page
+   * saw it, while the page records a shortcut; null in every other state.
+   */
+  readonly shortcutKey: ShortcutKey | null;
+  /** True in the one state that follows a shortcut change that was not saved. */
+  readonly shortcutSaveFailed: boolean;
   /** Every profile, in the framework's order. */
   readonly profiles: readonly ProfileSummary[];
   /** Every stored Space, in the Space strip's order. */
@@ -983,6 +993,12 @@ export interface SettingsHost {
   setUserSpaceOperations(on: boolean): void;
   /** One profile's switch in "Profiles agents can use". */
   setAgentProfile(id: string, allowed: boolean): void;
+  /** The Shortcuts pane records a key from now on, or no longer. */
+  setShortcutRecording(on: boolean): void;
+  /** The command's new key; null for none. */
+  setShortcut(commandId: number, key: ShortcutKey | null): void;
+  /** The command has its default keys again. */
+  resetShortcut(commandId: number): void;
   /** An item of the "Add skill to\u2026" menu: a target's id, or "all". */
   installSkill(which: string): void;
   /** The answer to the client's "Replace the existing skill?". */
@@ -1110,6 +1126,8 @@ export const INITIAL_STATE: SettingsState = {
   contentBlocking: null,
   contentBlockingAdd: null,
   shortcuts: [],
+  shortcutKey: null,
+  shortcutSaveFailed: false,
   profiles: [],
   spaces: [],
   defaultSpace: '',

@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "type": "set_state",
+  "account": "guest",
+  "new_tab": "ntp",
+  "settings_profile": "",
+  "engines": [],
+  "engine": "",
+  "download_dir": "",
+  "profiles": [],
+  "spaces": [],
+  "default_space": "",
+  "pin_scope": "profile",
+  "agent_profiles": [],
+  "skill_targets": [],
+  "shortcut_key": {
+    "vk": 84,
+    "ctrl": true,
+    "shift": false,
+    "alt": false
+  }
+}

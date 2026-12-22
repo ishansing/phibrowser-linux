@@ -102,6 +102,13 @@ struct TopLevel {
   // page's "prevent_inline", "switch_tab" and "checked", the page's "left"
   // and "footer").
   std::map<std::string, bool> bools;
+  // "command_id" (a shortcut's command): as "id". "key": valid when it was
+  // null (no key) or an object of a non-negative integer "vk" and the
+  // booleans "ctrl", "shift" and "alt".
+  int32_t command_id = 0;
+  bool command_id_valid = false;
+  std::optional<phi_framework::PhiShellChord> key;
+  bool key_valid = false;
   // "space_id": valid when its last occurrence was a string.
   std::string space_id;
   bool space_id_valid = false;
@@ -176,6 +183,27 @@ bool ReadPanes(const base::Value& value, std::vector<EditorPaneText>* panes) {
   return true;
 }
 
+// "key": valid when it is null or a whole key; `*key` then holds it.
+bool ReadShortcutKey(const base::Value& value,
+                     std::optional<phi_framework::PhiShellChord>* key) {
+  key->reset();
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return value.is_none();
+  }
+  const std::optional<int> vk = dict->FindInt("vk");
+  const std::optional<bool> ctrl = dict->FindBool("ctrl");
+  const std::optional<bool> shift = dict->FindBool("shift");
+  const std::optional<bool> alt = dict->FindBool("alt");
+  if (!vk || *vk < 0 || !ctrl || !shift || !alt) {
+    return false;
+  }
+  *key = {*vk, (*ctrl ? phi_framework::kShellKeyCtrl : 0u) |
+                   (*shift ? phi_framework::kShellKeyShift : 0u) |
+                   (*alt ? phi_framework::kShellKeyAlt : 0u)};
+  return true;
+}
+
 // Records in `*top` what the top-level member `key` says. A member the client
 // reads whose value has another type is left invalid.
 void ReadTopLevelMember(const std::string& key,
@@ -205,6 +233,14 @@ void ReadTopLevelMember(const std::string& key,
   }
   if (key == "id") {
     top->id_valid = ReadInteger(value, INT32_MAX, &top->id);
+    return;
+  }
+  if (key == "command_id") {
+    top->command_id_valid = ReadInteger(value, INT32_MAX, &top->command_id);
+    return;
+  }
+  if (key == "key") {
+    top->key_valid = ReadShortcutKey(value, &top->key);
     return;
   }
   if (key == "download") {
@@ -747,6 +783,10 @@ struct MessageEntry {
   // "url" and "rules" (the other absent, "" or no string) are required and
   // kept as they came (settings, a custom filter list).
   bool needs_custom_list = false;
+  // An integer "command_id", and a "key" that is a key or null, are required
+  // and kept (settings, a shortcut).
+  bool needs_command_id = false;
+  bool needs_key = false;
 };
 
 // The longest recovery code a setup message carries.
@@ -820,6 +860,18 @@ bool ParseByTable(std::string_view json,
         result.icon = top.create[1];
         result.theme = top.create[2];
         result.color = top.create[3];
+      }
+    }
+    if constexpr (requires { result.shortcut_key; }) {
+      if ((entry.needs_command_id && !top.command_id_valid) ||
+          (entry.needs_key && !top.key_valid)) {
+        return false;
+      }
+      if (entry.needs_command_id) {
+        result.command_id = top.command_id;
+      }
+      if (entry.needs_key) {
+        result.shortcut_key = top.key;
       }
     }
     if constexpr (requires { result.rules; }) {
@@ -1165,6 +1217,17 @@ bool ParseSettingsMessage(std::string_view json, SettingsMessage* message) {
        SettingsMessage::Type::kSyncSetupStartOverCancelRequest, false},
       {"set_sync_setup_start_over_finish",
        SettingsMessage::Type::kSyncSetupStartOverFinish, false},
+      {"set_shortcut_recording", SettingsMessage::Type::kShortcutRecording,
+       true},
+      {.name = "set_shortcut",
+       .type = SettingsMessage::Type::kSetShortcut,
+       .needs_text = false,
+       .needs_command_id = true,
+       .needs_key = true},
+      {.name = "set_shortcut_reset",
+       .type = SettingsMessage::Type::kResetShortcut,
+       .needs_text = false,
+       .needs_command_id = true},
   };
   return ParseByTable(json, kTypes, message);
 }
@@ -1618,6 +1681,7 @@ std::string MakeSettingsState(const SettingsView& view) {
       {"settings_loading", view.settings_loading},
       {"archive_error", view.archive_error},
       {"rename_failed", view.rename_failed},
+      {"shortcut_save_failed", view.shortcut_save_failed},
       {"developer_mode", view.developer_mode},
       {"double_click_close", view.double_click_close},
       {"group_tabs_from_links", view.group_tabs_from_links},
@@ -1663,6 +1727,17 @@ std::string MakeSettingsState(const SettingsView& view) {
   }
   if (!view.shortcuts.empty()) {
     state.Set("shortcuts", ShortcutsMember(view.shortcuts));
+  }
+  if (view.shortcut_key) {
+    const phi_framework::PhiShellChord& chord = *view.shortcut_key;
+    state.Set(
+        "shortcut_key",
+        base::DictValue()
+            .Set("vk", chord.vk)
+            .Set("ctrl", (chord.modifiers & phi_framework::kShellKeyCtrl) != 0)
+            .Set("shift",
+                 (chord.modifiers & phi_framework::kShellKeyShift) != 0)
+            .Set("alt", (chord.modifiers & phi_framework::kShellKeyAlt) != 0));
   }
   if (view.content_blocking_add) {
     state.Set("content_blocking_add",

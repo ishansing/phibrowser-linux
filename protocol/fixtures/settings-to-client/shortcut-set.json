@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "type": "set_shortcut",
+  "command_id": 34014,
+  "key": { "vk": 120, "ctrl": true, "shift": true, "alt": false }
+}

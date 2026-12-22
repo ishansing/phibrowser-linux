@@ -5026,6 +5026,16 @@ void LinuxShellController::OnShellKey(phi_framework::ShellId shell,
     }
     return;
   }
+  if (settings_ && settings_->Owns(shell) && settings_->recording()) {
+    // The page records a shortcut: the key is what the user records and runs
+    // nothing, Ctrl+W and Ctrl+Q included (Mac swallows every key then,
+    // ShortcutsSettingsView.swift:167-178).
+    if (handled) {
+      *handled = true;
+    }
+    settings_->ShortcutKeyTaken({vk, modifiers});
+    return;
+  }
   if ((settings_ && settings_->Owns(shell)) ||
       (about_ && about_->Owns(shell))) {
     HandleAuxiliaryWindowKey(shell, vk, modifiers, handled);

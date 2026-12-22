@@ -34,6 +34,7 @@
 #include "client/peek.h"
 #include "client/pin_store.h"
 #include "client/shell_json.h"
+#include "client/shortcut_table.h"
 #include "client/space_model.h"
 #include "client/store/sync_pane_source.h"
 #include "client/store/sync_setup_source.h"
@@ -276,6 +277,19 @@ class FakeSettingsActions final : public SettingsActions {
   std::vector<SpaceInfo> StoredSpaces() const override { return spaces; }
   std::vector<SettingsShortcutGroup> ShortcutGroups() const override {
     return shortcut_groups;
+  }
+  void SetShortcut(int id,
+                   const std::optional<ShortcutOverride>& state) override {
+    std::string call = "shortcut:" + std::to_string(id) + ":";
+    if (!state) {
+      call += "default";
+    } else if (state->kind == ShortcutOverride::Kind::kDisabled) {
+      call += "disabled";
+    } else {
+      call += std::to_string(state->key.vk) + "/" +
+              std::to_string(state->key.modifiers);
+    }
+    calls.push_back(call);
   }
   std::string DefaultSpaceId() const override { return default_space; }
   void CreateProfile(const std::string& name) override {
@@ -580,6 +594,9 @@ class FakeSettingsActions final : public SettingsActions {
   mutable std::vector<std::string> reads;  // Profiles asked for engines.
   bool download_set_succeeds = true;
 };
+
+constexpr char kRecordingOn[] =
+    R"({"v":1,"type":"set_shortcut_recording","text":"on"})";
 
 class SettingsWindowTest : public testing::Test {
  protected:
@@ -1053,6 +1070,75 @@ TEST_F(SettingsWindowTest, ARenameFailureIsNamedInOneStateOnly) {
       << LastPost();
   window_.Refresh();
   EXPECT_EQ(Member(LastPost(), "rename_failed"), "(absent)") << LastPost();
+}
+
+// The flag is set by the message itself, with no task between: a chord the
+// shell took is delivered from the next task and must find it.
+TEST_F(SettingsWindowTest, RecordingIsSetByTheMessageItself) {
+  const ShellId shell = Up();
+  EXPECT_FALSE(window_.recording());
+  window_.OnPageMessage(shell + 99, kRecordingOn);
+  EXPECT_FALSE(window_.recording());
+  window_.OnPageMessage(shell, kRecordingOn);
+  EXPECT_TRUE(window_.recording());
+  window_.OnPageMessage(
+      shell, R"({"v":1,"type":"set_shortcut_recording","text":"maybe"})");
+  EXPECT_TRUE(window_.recording());
+  window_.OnPageMessage(
+      shell, R"({"v":1,"type":"set_shortcut_recording","text":"off"})");
+  EXPECT_FALSE(window_.recording());
+}
+
+TEST_F(SettingsWindowTest, RecordingEndsWithThePageAndTheWindow) {
+  ShellId shell = Up();
+  window_.OnPageMessage(shell, kRecordingOn);
+  window_.OnPageReady(shell);  // A reloaded page is not recording.
+  EXPECT_FALSE(window_.recording());
+  window_.OnPageMessage(shell, kRecordingOn);
+  window_.Close();
+  EXPECT_FALSE(window_.recording());
+  shell = Up();
+  window_.OnPageMessage(shell, kRecordingOn);
+  ASSERT_TRUE(window_.recording());
+  window_.OnShellClosed(shell);
+  EXPECT_FALSE(window_.recording());
+}
+
+TEST_F(SettingsWindowTest, ATakenShortcutKeyIsInOneStateOnly) {
+  Up();
+  window_.ShortcutKeyTaken({84, phi_framework::kShellKeyCtrl});
+  EXPECT_TRUE(JsonEq(R"({"vk":84,"ctrl":true,"shift":false,"alt":false})",
+                     Member(LastPost(), "shortcut_key")))
+      << LastPost();
+  window_.Refresh();
+  EXPECT_EQ(Member(LastPost(), "shortcut_key"), "(absent)") << LastPost();
+}
+
+TEST_F(SettingsWindowTest, AShortcutSaveFailureIsNamedInOneStateOnly) {
+  Up();
+  window_.ShortcutSaveFailed();
+  EXPECT_TRUE(JsonEq(R"(true)", Member(LastPost(), "shortcut_save_failed")))
+      << LastPost();
+  window_.Refresh();
+  EXPECT_EQ(Member(LastPost(), "shortcut_save_failed"), "(absent)");
+}
+
+TEST_F(SettingsWindowTest, AShortcutChangeReachesTheActionsFromATask) {
+  const ShellId shell = Up();
+  window_.OnPageMessage(
+      shell, R"({"v":1,"type":"set_shortcut","command_id":34014,)"
+             R"("key":{"vk":120,"ctrl":true,"shift":false,"alt":false}})");
+  window_.OnPageMessage(
+      shell, R"({"v":1,"type":"set_shortcut","command_id":40010,"key":null})");
+  window_.OnPageMessage(
+      shell, R"({"v":1,"type":"set_shortcut_reset","command_id":34014})");
+  EXPECT_TRUE(actions_.calls.empty());
+  host_.RunTasks();
+  EXPECT_EQ(
+      actions_.calls,
+      (std::vector<std::string>{
+          "shortcut:34014:120/" + std::to_string(phi_framework::kShellKeyCtrl),
+          "shortcut:40010:disabled", "shortcut:34014:default"}));
 }
 
 // The page asks to delete a profile; the actions decide.

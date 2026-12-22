@@ -513,6 +513,13 @@ class ClientDelegate : public phi_framework::PhiFrameworkDelegate,
   // nothing, and the list read after the call says whether the name took.
   void RenameProfileRequest(const std::string& profile_id,
                             const std::string& name);
+  // The Shortcuts pane asked for `state` of command `id` (nullopt: the
+  // defaults). A command that has no row there, or a key no recorder may
+  // send, changes nothing; the command's own default key is no override (Mac
+  // Shortcuts+Custom.swift:401-413). Written to the account's file first; a
+  // write that fails is told to the page and leaves the keys as they were
+  // (Mac ShortcutConfiguration.swift:192-202).
+  void SetShortcutRequest(int id, std::optional<ShortcutOverride> state);
   // The settings page asked to delete `profile_id`, or,
   // with `for_shell` non-zero, the app menu of that Phi window did:
   // the same guards; a failure is told where it was

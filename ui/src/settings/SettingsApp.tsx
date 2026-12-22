@@ -295,6 +295,9 @@ export function SettingsApp({ host }: { readonly host: SettingsHost }) {
   > | null>(null);
   // The result of a skill install, said once by the client.
   const [skillNotice, setSkillNotice] = useState<SkillNotice | null>(null);
+  // The commands that had no key at all before this page gave them one
+  // (ShortcutsPane), kept across panes.
+  const customizedFromUnassigned = useRef(new Set<number>());
   const [seenState, setSeenState] = useState(state);
   // The Profiles pane's row, kept across panes; the state that names a new
   // profile selects it, once (Mac ProfilesSettingsView.swift:301-305).
@@ -348,10 +351,12 @@ export function SettingsApp({ host }: { readonly host: SettingsHost }) {
   };
 
   // Escape closes the dialog when one is up, else the window (the client
-  // closes it). Ctrl+W reaches the client as a key of its own.
+  // closes it). Ctrl+W reaches the client as a key of its own. A held key's
+  // repeats do nothing: its press may have ended something else, a shortcut's
+  // recording for one.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
       event.preventDefault();
       if (skillNotice !== null) setSkillNotice(null);
       else if (pinScopeFailed !== null) setPinScopeFailed(null);
@@ -443,7 +448,13 @@ export function SettingsApp({ host }: { readonly host: SettingsHost }) {
         {pane?.id === 'sync' && state.sync !== null && (
           <SyncPane host={host} account={state.account} sync={state.sync} />
         )}
-        {pane?.id === 'shortcuts' && <ShortcutsPane shortcuts={state.shortcuts} />}
+        {pane?.id === 'shortcuts' && (
+          <ShortcutsPane
+            host={host}
+            shortcuts={state.shortcuts}
+            customizedFromUnassigned={customizedFromUnassigned}
+          />
+        )}
         {pane?.id === 'advanced' && <AdvancedPane host={host} state={state} />}
         {pane?.id === 'developer' && <DeveloperPane host={host} state={state} />}
         {pane?.id === 'account' && (

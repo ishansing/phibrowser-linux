@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
+#include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
 #include "client/bookmark_tabs.h"
 #include "client/extension_list.h"
 #include "client/footer_buttons.h"
@@ -632,6 +633,11 @@ std::string MakeOnboardingState(const OnboardingView& view);
 //                  adopted_by (not empty).
 //   set_sync_setup_choose_space: space (not empty) and either account_space
 //                  (not empty) or add_as_new: true.
+//   set_shortcut_recording: text "on" or "off": the Shortcuts pane records a
+//                  key from now on, or no longer
+//   set_shortcut:  command_id and key, {vk, ctrl, shift, alt} (an integer and
+//                  three booleans) or null: the command has no key
+//   set_shortcut_reset: command_id: the command has its default keys again
 // The text's value is checked by the window, not here. Anything else
 // (malformed, other version, unknown type, a text missing or not a string)
 // is false and leaves `*message` untouched.
@@ -755,6 +761,10 @@ struct SettingsMessage {
     kSyncSetupStartOverSignInCancel,
     kSyncSetupStartOverCancelRequest,
     kSyncSetupStartOverFinish,
+    // The Shortcuts pane.
+    kShortcutRecording,
+    kSetShortcut,
+    kResetShortcut,
   };
   Type type = Type::kClose;
   std::string text;
@@ -789,6 +799,10 @@ struct SettingsMessage {
   std::string account_space;
   std::string adopted_by;
   bool as_new = false;
+  // kSetShortcut, kResetShortcut; and kSetShortcut's key as it came (its
+  // range is not checked here), nullopt for null.
+  int command_id = 0;
+  std::optional<phi_framework::PhiShellChord> shortcut_key;
 };
 bool ParseSettingsMessage(std::string_view json, SettingsMessage* message);
 
@@ -968,6 +982,12 @@ struct SettingsView {
   std::optional<SettingsContentBlocking> content_blocking;
   // "shortcuts": the Shortcuts pane's groups and rows; left out while empty.
   std::vector<SettingsShortcutGroup> shortcuts;
+  // "shortcut_key": a chord the window's shell took while the page records a
+  // key; left out otherwise (only one state carries it).
+  std::optional<phi_framework::PhiShellChord> shortcut_key;
+  // "shortcut_save_failed": the shortcut change just asked for was not
+  // written; left out unless true (only one state says so).
+  bool shortcut_save_failed = false;
   // "content_blocking_add": the answer to the last custom list the page asked
   // to add; left out before the first.
   std::optional<SettingsContentBlockingAdd> content_blocking_add;

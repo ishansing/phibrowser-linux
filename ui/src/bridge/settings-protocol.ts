@@ -24,6 +24,7 @@ import {
   type SearchEngine,
   type SettingsSpace,
   type ShortcutGroup,
+  type ShortcutKey,
   type ShortcutKeycap,
   type ShortcutRow,
   type SpaceCreateAnswer,
@@ -856,6 +857,14 @@ export type SettingsPageMessage =
       readonly profile_id: string;
       readonly text: 'on' | 'off';
     }
+  | { readonly type: 'set_shortcut_recording'; readonly text: 'on' | 'off' }
+  | {
+      // `key` null: the command has no key.
+      readonly type: 'set_shortcut';
+      readonly command_id: number;
+      readonly key: ShortcutKey | null;
+    }
+  | { readonly type: 'set_shortcut_reset'; readonly command_id: number }
   | { readonly type: 'set_skill_install'; readonly text: string }
   | { readonly type: 'set_skill_answer'; readonly text: 'replace' | 'cancel' }
   | {
@@ -1056,25 +1065,25 @@ function contentBlockingOf(raw: unknown): ContentBlockingState | null {
   };
 }
 
-/** A keycap; null for anything that is not one. */
-function keycapOf(raw: unknown): ShortcutKeycap | null {
+/** A key's code and modifiers; null for anything that is not one. */
+function shortcutKeyOf(raw: unknown): ShortcutKey | null {
   if (
     !isRecord(raw) ||
     typeof raw['vk'] !== 'number' ||
     typeof raw['ctrl'] !== 'boolean' ||
     typeof raw['shift'] !== 'boolean' ||
-    typeof raw['alt'] !== 'boolean' ||
-    typeof raw['key'] !== 'string'
+    typeof raw['alt'] !== 'boolean'
   ) {
     return null;
   }
-  return {
-    vk: raw['vk'],
-    ctrl: raw['ctrl'],
-    shift: raw['shift'],
-    alt: raw['alt'],
-    key: raw['key'],
-  };
+  return { vk: raw['vk'], ctrl: raw['ctrl'], shift: raw['shift'], alt: raw['alt'] };
+}
+
+/** A keycap; null for anything that is not one. */
+function keycapOf(raw: unknown): ShortcutKeycap | null {
+  const key = shortcutKeyOf(raw);
+  if (key === null || !isRecord(raw) || typeof raw['key'] !== 'string') return null;
+  return { ...key, key: raw['key'] };
 }
 
 /**
@@ -1412,6 +1421,8 @@ export function parseSettingsState(raw: unknown): SettingsState | null {
     contentBlocking: contentBlockingOf(value['content_blocking']),
     contentBlockingAdd,
     shortcuts: shortcutsOf(value['shortcuts']),
+    shortcutKey: shortcutKeyOf(value['shortcut_key']),
+    shortcutSaveFailed: value['shortcut_save_failed'] === true,
     profiles,
     spaces,
     defaultSpace,

@@ -2098,9 +2098,56 @@ body {
 
 .shortcut-row-key {
   flex: none;
+  padding: 0 3px;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
+}
+
+.shortcut-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.shortcut-status-text {
+  flex: 1;
+}
+
+.shortcut-record {
+  display: flex;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+
+.shortcut-record[data-recording='true'] {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--accent) 12%, transparent),
+    transparent
+  );
+}
+
+.shortcut-record-help {
+  min-height: 30px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.shortcut-reset {
+  align-self: flex-start;
+  font-size: 12px;
 }
 
 .shortcuts-empty {

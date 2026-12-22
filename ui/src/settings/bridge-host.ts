@@ -17,6 +17,7 @@ import {
   type PinScope,
   type SettingsHost,
   type SettingsState,
+  type ShortcutKey,
   type SyncPairingAccountChoice,
   type UrlRuleSaveRow,
 } from './host';
@@ -48,6 +49,15 @@ export class BridgeSettingsHost implements SettingsHost {
     };
   };
 
+  setShortcutRecording(on: boolean): void {
+    this.bridge.send({ type: 'set_shortcut_recording', text: on ? 'on' : 'off' });
+  }
+  setShortcut(commandId: number, key: ShortcutKey | null): void {
+    this.bridge.send({ type: 'set_shortcut', command_id: commandId, key });
+  }
+  resetShortcut(commandId: number): void {
+    this.bridge.send({ type: 'set_shortcut_reset', command_id: commandId });
+  }
   signOut(): void {
     this.bridge.send({ type: 'set_sign_out' });
   }

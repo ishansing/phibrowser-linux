@@ -15,6 +15,7 @@ import {
   type PinScope,
   type SettingsHost,
   type SettingsState,
+  type ShortcutKey,
   type SyncPairingAccountChoice,
   type UrlRuleSaveRow,
 } from './host';
@@ -61,6 +62,15 @@ export class FakeSettingsHost implements SettingsHost {
     for (const listener of [...this.listeners]) listener();
   }
 
+  setShortcutRecording(on: boolean): void {
+    this.calls.push(`shortcutRecording:${on ? 'on' : 'off'}`);
+  }
+  setShortcut(commandId: number, key: ShortcutKey | null): void {
+    this.calls.push(`setShortcut:${String(commandId)}:${JSON.stringify(key)}`);
+  }
+  resetShortcut(commandId: number): void {
+    this.calls.push(`resetShortcut:${String(commandId)}`);
+  }
   signOut(): void {
     this.calls.push('signOut');
   }

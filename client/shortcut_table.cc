@@ -462,24 +462,11 @@ void ShortcutTable::SetOverrides(const ShortcutOverrides& overrides) {
     if (custom && state.key.vk <= 0) {
       continue;  // No key.
     }
-    const Chord* default_key = nullptr;
-    if (const ClientRow* row = FindClientRow(id)) {
-      if (row->fixed) {
-        continue;
-      }
-      if (row->keys[0].vk != 0) {
-        default_key = &row->keys[0];
-      }
-    } else if (IsChromiumId(id)) {
-      for (const ChromiumAccelerator& accelerator : chromium_) {
-        if (accelerator.command == id) {
-          default_key = &accelerator.chord;
-          break;
-        }
-      }
-    } else {
-      continue;  // No command of the table.
+    const ClientRow* row = FindClientRow(id);
+    if (row ? row->fixed : !IsChromiumId(id)) {
+      continue;  // Fixed, or no command of the table.
     }
+    const std::optional<Chord> default_key = DefaultKeyOf(id);
     if (custom && default_key && Same(*default_key, state.key)) {
       continue;  // The default is no override.
     }
@@ -490,6 +477,21 @@ void ShortcutTable::SetOverrides(const ShortcutOverrides& overrides) {
 const ShortcutOverride* ShortcutTable::OverrideOf(int id) const {
   const auto found = overrides_.find(id);
   return found == overrides_.end() ? nullptr : &found->second;
+}
+
+std::optional<Chord> ShortcutTable::DefaultKeyOf(int id) const {
+  if (const ClientRow* row = FindClientRow(id)) {
+    return row->keys[0].vk != 0 ? std::optional<Chord>(row->keys[0])
+                                : std::nullopt;
+  }
+  if (IsChromiumId(id)) {
+    for (const ChromiumAccelerator& accelerator : chromium_) {
+      if (accelerator.command == id) {
+        return accelerator.chord;
+      }
+    }
+  }
+  return std::nullopt;
 }
 
 std::vector<Chord> ShortcutTable::ChromiumKeys(int id) const {

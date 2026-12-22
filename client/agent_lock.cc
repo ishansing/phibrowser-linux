@@ -304,6 +304,7 @@ bool AgentLockAllowsMenuCommand(const MenuCommand& command,
     case Kind::kGroupUngroup:
     case Kind::kGroupClose:
     case Kind::kCloseTabs:
+    case Kind::kUnloadTab:
     case Kind::kMoveTabToSpace:
     case Kind::kBookmarkRow:
     case Kind::kNewTabInWindow:

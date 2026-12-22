@@ -215,6 +215,9 @@ void LinuxShellController::RunMenuCommand(phi_framework::ShellId shell,
     case Kind::kCloseTabs:
       CloseTabsOf(command.browser, command.tabs);
       return;
+    case Kind::kUnloadTab:
+      UnloadTab(command.browser, command.tab);
+      return;
     case Kind::kGroupNewTab:
       NewTabInGroup(command.browser, command.group);
       return;
@@ -353,6 +356,7 @@ void LinuxShellController::RunMenuCommand(phi_framework::ShellId shell,
     case Kind::kMoveTabToNewGroup:
     case Kind::kRemoveTabFromGroup:
     case Kind::kCloseTabs:
+    case Kind::kUnloadTab:
     case Kind::kGroupNewTab:
     case Kind::kGroupRename:
     case Kind::kGroupColor:

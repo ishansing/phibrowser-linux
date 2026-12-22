@@ -1683,6 +1683,11 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
                   const std::string& url,
                   bool same_profile,
                   int64_t destination);
+  // Unloads `tab` of `browser` (Linux only, issue #7): an unloaded tab of
+  // the same page stands at its place (its group too), the loaded one is
+  // closed. Nothing for the active tab, an unloaded or sounding one, a
+  // split pane, or a tab bound to a pinned or bookmark record.
+  void UnloadTab(int64_t browser, int32_t tab);
   // The Space of `profile_id` a settings page of that profile opens in from
   // `window`: the one it shows, else the one of the profile it showed last,
   // else the first in the strip's order. "" when no Space uses the profile.

@@ -64,6 +64,9 @@ inline constexpr char kClose[] = "close";
 inline constexpr char kCloseOthers[] = "close_others";
 inline constexpr char kCloseAbove[] = "close_above";
 inline constexpr char kCloseBelow[] = "close_below";
+// Linux only (issue #7): no Mac row; the framework has no discard call, so
+// the controller unloads by restoring an unloaded tab and closing the page.
+inline constexpr char kUnloadTab[] = "unload_tab";
 // "Layout Mode" of the empty area's menu and its rows.
 inline constexpr char kLayoutMode[] = "layout_mode";
 inline constexpr char kLayoutBalanced[] = "layout_balanced";

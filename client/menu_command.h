@@ -54,6 +54,7 @@ struct MenuCommand {
     kMoveTabToNewGroup,   // `tab` out of its group into a new one
     kRemoveTabFromGroup,  // `tab` out of its group
     kCloseTabs,           // close `tabs`, one by one
+    kUnloadTab,           // unload `tab` (Linux only, issue #7)
     kMoveTabToSpace,      // move `tab` to `space`
     kBookmarkRow,         // the row `item`, for the bookmark section to answer
     // The tab group header's rows, on the group `group` of the Browser

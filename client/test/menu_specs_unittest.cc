@@ -91,10 +91,30 @@ TEST(TabMenu, ListsMacsItemsInMacsOrder) {
   EXPECT_EQ(Ids(menu),
             (StrList{"pin", "duplicate", "copy_link", "-", "open_as_split", "-",
                      "add_bookmark", "add_to_folder", "-", "new_tab_group", "-",
-                     "move_to_space", "-", "close", "close_others",
-                     "close_above", "close_below"}));
+                     "unload_tab", "-", "move_to_space", "-", "close",
+                     "close_others", "close_above", "close_below"}));
   EXPECT_EQ(Find(menu.items, "duplicate")->label, "Duplicate");
   EXPECT_EQ(Find(menu.items, "close_above")->label, "Close Tabs Above");
+}
+
+// Unload Tab (issue #7): offered on a background tab that is loaded, off
+// for the active tab, an already unloaded one and a sounding one.
+TEST(TabMenu, UnloadTabIsEnabledOnlyForALoadedBackgroundTab) {
+  std::vector<TabItem> tabs = Tabs({1, 2, 3});
+  tabs[0].active = true;
+  tabs[2].unloaded = true;
+  const MenuItem* loaded =
+      Find(BuildTabMenu(tabs, 2, {}, 0, 0).items, menu_id::kUnloadTab);
+  ASSERT_NE(loaded, nullptr);
+  EXPECT_TRUE(loaded->enabled);
+  EXPECT_EQ(
+      Find(BuildTabMenu(tabs, 1, {}, 0, 0).items, menu_id::kUnloadTab)->enabled,
+      false);
+  EXPECT_FALSE(Find(BuildTabMenu(tabs, 3, {}, 0, 0).items, menu_id::kUnloadTab)
+                   ->enabled);
+  tabs[1].audible = true;
+  EXPECT_FALSE(Find(BuildTabMenu(tabs, 2, {}, 0, 0).items, menu_id::kUnloadTab)
+                   ->enabled);
 }
 
 TEST(TabMenu, CopyLinkCarriesTheTabsUrlForThePageToCopy) {
@@ -129,7 +149,8 @@ TEST(TabMenu, WithNoOtherSpaceThereIsNoMoveToSpaceAndNoDoubleSeparator) {
   EXPECT_EQ(Ids(menu),
             (StrList{"pin", "duplicate", "copy_link", "-", "open_as_split", "-",
                      "add_bookmark", "add_to_folder", "-", "new_tab_group", "-",
-                     "close", "close_others", "close_above", "close_below"}));
+                     "unload_tab", "-", "close", "close_others", "close_above",
+                     "close_below"}));
 }
 
 // Mac Tab+Sidebar.swift:813-860 (appendTabGroupMenuItems), called at :410
@@ -147,8 +168,8 @@ TEST(TabMenu, NewTabGroupIsOfferedToAnUngroupedTabOnly) {
   EXPECT_EQ(Ids(grouped),
             (StrList{"pin", "duplicate", "copy_link", "-", "open_as_split", "-",
                      "add_bookmark", "add_to_folder", "-", "move_to_new_group",
-                     "remove_from_group", "-", "close", "close_others",
-                     "close_above", "close_below"}));
+                     "remove_from_group", "-", "unload_tab", "-", "close",
+                     "close_others", "close_above", "close_below"}));
 }
 
 // Mac Tab+Sidebar.swift:824-900 (appendTabGroupMenuItems). Tabs 1..4; the
@@ -183,11 +204,11 @@ TEST(TabMenu, AnotherActiveTabInNoSplitGivesSplitWithCurrent) {
   std::vector<TabItem> tabs = Tabs({1, 2, 3});
   tabs[0].active = true;
   const MenuSpec menu = BuildTabMenu(tabs, 3, {}, 0, 0);
-  EXPECT_EQ(
-      Ids(menu),
-      (StrList{"pin", "duplicate", "copy_link", "-", "split_with_current", "-",
-               "add_bookmark", "add_to_folder", "-", "new_tab_group", "-",
-               "close", "close_others", "close_above", "close_below"}));
+  EXPECT_EQ(Ids(menu),
+            (StrList{"pin", "duplicate", "copy_link", "-", "split_with_current",
+                     "-", "add_bookmark", "add_to_folder", "-", "new_tab_group",
+                     "-", "unload_tab", "-", "close", "close_others",
+                     "close_above", "close_below"}));
   EXPECT_EQ(Find(menu.items, "split_with_current")->label,
             "Split with Current");
 }
@@ -696,8 +717,8 @@ TEST(TabMenu, AnUngroupedTabWithGroupsAroundGetsAddToGroupInStripOrder) {
   EXPECT_EQ(Ids(menu),
             (StrList{"pin", "duplicate", "copy_link", "-", "open_as_split", "-",
                      "add_bookmark", "add_to_folder", "-", "new_tab_group",
-                     "add_to_group", "-", "close", "close_others",
-                     "close_above", "close_below"}));
+                     "add_to_group", "-", "unload_tab", "-", "close",
+                     "close_others", "close_above", "close_below"}));
 }
 
 TEST(TabMenu, AGroupedTabGetsMoveToGroupWithTheOtherGroupsOnly) {
@@ -710,11 +731,12 @@ TEST(TabMenu, AGroupedTabGetsMoveToGroupWithTheOtherGroupsOnly) {
   EXPECT_EQ(move->submenu[0].id, "group_pick:gb");
   EXPECT_EQ(Find(menu.items, menu_id::kNewTabGroup), nullptr);
   EXPECT_EQ(Find(menu.items, menu_id::kAddToGroup), nullptr);
-  EXPECT_EQ(Ids(menu),
-            (StrList{"pin", "duplicate", "copy_link", "-", "open_as_split", "-",
-                     "add_bookmark", "add_to_folder", "-", "move_to_group",
-                     "move_to_new_group", "remove_from_group", "-", "close",
-                     "close_others", "close_above", "close_below"}));
+  EXPECT_EQ(
+      Ids(menu),
+      (StrList{"pin", "duplicate", "copy_link", "-", "open_as_split", "-",
+               "add_bookmark", "add_to_folder", "-", "move_to_group",
+               "move_to_new_group", "remove_from_group", "-", "unload_tab", "-",
+               "close", "close_others", "close_above", "close_below"}));
 }
 
 TEST(TabMenu, ATabOfTheOnlyGroupHasNoMoveToGroup) {

@@ -573,6 +573,13 @@ MenuSpec BuildTabMenu(const std::vector<TabItem>& tabs,
   menu.items.push_back(Separator());
   AppendGroupRows(tabs, at, groups, &menu.items);
   menu.items.push_back(Separator());
+  // Unload Tab (Linux only, issue #7): a loaded background tab that is not
+  // sounding and bound to no record; the controller checks again.
+  menu.items.push_back(
+      Item(menu_id::kUnloadTab, i18n::T("linux.tabContextMenu.unloadTab"), "",
+           !tabs[at].active && !tabs[at].unloaded && !tabs[at].audible &&
+               tabs[at].tag.empty() && !tabs[at].url.empty()));
+  menu.items.push_back(Separator());
   if (!other_spaces.empty()) {
     MenuItem move = Item(menu_id::kMoveToSpace,
                          i18n::T("sidebar.tabContextMenu.moveToSpaceSubmenu"));

@@ -214,6 +214,34 @@ TEST_F(MenusTest, DuplicateOpensTheSameAddressInAForegroundTab) {
   EXPECT_EQ(tabs_.CountCalls("open"), 1);
 }
 
+// Unload Tab (issue #7): the loaded background tab is replaced, at its
+// place, by an unloaded tab of the same page, then closed.
+TEST_F(MenusTest, UnloadTabReplacesTheLoadedTabWithAnUnloadedOneAtItsPlace) {
+  const ShellId shell = Start();
+  RightClickTab(shell, 2);
+  tabs_.calls.clear();
+  Choose(shell, "unload_tab");
+  EXPECT_EQ(tabs_.CountCalls("background_batch 100 https://two/|T2 before 3"),
+            1);
+  EXPECT_EQ(tabs_.CountCalls("close 100 2"), 1);
+}
+
+// A grouped tab keeps its group: the unloaded tab rejoins it before the
+// loaded one closes.
+TEST_F(MenusTest, UnloadTabKeepsTheTabsGroup) {
+  tabs_.windows[100] = ThreeTabs();
+  tabs_.windows[100].items[1].group_id = "g1";
+  TabGroup group;
+  group.id = "g1";
+  tabs_.windows[100].groups.push_back(group);
+  const ShellId shell = Start();
+  RightClickTab(shell, 2);
+  tabs_.calls.clear();
+  Choose(shell, "unload_tab");
+  EXPECT_EQ(tabs_.CountCalls("group_add 100 g1 9000"), 1);
+  EXPECT_EQ(tabs_.CountCalls("close 100 2"), 1);
+}
+
 // --- Split view ---------------------------------------------------------
 
 // The calls of the split actions, in order: the move, the new tab and the

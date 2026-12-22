@@ -593,6 +593,56 @@ bool LinuxShellController::MoveTabNow(int64_t source,
   return true;
 }
 
+// Unload Tab (Linux only, issue #7). The framework interface has no
+// discard call (SetTabKeepLoaded only opts a tab out of Memory Saver), so
+// the page is put back as an unloaded background tab at the tab's place --
+// RestoreTabs, as an unpinned tab reopens (PinnedActions::ReopenUnpinned)
+// -- its group rejoined, and the loaded tab closed. The page's history
+// beyond the current entry, its scroll and form state go with the close,
+// as a discarded tab's do in Chromium. Only a plain background tab: the
+// active tab would lose focus, a split's panes stay together, and a tab
+// bound to a pinned or bookmark record keeps its binding machinery (its
+// row's own unload is left for later). Checked again here: the menu may
+// have been open while the tab changed.
+void LinuxShellController::UnloadTab(int64_t browser, int32_t tab) {
+  if (!tab_backend_) {
+    return;
+  }
+  TabsSnapshot snapshot;
+  if (!tab_backend_->Snapshot(browser, &snapshot)) {
+    return;
+  }
+  size_t at = snapshot.items.size();
+  for (size_t i = 0; i < snapshot.items.size(); ++i) {
+    if (snapshot.items[i].id == tab) {
+      at = i;
+      break;
+    }
+  }
+  if (at == snapshot.items.size()) {
+    return;
+  }
+  const TabItem item = snapshot.items[at];
+  if (item.active || item.unloaded || item.audible || !item.split_id.empty() ||
+      !item.tag.empty() || item.url.empty()) {
+    return;
+  }
+  const int32_t before =
+      at + 1 < snapshot.items.size() ? snapshot.items[at + 1].id : 0;
+  const std::vector<int32_t> opened = tab_backend_->OpenBackgroundTabs(
+      browser, {PageToOpen{item.url, item.title}}, before);
+  if (opened.empty() || opened.front() == 0) {
+    return;
+  }
+  const int32_t unloaded = opened.front();
+  if (!item.group_id.empty()) {
+    tab_backend_->AddTabToGroup(browser, item.group_id, unloaded);
+  }
+  if (!tab_backend_->CloseTab(browser, tab)) {
+    tab_backend_->CloseTab(browser, unloaded);  // Nothing was unloaded.
+  }
+}
+
 void LinuxShellController::RunPendingMoves(phi_framework::ShellId shell,
                                            const std::string& space,
                                            int64_t instance) {

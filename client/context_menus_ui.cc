@@ -350,6 +350,8 @@ void ContextMenusUi::OnTabResult(phi_framework::ShellId shell,
     command.kind = MenuCommand::Kind::kCloseTabs;
     command.tabs = split ? SplitPanesInCloseOrder(*split, host_.RawTabs(shell))
                          : std::vector<int32_t>{tab};
+  } else if (id == menu_id::kUnloadTab) {
+    command.kind = MenuCommand::Kind::kUnloadTab;
   } else if (id == menu_id::kCloseOthers) {
     command.kind = MenuCommand::Kind::kCloseTabs;
     command.tabs = TabsClosedByOthers(tabs, tab);

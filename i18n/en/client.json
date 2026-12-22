@@ -122,6 +122,7 @@
   "app.activeSpaceContextMenu.renameSpaceAction": "Rename Space\u2026",
   "app.spacesMenu.changeIcon": "Change Icon\u2026",
   "linux.tabAreaContextMenu.editTheme": "Edit Theme",
+  "linux.tabContextMenu.unloadTab": "Unload Tab",
   "app.activeSpaceContextMenu.deleteSpaceAction": "Delete Space\u2026",
   "common.tabAreaContextMenu.bottomButtonsSubmenu": "Bottom Buttons",
   "common.tabAreaContextMenu.bottomButtons.profile": "Profile",

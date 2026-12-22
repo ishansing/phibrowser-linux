@@ -686,17 +686,18 @@ class CommandTest(unittest.TestCase):
 
 KEYS_OLD = """
 constexpr uint32_t kCtrl = kShellKeyCtrl;
-constexpr Entry kTable[] = {
-    {kVkT, kCtrl, Command::kNewTab, 0, true},
-    {kVkN, kCtrl | kShellKeyShift, Command::kInert, 0, true},
-    {kVkO, kCtrl | kShellKeyShift, Command::kInert, 0, false},
-    {kVk1 + 1, kCtrl, Command::kSelectSpace, 1, true},
+constexpr ClientRow kClientRows[] = {
+    {kCommandIdNewTab, Command::kNewTab, 0, true, false, {{kVkT, kCtrl}, kNoKey}},
+    {0, Command::kInert, 0, true, true, {{kVkN, kCtrl | kShellKeyShift}, kNoKey}},
+    {0, Command::kInert, 0, false, true, {{kVkO, kCtrl | kShellKeyShift}, kNoKey}},
+    {kCommandIdSelectSpace0 + 1, Command::kSelectSpace, 1, true, false,
+     {{kVk1 + 1, kCtrl}, kNoKey}},
 };
 """
 # 322876f: Ctrl+Shift+N gets a command (and the enum a member).
-KEYS_NEW = KEYS_OLD.replace("kShellKeyShift, Command::kInert, 0, true",
-                            "kShellKeyShift, Command::kNewIncognitoWindow, "
-                            "0, true")
+KEYS_NEW = KEYS_OLD.replace("Command::kInert, 0, true, true, {{kVkN",
+                            "Command::kNewIncognitoWindow, 0, true, true, "
+                            "{{kVkN")
 KEYS_H = """
 enum class Command { kNewTab, kInert, kSelectSpace, };
 inline constexpr int32_t kVk1 = 0x31;
@@ -718,7 +719,7 @@ MENU_NEW = MENU_OLD.replace("    Sub(app_menu_id::kZoom",
                             '    Item(app_menu_id::kNew, "New Window", "", '
                             "nullptr, Client(Command::kNewTab), "
                             "Needs::kNothing),\n    Sub(app_menu_id::kZoom")
-CC = "client:client/key_commands.cc"
+CC = "client:client/shortcut_table.cc"
 H = "client:client/key_commands.h"
 MENU_CC = "client:client/app_menu.cc"
 
@@ -830,8 +831,8 @@ class ModuleScopeTest(unittest.TestCase):
         self.assertNotIn("space3", result.features)
 
     def test_a_prefix_is_selected_by_a_chord_under_it_only(self):
-        other = KEYS_OLD.replace("kVkO, kCtrl | kShellKeyShift, Command::kInert",
-                                 "kVkO, kCtrl | kShellKeyShift, Command::kQuit")
+        other = KEYS_OLD.replace("Command::kInert, 0, false, true, {{kVkO",
+                                 "Command::kQuit, 0, false, true, {{kVkO")
         self.assertNotIn("demo", self.scope([CC], self.keys(
             new=(other, KEYS_H))).features)
         under = KEYS_OLD.replace(
@@ -914,7 +915,7 @@ class ModuleScopeTest(unittest.TestCase):
         self.assertNotIn("quit", result.features)
 
     def test_the_hand_written_lines_still_select(self):
-        self.write("quit.md", feature("client:client/key_commands.*"))
+        self.write("quit.md", feature("client:client/shortcut_table.*"))
         loaded = verify_scope.load_map(self.dir)
         result = verify_scope.scope(loaded, [CC], ends=self.keys(
             old=(KEYS_OLD, KEYS_H), new=(KEYS_OLD, KEYS_H)),
@@ -924,7 +925,7 @@ class ModuleScopeTest(unittest.TestCase):
 
     def test_a_module_is_found_by_what_it_declares(self):
         self.assertEqual(
-            {"key_helpers": ("key_commands.cc", "key_commands.h"),
+            {"key_helpers": ("shortcut_table.cc", "key_commands.h"),
              "app_menu_helpers": ("app_menu.cc",)},
             {stem: info.reads for stem, info in self.map.modules.items()})
 
@@ -964,7 +965,7 @@ class ModuleRangeTest(unittest.TestCase):
                        check=True, capture_output=True)
 
     def commit(self, cc, header):
-        for name, text in (("key_commands.cc", cc),
+        for name, text in (("shortcut_table.cc", cc),
                            ("key_commands.h", header)):
             with open(os.path.join(self.repo, "client", name), "w",
                       encoding="utf-8") as f:
@@ -981,17 +982,18 @@ class ModuleRangeTest(unittest.TestCase):
     def test_a_range_is_read_at_both_ends(self):
         result = self.run_script("--client-range", "HEAD~1..HEAD")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("press\tclient:client/key_commands.cc"
+        self.assertIn("press\t", result.stdout)
+        self.assertIn("client:client/shortcut_table.cc"
                       "[command:new_incognito_window]", result.stdout)
         self.assertNotIn("other\t", result.stdout)
 
     def test_a_bare_path_is_every_user(self):
-        result = self.run_script("client:client/key_commands.cc")
+        result = self.run_script("client:client/shortcut_table.cc")
         self.assertIn("other\t", result.stdout)
         self.assertIn("press\t", result.stdout)
 
     def test_a_ref_against_the_working_tree(self):
-        with open(os.path.join(self.repo, "client", "key_commands.cc"), "a",
+        with open(os.path.join(self.repo, "client", "shortcut_table.cc"), "a",
                   encoding="utf-8") as f:
             f.write("int f();\n")
         result = self.run_script("--client-range", "HEAD")

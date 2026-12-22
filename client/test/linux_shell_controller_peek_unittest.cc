@@ -28,6 +28,7 @@
 #include "client/linux_shell_controller.h"
 #include "client/peek.h"
 #include "client/pinned_tabs.h"
+#include "client/shortcut_table.h"
 #include "client/tab_state.h"
 #include "client/test/fake_command_host.h"
 #include "client/test/fake_overlay_port.h"
@@ -1388,6 +1389,26 @@ TEST_F(PeekPageCommandTest, TheMenusPageRowsActOnTheShownPeek) {
   commands_.calls.clear();
   Choose(shell, "app_task_manager");
   EXPECT_EQ(commands_.calls, (std::vector<std::string>{"exec 100 40006"}));
+}
+
+// A key the user gave a Chromium command runs it in the card as the menu's
+// row does: Find on the shown Peek, View Source of its page; the old Ctrl+U
+// then runs nothing (accelerator_table.cc).
+TEST_F(PeekPageCommandTest, AChromiumCommandsNewKeyActsAsItsMenuRow) {
+  host_.chromium_accelerators =
+      R"([{"command":35002,"vk":85,"ctrl":true,"shift":false,"alt":false,)"
+      R"("reserved":false}])";
+  Shown();
+  controller_.SetShortcutOverrides(
+      {{37000, {ShortcutOverride::Kind::kCustom, {'F', kCtrl | kShift}}},
+       {35002, {ShortcutOverride::Kind::kCustom, {kVkU, kCtrl | kAlt}}}});
+  CardKey('F', kCtrl | kShift);
+  CardKey(kVkU, kCtrl | kAlt);
+  CardKey(kVkU, kCtrl);
+  Run();
+  EXPECT_EQ(commands_.calls, (std::vector<std::string>{
+                                 "exec 900 37000",
+                                 "new_tab 100 'view-source:https://peeked/'"}));
 }
 
 // The Peek closes while the menu is open: the row runs on the

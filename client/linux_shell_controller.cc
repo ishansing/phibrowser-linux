@@ -67,6 +67,7 @@
 #include "client/settings_window.h"
 #include "client/shell_feature_host.h"
 #include "client/shell_json.h"
+#include "client/shortcut_table.h"
 #include "client/sign_in_window_page.h"
 #include "client/space_host.h"
 #include "client/space_menu.h"
@@ -110,10 +111,19 @@ constexpr int32_t kShellHeight = 860;
 constexpr int32_t kSignInWindowWidth = 640;
 constexpr int32_t kSignInWindowHeight = 800;
 
+// The text a host call appends to a sink.
+class StringCollector final : public phi_framework::PhiStringSink {
+ public:
+  void Append(const char* data, size_t length) override {
+    text.append(data, length);
+  }
+  std::string text;
+};
+
 // Chromium's chords for Home, Back and Forward the client's key table does
 // not name (framework chrome/browser/ui/accelerator_table.cc:147: Alt+Home;
 // :238-240: the keyboard's browser keys). Alt+Left and Alt+Right are the
-// table's (key_commands.cc:46-47).
+// table's (shortcut_table.cc).
 bool IsChromiumNavigationChord(int32_t vk, uint32_t modifiers) {
   constexpr int32_t kVkHome = 0x24;
   constexpr int32_t kVkBrowserBack = 0xA6;
@@ -4349,6 +4359,26 @@ void LinuxShellController::PostBrowsersGone() {
   browsers_gone_ = nullptr;
 }
 
+void LinuxShellController::DeclareReservedKeys() {
+  std::vector<phi_framework::PhiShellChord> chords =
+      shortcuts_.ReservedChords();
+  if (extra_) {
+    const std::vector<phi_framework::PhiShellChord> extra = extra_->Chords();
+    chords.insert(chords.end(), extra.begin(), extra.end());
+  }
+  host_->SetReservedKeys(chords.data(), chords.size());
+}
+
+void LinuxShellController::SetShortcutOverrides(
+    const ShortcutOverrides& overrides) {
+  shortcuts_.SetOverrides(overrides);
+  // Every shell takes the new set at once (header rule 21); before the
+  // first declaration OnProfileLoaded sends it.
+  if (reserved_declared_) {
+    DeclareReservedKeys();
+  }
+}
+
 void LinuxShellController::OnProfileLoaded() {
   profile_loaded_ = true;
   if (opened_ || creating_) {
@@ -4361,14 +4391,14 @@ void LinuxShellController::OnProfileLoaded() {
   // is refused by creating_ (a test covers it).
   if (!reserved_declared_) {
     // Before the first shell exists, so before the first key can arrive
-    // (header rule 21).
+    // (header rule 21). Chromium's table is fixed for the process: one read
+    // (shell header rule 67).
+    StringCollector accelerators;
+    host_->GetChromiumAccelerators(&accelerators);
+    shortcuts_.SetChromiumAccelerators(
+        ParseChromiumAccelerators(accelerators.text));
     reserved_declared_ = true;
-    std::vector<phi_framework::PhiShellChord> chords = ReservedChords();
-    if (extra_) {
-      const std::vector<phi_framework::PhiShellChord> extra = extra_->Chords();
-      chords.insert(chords.end(), extra.begin(), extra.end());
-    }
-    host_->SetReservedKeys(chords.data(), chords.size());
+    DeclareReservedKeys();
   }
   if (gate_ && !gate_->CanOpenPhiWindow()) {
     // The onboarding window is the one window now; OpenPhiWindow opens the
@@ -4970,7 +5000,8 @@ void LinuxShellController::OnShellKey(phi_framework::ShellId shell,
     KeyCommand key;
     if (handled) {
       *handled = true;
-      if (MapChord(vk, modifiers, &key) && key.command == Command::kQuit) {
+      if (shortcuts_.MapChord(vk, modifiers, &key) &&
+          key.command == Command::kQuit) {
         if (sign_in || (gate_ && gate_->CanOpenPhiWindow())) {
           HandleAuxiliaryWindowKey(shell, vk, modifiers, handled);
         } else {
@@ -5300,7 +5331,8 @@ void LinuxShellController::OnPageKey(int64_t window_id,
     // Show History.
     KeyCommand key;
     if (off_record_popups_.count(window_id) != 0 &&
-        MapChord(vk, modifiers, &key) && key.command == Command::kShowHistory) {
+        shortcuts_.MapChord(vk, modifiers, &key) &&
+        key.command == Command::kShowHistory) {
       *handled = true;
       // From a later task, as every command (header rule 23).
       PostClosure(0, [this, window_id] {
@@ -5329,7 +5361,7 @@ void LinuxShellController::PeekKey(int64_t peek,
   constexpr int32_t kVkEscape = 0x1B;
   KeyCommand key;
   if ((vk == kVkEscape && modifiers == 0) ||
-      (MapChord(vk, modifiers, &key) &&
+      (shortcuts_.MapChord(vk, modifiers, &key) &&
        (key.command == Command::kCloseTab || key.command == Command::kBack ||
         key.command == Command::kForward))) {
     *handled = true;
@@ -5562,7 +5594,8 @@ void LinuxShellController::HandleKey(phi_framework::ShellId shell,
   }
   Window* window = FindWindow(shell);
   if (window && (quit_confirm_dialog_ != 0 || quit_confirmed_) &&
-      MapChord(vk, modifiers, &key) && key.command == Command::kQuit) {
+      shortcuts_.MapChord(vk, modifiers, &key) &&
+      key.command == Command::kQuit) {
     // The quit chord confirms the quit confirmation (QuitShortcut), also
     // over the dialog that takes every other key below; once its Quit was
     // pressed the quit is posted already and the chord adds nothing.
@@ -5596,7 +5629,9 @@ void LinuxShellController::HandleKey(phi_framework::ShellId shell,
   // Browser; elsewhere it stays Chromium's.
   const bool from_peek = peek_->IsPeek(window_id);
   auto map_key = [&](KeyCommand* out) {
-    if (MapChord(vk, modifiers, out)) {
+    // A moved View Source or Clear Browsing Data leaves its old key to the
+    // table (taken, nothing runs).
+    if (shortcuts_.MapChord(vk, modifiers, out)) {
       return true;
     }
     if (!from_peek && !reader_view_->IsPanel(window_id)) {
@@ -5785,7 +5820,7 @@ void LinuxShellController::HandleAuxiliaryWindowKey(
     uint32_t modifiers,
     bool* handled) {
   KeyCommand key;
-  if (!handled || !MapChord(vk, modifiers, &key)) {
+  if (!handled || !shortcuts_.MapChord(vk, modifiers, &key)) {
     return;  // Not a shortcut: the page's (Escape included: the page closes).
   }
   // Every shortcut is taken; most do nothing in this window. What runs, runs
@@ -6889,6 +6924,32 @@ void LinuxShellController::RunKey(const KeyCommand& key,
         commands_->GoForward(target);
       }
       break;
+    case Command::kChromiumCommand: {
+      // Mac's tab commands do nothing in placeholder mode
+      // (AppController+Menu.swift:3580-3612; its client commands are rows of
+      // the table); Chromium's own command state answers the others.
+      constexpr int kPlaceholderDisabled[] = {
+          33007, 33009,         // Reload bypassing / clearing the cache.
+          35002, 35003, 35004,  // View source, print, save page.
+          37000, 37001, 37002,  // Find, next, previous.
+          38001, 38002, 38003,  // Zoom in, normal, out.
+          40005, 40007, 40023,  // DevTools console, devices, inspect.
+      };
+      if (placeholder &&
+          std::find(std::begin(kPlaceholderDisabled),
+                    std::end(kPlaceholderDisabled),
+                    key.chromium_id) != std::end(kPlaceholderDisabled)) {
+        break;
+      }
+      // As the app menu's row of the command runs it: a page command acts
+      // on the shown Peek or the focused tab's reader page.
+      MenuCommand run;
+      run.kind = MenuCommand::Kind::kChromium;
+      run.idc = key.chromium_id;
+      run.browser = target;
+      RunMenuCommand(shell, run);
+      break;
+    }
     default:
       break;
   }

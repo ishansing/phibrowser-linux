@@ -2,16 +2,27 @@
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
 #include "client/key_commands.h"
+#include "client/shortcut_table.h"
 
 #include <cstdint>
 #include <set>
 #include <utility>
+#include <vector>
 
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
 #include "gtest/gtest.h"
 
 namespace phi_client {
 namespace {
+
+// The default table (no override, no row of Chromium's).
+bool MapChord(int32_t vk, uint32_t modifiers, KeyCommand* out) {
+  return ShortcutTable().MapChord(vk, modifiers, out);
+}
+
+std::vector<phi_framework::PhiShellChord> ReservedChords() {
+  return ShortcutTable().ReservedChords();
+}
 
 using phi_framework::kShellKeyAlt;
 using phi_framework::kShellKeyCtrl;

@@ -142,7 +142,7 @@ No other helper is changed.
   when the extension stays silent; the `saveArticle`
   sentence says which images are inlined on Linux. "The same text the user
   sees when they press Ctrl+Alt+R" is kept:
-  Linux has that chord (`client/key_commands.cc`).
+  Linux has that chord (`client/shortcut_table.cc`).
 
 ## `references/observation.md`
 

@@ -25,6 +25,7 @@
 #include "client/profile_list.h"
 #include "client/settings_window.h"
 #include "client/shell_json.h"
+#include "client/shortcut_table.h"
 #include "client/space_model.h"
 #include "client/store/sync_pane_source.h"
 #include "client/test/fake_command_host.h"
@@ -318,6 +319,18 @@ TEST_F(SettingsControllerTest, BrowserShortcutsDoNothingInTheSettingsWindow) {
        {int32_t{'T'}, int32_t{'N'}, int32_t{'1'}, int32_t{'L'}, int32_t{'R'}}) {
     EXPECT_TRUE(ShellKey(settings, 0, vk, kC)) << vk;
   }
+  host_.RunTasks();
+  EXPECT_TRUE(commands_.calls.empty());
+  EXPECT_EQ(settings_.shell(), settings);
+}
+
+// A Chromium command on a key of the user's is taken and runs nothing in
+// the settings window, as the browser's other shortcuts.
+TEST_F(SettingsControllerTest, AChromiumCommandsNewKeyRunsNothingHere) {
+  const ShellId settings = SettingsUp(OpenWithInstance());
+  controller_.SetShortcutOverrides(
+      {{37000, {ShortcutOverride::Kind::kCustom, {'F', kC | kShellKeyShift}}}});
+  EXPECT_TRUE(ShellKey(settings, 0, 'F', kC | kShellKeyShift));
   host_.RunTasks();
   EXPECT_TRUE(commands_.calls.empty());
   EXPECT_EQ(settings_.shell(), settings);

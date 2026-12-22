@@ -144,6 +144,10 @@ bool AgentLockAllows(Command command) {
     // Mac swallows it (CommandDispatcher.swift:139-140; not in
     // agentLockAllowedCommands, :58-60).
     case Command::kToggleBalancedLayout:
+    // Every other browser command is swallowed, Chromium's too (Mac
+    // CommandDispatcher.swift:461-467).
+    case Command::kCopyUrl:
+    case Command::kChromiumCommand:
       return false;
   }
   return false;

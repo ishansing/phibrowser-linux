@@ -5,17 +5,13 @@
 #define CLIENT_KEY_COMMANDS_H_
 
 #include <cstdint>
-#include <vector>
-
-#include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
 
 namespace phi_client {
 
-// The user's shortcut table (Mac
-// Shortcuts.swift:616-755 with Cmd replaced by Ctrl, Windows
-// phi_keyboard_accelerators.cc / phi_preferences.cc for the rest). The
-// mapping is the client's; the framework only delivers chords (shell ABI 4,
-// rules 21-22). This module is pure: no framework call, no state.
+// The commands a key can run and the key codes of the client's default
+// keys. Which key runs which command is the shortcut table's
+// (shortcut_table.h); the framework only delivers chords (shell ABI 4, rules
+// 21-22).
 
 enum class Command {
   kNewTab,
@@ -60,11 +56,19 @@ enum class Command {
   // Ctrl+S, Mac's PHI_TOGGLE_SIDEBAR (Shortcuts.swift:706): hides or
   // shows the sidebar of a Balanced Phi window.
   kToggleSidebar,
+  // Mac's PHI_COPY_URL: a row of the shortcut table with no default key.
+  // Running it from a key is not built yet: a key given to it is taken and
+  // nothing runs.
+  kCopyUrl,
+  // A Chromium command the user gave a key of its own
+  // (KeyCommand::chromium_id says which): run with ExecuteChromiumCommand.
+  kChromiumCommand,
 };
 
 struct KeyCommand {
   Command command;
-  int space_index;  // Only for kSelectSpace, else 0.
+  int space_index;      // Only for kSelectSpace, else 0.
+  int chromium_id = 0;  // Only for kChromiumCommand: its IDC_ number.
 };
 
 // Windows virtual key codes (ui::KeyboardCode), the `vk` of both key
@@ -95,23 +99,6 @@ inline constexpr int32_t kVkF11 = 0x7A;
 inline constexpr int32_t kVkF12 = 0x7B;
 inline constexpr int32_t kVkOemComma = 0xBC;
 inline constexpr int32_t kVkOem5 = 0xDC;  // The backslash key.
-
-// Maps a chord (`modifiers` are kShellKey* bits; the set must match exactly)
-// to its command. False when the chord is not in the table.
-bool MapChord(int32_t vk, uint32_t modifiers, KeyCommand* out);
-
-// The chords a page must not be able to take, to declare with
-// SetReservedKeys: new tab, new window, reopen closed tab, close tab, close
-// window, quit, the inert Ctrl+Shift+N, new Incognito Space, Space 1-9,
-// previous/next Space
-// (the Windows client's IsReservedCommand,
-// phi_keyboard_accelerators.cc:156-170), and the four tab-switching chords:
-// Chromium reserves IDC_SELECT_NEXT_TAB and IDC_SELECT_PREVIOUS_TAB too
-// (kReservedCommandIds, accelerator_table.cc:364-365, read by
-// BrowserCommandController::IsReservedCommandOrKey,
-// browser_command_controller.cc:512,:570) and the Windows list lacks them, so
-// this is a documented choice: otherwise a web page could swallow them.
-std::vector<phi_framework::PhiShellChord> ReservedChords();
 
 }  // namespace phi_client
 

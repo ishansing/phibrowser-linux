@@ -22,12 +22,18 @@
 #include "client/overlay_content.h"
 #include "client/profile_list.h"
 #include "client/recent_history.h"
+#include "client/shortcut_table.h"
 #include "client/space_model.h"
 #include "client/test/fake_command_host.h"
 #include "gtest/gtest.h"
 
 namespace phi_client {
 namespace {
+
+// The default table (no override, no row of Chromium's).
+bool MapChord(int32_t vk, uint32_t modifiers, KeyCommand* out) {
+  return ShortcutTable().MapChord(vk, modifiers, out);
+}
 
 // Chromium command ids, written out from chrome/app/chrome_command_ids.h.
 constexpr int kPrint = 35003;
@@ -252,7 +258,7 @@ TEST(AppMenuTest, SidebarToggleRowFollowsLayoutModeAndIsEnabledInBoth) {
 }
 
 // Reader View: Mac's words and chord (AppController+Menu.
-// swift:468-471, Ctrl for Cmd as key_commands.cc), Windows' place after Find
+// swift:468-471, Ctrl for Cmd as shortcut_table.cc), Windows' place after Find
 // (phi_app_menu.cc:250-252); it runs what Ctrl+Alt+R runs.
 TEST(AppMenuTest, ToggleReaderViewFollowsFindAndRunsTheShortcutsCommand) {
   FakeCommandHost host;
@@ -634,7 +640,7 @@ TEST(AppMenuTest, IdsAreUniqueAndNonEmpty) {
   }
 }
 
-// A client command's label is the chord of key_commands.cc; the
+// A client command's label is the default chord of shortcut_table.cc; the
 // Chromium ones are Chromium's own accelerators (a probe pressed each).
 TEST(AppMenuTest, ShortcutLabelsMatchTheKeyTable) {
   FakeCommandHost host;
@@ -1085,7 +1091,7 @@ TEST(AppMenuSpacesTest, SeveralSpaces) {
   EXPECT_TRUE(FindByLabel(rows, "Delete Space\xE2\x80\xA6")->enabled);
   EXPECT_TRUE(FindByLabel(rows, "Next Space")->enabled);
   EXPECT_TRUE(FindByLabel(rows, "Previous Space")->enabled);
-  // The chords of key_commands.cc.
+  // The default chords of shortcut_table.cc.
   EXPECT_EQ("Ctrl+Alt+Right", FindByLabel(rows, "Next Space")->shortcut);
   EXPECT_EQ("Ctrl+Alt+Left", FindByLabel(rows, "Previous Space")->shortcut);
 }

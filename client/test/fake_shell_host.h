@@ -624,9 +624,16 @@ class FakeShellHost : public phi_framework::PhiLinuxShellHost {
   // The {shell, left, duration_ms} of SetShellContentCover, in order.
   std::vector<std::array<int64_t, 3>> content_covers;
   int metrics_reads = 0;
-  // Header rules 67 and 68: nothing in the client calls them yet, so they
-  // record nothing.
-  void GetChromiumAccelerators(phi_framework::PhiStringSink*) override {}
+  // Header rule 67: appends `chromium_accelerators` (empty: no row) and
+  // counts the reads. Rule 68 records nothing.
+  void GetChromiumAccelerators(phi_framework::PhiStringSink* json) override {
+    ++accelerator_reads;
+    if (json) {
+      json->Append(chromium_accelerators.data(), chromium_accelerators.size());
+    }
+  }
+  std::string chromium_accelerators;
+  int accelerator_reads = 0;
   void MovePinnedExtension(int64_t, const char*, int32_t) override {}
   bool PostToOverlay(phi_framework::ShellId shell,
                      const char* json_utf8) override {

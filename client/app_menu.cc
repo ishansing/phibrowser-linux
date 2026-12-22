@@ -41,8 +41,8 @@ constexpr int kIdcZoomMinus = 38003;
 constexpr int kIdcTaskManager = 40006;
 constexpr int kIdcShowHistory = 40010;
 
-// The shortcut labels of the client commands are the chords of
-// key_commands.cc; Chromium's rows show Chromium's own accelerators
+// The shortcut labels of the client commands are the default chords of
+// shortcut_table.cc; Chromium's rows show Chromium's own accelerators
 // (accelerator_table.cc).
 enum class Needs {
   kNothing,  // always enabled
@@ -497,7 +497,7 @@ std::vector<MenuItem> SpacesRows(const SpacesMenuState& state) {
       i18n::T("app.activeSpaceContextMenu.deleteSpaceAction"),
       StoredSpaceCount(state.spaces) > 1 || IsAgentSpaceId(state.current)));
   rows.push_back(Divider());
-  // The chords of key_commands.cc.
+  // The default chords of shortcut_table.cc.
   rows.push_back(CommandRow(app_menu_id::kNextSpace,
                             i18n::T("app.spacesMenu.nextSpace"), several,
                             "Ctrl+Alt+Right"));

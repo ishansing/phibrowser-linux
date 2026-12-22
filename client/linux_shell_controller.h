@@ -66,6 +66,7 @@
 #include "client/session_restore/session_restore.h"
 #include "client/shell_feature_host.h"
 #include "client/shell_json.h"
+#include "client/shortcut_table.h"
 #include "client/space_host.h"
 #include "client/space_icon_picker_ui.h"
 #include "client/space_model.h"
@@ -1058,6 +1059,11 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
                          uint32_t modifiers) = 0;
   };
   void SetExtraShortcuts(ExtraShortcuts* extra) { extra_ = extra; }
+
+  // The user's shortcut overrides (shortcut_table.h), all of them: every key
+  // press is answered from the defaults, these and Chromium's own table from
+  // now on, and the reserved keys are declared again when they were already.
+  void SetShortcutOverrides(const ShortcutOverrides& overrides);
 
  private:
   // AgentUrlRuleHost: the editor's store and push, and the
@@ -2356,8 +2362,15 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
   // Profile id -> display name, from SetProfiles.
   std::map<std::string, std::string> profile_names_;
   AccessGate* gate_ = nullptr;
-  // SetReservedKeys was called (once, before the first shell is created).
+  // SetReservedKeys was called (first before the first shell is created,
+  // again whenever the table changes).
   bool reserved_declared_ = false;
+  // The keys: the defaults, the overrides and Chromium's table, read from
+  // the host once before the first declaration.
+  ShortcutTable shortcuts_;
+  // Sends the reserved chords of `shortcuts_` and the extra shortcuts, the
+  // whole set (each call replaces it).
+  void DeclareReservedKeys();
   CommandHost* commands_ = nullptr;
   std::vector<RecordedCommand> recorded_;
   bool creating_ = false;

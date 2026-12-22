@@ -11,6 +11,7 @@
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
 #include "client/key_commands.h"
 #include "client/linux_shell_controller.h"
+#include "client/shortcut_table.h"
 #include "client/test/fake_command_host.h"
 #include "client/test/fake_shell_host.h"
 #include "client/test/framework_driver.h"
@@ -90,7 +91,7 @@ TEST_F(KeyHandlingTest, ReservedKeysAreDeclaredBeforeTheFirstShellExists) {
   host_.on_create = [&] { declared_at_create = host_.reserved.size(); };
   controller_.OnProfileLoaded();
   controller_.OnProfileLoaded();
-  EXPECT_EQ(ReservedChords().size(), declared_at_create);
+  EXPECT_EQ(ShortcutTable().ReservedChords().size(), declared_at_create);
   EXPECT_EQ(1, host_.reserved_calls);
   std::set<std::pair<int32_t, uint32_t>> got;
   for (const auto& chord : host_.reserved) {
@@ -466,6 +467,156 @@ TEST_F(KeyHandlingTest, CtrlLWhilePageIsNotReadyIsDroppedHarmlessly) {
   EXPECT_TRUE(ShellKey(shell, 100, 'L', kC));
   host_.RunTasks();  // The host drops the post; nothing is retried.
   EXPECT_TRUE(host_.posts.empty());
+}
+
+// Rows of Chromium's Linux table (accelerator_table.cc :60, :114, :153,
+// :76, :63) as the shell interface exports them (rule 67).
+constexpr char kChromiumRows[] =
+    R"([{"command":34015,"vk":87,"ctrl":true,"shift":false,"alt":false,)"
+    R"("reserved":true},)"
+    R"({"command":34015,"vk":115,"ctrl":true,"shift":false,"alt":false,)"
+    R"("reserved":true},)"
+    R"({"command":40010,"vk":72,"ctrl":true,"shift":false,"alt":false,)"
+    R"("reserved":false},)"
+    R"({"command":35004,"vk":83,"ctrl":true,"shift":false,"alt":false,)"
+    R"("reserved":false},)"
+    R"({"command":37000,"vk":70,"ctrl":true,"shift":false,"alt":false,)"
+    R"("reserved":false}])";
+
+ShortcutOverride CustomKey(int32_t vk, uint32_t mods) {
+  return {ShortcutOverride::Kind::kCustom, {vk, mods}};
+}
+
+std::set<std::pair<int32_t, uint32_t>> DeclaredBy(const FakeShellHost& host) {
+  std::set<std::pair<int32_t, uint32_t>> got;
+  for (const auto& chord : host.reserved) {
+    got.insert({chord.vk, chord.modifiers});
+  }
+  return got;
+}
+
+// The whole set is sent again when the table changes; Chromium's
+// table is read once.
+TEST_F(KeyHandlingTest, AnOverrideDeclaresTheReservedKeysAgain) {
+  host_.chromium_accelerators = kChromiumRows;
+  OpenWithInstance();
+  ASSERT_EQ(1, host_.reserved_calls);
+  EXPECT_EQ(25u, DeclaredBy(host_).size());
+  controller_.SetShortcutOverrides(
+      {{kCommandIdCloseTab, CustomKey('W', kC | kA)}});
+  EXPECT_EQ(2, host_.reserved_calls);
+  auto got = DeclaredBy(host_);
+  EXPECT_EQ(27u, got.size());
+  EXPECT_EQ(1u, got.count({'W', kC}));       // Dead.
+  EXPECT_EQ(1u, got.count({0x73, kC}));      // Ctrl+F4, dead.
+  EXPECT_EQ(1u, got.count({'W', kC | kA}));  // Close Tab's new key.
+  controller_.SetShortcutOverrides({});
+  EXPECT_EQ(3, host_.reserved_calls);
+  got = DeclaredBy(host_);
+  EXPECT_EQ(25u, got.size());
+  EXPECT_EQ(0u, got.count({0x73, kC}));
+  EXPECT_EQ(1, host_.accelerator_reads);
+}
+
+// The extra shortcuts are in every declaration, the ones sent again too
+// (each call replaces the whole set).
+TEST_F(KeyHandlingTest, TheExtraShortcutsAreDeclaredAgainWithTheTable) {
+  class Extra final : public LinuxShellController::ExtraShortcuts {
+   public:
+    std::vector<phi_framework::PhiShellChord> Chords() override {
+      return {{'K', kC | kA}};
+    }
+    void OnChord(ShellId, int32_t, uint32_t) override {}
+  } extra;
+  controller_.SetExtraShortcuts(&extra);
+  OpenWithInstance();
+  EXPECT_EQ(1u, DeclaredBy(host_).count({'K', kC | kA}));
+  controller_.SetShortcutOverrides(
+      {{kCommandIdCloseTab, CustomKey('W', kC | kA)}});
+  ASSERT_EQ(2, host_.reserved_calls);
+  EXPECT_EQ(1u, DeclaredBy(host_).count({'K', kC | kA}));
+  EXPECT_EQ(1u, DeclaredBy(host_).count({'W', kC | kA}));
+  controller_.SetExtraShortcuts(nullptr);
+}
+
+// Before the profile loads nothing is declared; the first declaration
+// holds the overrides.
+TEST_F(KeyHandlingTest, AnEarlyOverrideIsInTheFirstDeclaration) {
+  host_.chromium_accelerators = kChromiumRows;
+  controller_.SetShortcutOverrides(
+      {{kCommandIdCloseTab, CustomKey('W', kC | kA)}});
+  EXPECT_EQ(0, host_.reserved_calls);
+  Open();
+  EXPECT_EQ(1, host_.reserved_calls);
+  EXPECT_EQ(1u, DeclaredBy(host_).count({0x73, kC}));
+}
+
+// A dead key is taken and runs nothing; the new key runs.
+TEST_F(KeyHandlingTest, ADeadKeyIsTakenAndRunsNothing) {
+  host_.chromium_accelerators = kChromiumRows;
+  const ShellId shell = OpenWithInstance();
+  controller_.SetShortcutOverrides(
+      {{kCommandIdCloseTab, CustomKey('W', kC | kA)}});
+  EXPECT_TRUE(ShellKey(shell, 100, 'W', kC));
+  EXPECT_TRUE(ShellKey(shell, 100, 0x73, kC));
+  host_.RunTasks();
+  EXPECT_TRUE(commands_.calls.empty());
+  EXPECT_TRUE(ShellKey(shell, 100, 'W', kC | kA));
+  host_.RunTasks();
+  EXPECT_EQ(std::vector<std::string>{"exec 100 34015"}, commands_.calls);
+}
+
+// An old key the page left is taken when Chromium binds the moved
+// command to it (no History tab), and left to Chromium otherwise (Save
+// Page on Ctrl+S).
+TEST_F(KeyHandlingTest, AnOldPageFirstKeyIsTakenOnlyForTheMovedCommand) {
+  host_.chromium_accelerators = kChromiumRows;
+  OpenWithInstance();
+  controller_.SetShortcutOverrides(
+      {{kCommandIdShowHistory, CustomKey('H', kC | kA)},
+       {kCommandIdToggleSidebar, CustomKey('S', kC | kA)}});
+  EXPECT_EQ(0u, DeclaredBy(host_).count({'H', kC}));
+  EXPECT_TRUE(PageKey(100, 'H', kC));
+  EXPECT_FALSE(PageKey(100, 'S', kC));
+  host_.RunTasks();
+  EXPECT_TRUE(commands_.calls.empty());
+}
+
+// In placeholder mode a Chromium page command given a key runs nothing, as
+// Mac disables its tab commands there (AppController+Menu.swift:3580-3612);
+// another Chromium command is Chromium's to allow.
+TEST_F(KeyHandlingTest, AChromiumPageCommandRunsNothingInPlaceholderMode) {
+  host_.chromium_accelerators = kChromiumRows;
+  const ShellId shell = OpenWithInstance();
+  controller_.SetShortcutOverrides(
+      {{37000, CustomKey('F', kC | kS)}, {40011, CustomKey('B', kC | kA)}});
+  controller_.OnPlaceholderModeChanged(100, true);
+  EXPECT_TRUE(ShellKey(shell, 100, 'F', kC | kS));
+  host_.RunTasks();
+  EXPECT_TRUE(commands_.calls.empty());
+  EXPECT_TRUE(ShellKey(shell, 100, 'B', kC | kA));
+  host_.RunTasks();
+  EXPECT_EQ(std::vector<std::string>{"exec 100 40011"}, commands_.calls);
+}
+
+// A Chromium command on a key of its own runs on the presented
+// instance, from the page and from the sidebar; its old key runs nothing.
+TEST_F(KeyHandlingTest, AChromiumCommandRunsOnItsNewKey) {
+  host_.chromium_accelerators = kChromiumRows;
+  const ShellId shell = OpenWithInstance();
+  controller_.SetShortcutOverrides({{37000, CustomKey('F', kC | kS)}});
+  EXPECT_TRUE(PageKey(100, 'F', kC | kS));
+  EXPECT_TRUE(commands_.calls.empty()) << "ran inside the callback";
+  host_.RunTasks();
+  EXPECT_EQ(std::vector<std::string>{"exec 100 37000"}, commands_.calls);
+  commands_.calls.clear();
+  EXPECT_TRUE(ShellKey(shell, 100, 'F', kC | kS));
+  host_.RunTasks();
+  EXPECT_EQ(std::vector<std::string>{"exec 100 37000"}, commands_.calls);
+  commands_.calls.clear();
+  EXPECT_TRUE(PageKey(100, 'F', kC));
+  host_.RunTasks();
+  EXPECT_TRUE(commands_.calls.empty());
 }
 
 }  // namespace

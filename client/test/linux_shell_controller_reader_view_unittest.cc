@@ -22,6 +22,7 @@
 #include "client/key_commands.h"
 #include "client/linux_shell_controller.h"
 #include "client/reader_channel.h"
+#include "client/shortcut_table.h"
 #include "client/tab_state.h"
 #include "client/test/fake_command_host.h"
 #include "client/test/fake_overlay_port.h"
@@ -830,6 +831,27 @@ TEST_F(ReaderViewControllerTest, TheAddressPanelsEscapeGivesTheReaderKeys) {
 TEST_F(ReaderViewControllerTest, CtrlUInTheReaderActsOnTheOrigin) {
   Start();
   OpenReader();
+  EXPECT_TRUE(PanelPageKey(kVkU, /*ctrl=*/true, false, false));
+  EXPECT_EQ(Calls("exec 100 35002"), 1u);
+  EXPECT_EQ(Calls("exec 900 35002"), 0u);
+}
+
+// Once the user gave View Source a key of its own (Chromium's row,
+// accelerator_table.cc), that key views the origin's source from the reader
+// and Ctrl+U runs nothing there.
+TEST_F(ReaderViewControllerTest, AMovedViewSourceKeyActsOnTheOrigin) {
+  host_.chromium_accelerators =
+      R"([{"command":35002,"vk":85,"ctrl":true,"shift":false,"alt":false,)"
+      R"("reserved":false}])";
+  Start();
+  OpenReader();
+  controller_.SetShortcutOverrides(
+      {{35002,
+        {ShortcutOverride::Kind::kCustom,
+         {kVkU, phi_framework::kShellKeyCtrl | phi_framework::kShellKeyAlt}}}});
+  EXPECT_TRUE(PanelPageKey(kVkU, /*ctrl=*/true, false, /*alt=*/true));
+  EXPECT_EQ(Calls("exec 100 35002"), 1u);
+  EXPECT_EQ(Calls("exec 900 35002"), 0u);
   EXPECT_TRUE(PanelPageKey(kVkU, /*ctrl=*/true, false, false));
   EXPECT_EQ(Calls("exec 100 35002"), 1u);
   EXPECT_EQ(Calls("exec 900 35002"), 0u);

@@ -80,6 +80,7 @@
 #include "client/skill_installer.h"
 #include "client/space_model.h"
 #include "client/store/core_space_source.h"
+#include "client/store/custom_shortcuts_file.h"
 #include "client/store/data_core/account_sync.h"
 #include "client/store/data_core_host.h"
 #include "client/store/global_preferences_file.h"
@@ -2114,6 +2115,16 @@ void ClientDelegate::OpenDataAccount(const std::string& account_id) {
                      ? "unreadable, left as it is"
                      : "failed");
   }
+  // The account's custom shortcuts (Mac Account.swift:158 reloads them in the
+  // account setter). A file that cannot be used hands the shell nothing of
+  // the previous account; the file itself is not touched.
+  if (!custom_shortcuts_.Reload(CustomShortcutsPath(user_data_dir_, wanted))) {
+    std::fprintf(stderr,
+                 "[PhiClient] custom shortcuts could not be loaded (%s); the "
+                 "default keys apply and the file is left as it is\n",
+                 custom_shortcuts_.load_error().c_str());
+  }
+  shell_->SetShortcutOverrides(custom_shortcuts_.overrides());
   data_account_ = wanted;
   store_open_ = true;
   StoreChangedForArchives();

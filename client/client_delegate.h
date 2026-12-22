@@ -31,6 +31,7 @@
 #include "client/reader_image_inliner.h"
 #include "client/shell_json.h"
 #include "client/space_host.h"
+#include "client/store/custom_shortcuts_file.h"
 #include "client/sync_gate.h"
 
 namespace phi_client {
@@ -554,6 +555,9 @@ class ClientDelegate : public phi_framework::PhiFrameworkDelegate,
   // opened and closed with `space_source_`; closed when its file cannot be
   // used.
   std::unique_ptr<TabArchiveStore> archive_;
+  // The open data account's custom shortcuts, read when the account opens
+  // and handed to the shell.
+  CustomShortcutsFile custom_shortcuts_;
   // The time a change of its setting is stored with; the system's when
   // unset (SetWallClockForTest).
   std::function<int64_t()> wall_clock_;

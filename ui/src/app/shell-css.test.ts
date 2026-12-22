@@ -684,6 +684,44 @@ describe('the split row separator', () => {
   });
 });
 
+// A split pane's close button stays inside its pane beside its favicon
+// (Mac SidebarCellViews.swift:1252-1267): it gives up its 2px inset, then its
+// width, and the title collapses before it moves (:1276-1281). The page tests
+// have no layout: they pin the declarations that make it so.
+describe('a split segment close button', () => {
+  it('narrows inside its segment, beside its favicon (Mac SidebarCellViews.swift:1252-1267)', () => {
+    const segment = rule('.split-segment');
+    expect(segment).toContain('container-type: inline-size');
+    const close = rule('.split-close');
+    expect(close).toContain('position: absolute');
+    expect(close).toContain('width: 0');
+    // No flex gap is left between the favicon and the button, and the
+    // segment's right edge bounds it.
+    expect(close).not.toContain('margin-left');
+    const shown = rule(
+      '.split-row:hover .split-close,\n.split-row:has(.split-close:focus-visible) .split-close',
+    );
+    expect(shown).toContain('width: var(--split-close-width)');
+    expect(shown).toContain('right: var(--split-close-inset)');
+    expect(segment).toMatch(/--split-close-width: clamp\(0px, [^;]*24px\)/);
+    expect(segment).toMatch(/--split-close-inset: clamp\(0px, [^;]*2px\)/);
+  });
+
+  it('shows under the pointer or when one has the keyboard, not while the row merely holds it', () => {
+    expect(css).not.toContain('.split-row:focus-within');
+    expect(css).toContain('.split-row:has(.split-close:focus-visible)');
+  });
+
+  it('is reserved from the title only while it shows, and the title collapses first', () => {
+    const title = rule(
+      '.split-row:hover .split-segment .tab-title,\n.split-row:has(.split-close:focus-visible) .split-segment .tab-title',
+    );
+    expect(title).toContain(
+      'margin-right: calc(var(--split-close-inset) + var(--split-close-width)',
+    );
+  });
+});
+
 // The Not secure chip keeps its label only while 120 px
 // stay for the address beside it (Windows phi_shell_window.cc:7609-7616,
 // `right + Scaled(120) > field.right`); the chip's own measures are Windows'

@@ -2546,7 +2546,7 @@ body {
 
 /*
  * A split view as one row, one segment per pane of equal width (Mac
- * SidebarSplitCellView, SidebarCellViews.swift:540-622): the row is a tab row's
+ * SidebarSplitCellView, SidebarCellViews.swift:674): the row is a tab row's
  * pill (selected when any pane is the active tab, :1503-1517); the segments sit
  * 2px in from it and 2px apart (segmentSpacing :560), a 1x16 seam in each gap
  * (:1036-1044, ThemedColor.separator); the first favicon at a tab row's 6px
@@ -2591,6 +2591,17 @@ body {
   gap: 8px;
   padding: 0 4px;
   border-radius: 6px;
+
+  /*
+   * What a pane has left of its width beyond its favicon's right edge (the
+   * content box is the pane less its two paddings, the favicon ends 4px before
+   * its right end) bounds the close button: it gives up its inset, then its
+   * width (Mac SidebarCellViews.swift:1252-1267).
+   */
+  --split-close-width: clamp(0px, 100cqw - 12px, 24px);
+  --split-close-inset: clamp(0px, 100cqw - 36px, 2px);
+
+  container-type: inline-size;
 }
 
 .split-segment + .split-segment {
@@ -2613,22 +2624,34 @@ body {
 }
 
 /*
- * The segments' close buttons. They take room only while the pointer is
- * on the row (Mac updateHoverChrome, SidebarCellViews.swift:1210-1221), so a
- * segment's title keeps the whole width otherwise; also while the keyboard is
- * in the row, and collapsed rather than hidden, so that Tab reaches them.
+ * The segments' close buttons. They take room only while the pointer is on the
+ * row (Mac updateHoverChrome, SidebarCellViews.swift:1539-1547) or while a
+ * button has the keyboard (as .tab-close), so a segment's title keeps the
+ * whole width otherwise; collapsed rather than hidden, so that Tab reaches
+ * them. A button sits at its segment's right edge, out of the flex flow: no
+ * fixed gap lies between it and the favicon, and it never leaves its pane
+ * (Mac :1252-1267). The title stops 5px short of it and collapses first
+ * (:1269-1283).
  */
 .split-close {
+  position: absolute;
+  top: 50%;
+  right: 0;
   width: 0;
-  margin-left: -8px;
   overflow: hidden;
+  translate: 0 -50%;
 }
 
 .split-row:hover .split-close,
-.split-row:focus-within .split-close {
-  width: 24px;
-  margin-left: -4px;
+.split-row:has(.split-close:focus-visible) .split-close {
+  right: var(--split-close-inset);
+  width: var(--split-close-width);
   opacity: 1;
+}
+
+.split-row:hover .split-segment .tab-title,
+.split-row:has(.split-close:focus-visible) .split-segment .tab-title {
+  margin-right: calc(var(--split-close-inset) + var(--split-close-width) + 1px);
 }
 
 /* The header's close button shows on hover or when the header has the keyboard (as .tab-close). */

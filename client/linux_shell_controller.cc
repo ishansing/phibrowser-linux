@@ -8548,6 +8548,47 @@ bool IsPinOrBookmarkRequest(PageActionKind kind) {
   }
 }
 
+// A tab row dropped in the list (tab_move): `tab` goes before `before`, or,
+// when `before` is 0, after the last listed tab outside it (Mac: before the
+// next tab, else after the previous one, BrowserState.swift:8175-8193).
+// Only an ungrouped tab in no split moves this way, and never into a group:
+// a drag joins, leaves and breaks no group and no split (the page offers no
+// such drag).
+void MoveDraggedTab(TabBackend* backend,
+                    int64_t window,
+                    const std::vector<TabItem>& items,
+                    int32_t tab,
+                    int32_t before) {
+  const auto index_of = [&items](int32_t id) {
+    return std::ranges::find(items, id, &TabItem::id) - items.begin();
+  };
+  const auto moving = static_cast<size_t>(index_of(tab));
+  if (moving == items.size() || !items[moving].group_id.empty() ||
+      !items[moving].split_id.empty()) {
+    return;
+  }
+  if (before == 0) {
+    const auto last = std::ranges::find_if(
+        items.rbegin(), items.rend(),
+        [tab](const TabItem& item) { return item.id != tab; });
+    if (last != items.rend()) {
+      backend->MoveTabAfter(window, tab, last->id, "");
+    }
+    return;
+  }
+  const auto anchor = static_cast<size_t>(index_of(before));
+  if (anchor == items.size() || anchor == moving) {
+    return;
+  }
+  // Before a group's first tab is before the group; any other member is
+  // inside it.
+  const std::string& group = items[anchor].group_id;
+  if (!group.empty() && anchor > 0 && items[anchor - 1].group_id == group) {
+    return;
+  }
+  backend->MoveTabBefore(window, tab, before);
+}
+
 }  // namespace
 
 void LinuxShellController::HandleAction(phi_framework::ShellId shell,
@@ -8838,6 +8879,10 @@ void LinuxShellController::HandleAction(phi_framework::ShellId shell,
       break;
     case PageActionKind::kTabRemoveFromSplit:
       TakePaneOutOfSplit(instance, action.id);
+      break;
+    case PageActionKind::kTabMove:
+      MoveDraggedTab(tab_backend_, instance, window->tabs.state().items,
+                     action.id, action.before);
       break;
     case PageActionKind::kTabNew:
     case PageActionKind::kTabReopen:

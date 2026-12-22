@@ -1011,6 +1011,35 @@ TEST_F(PageActionTest, SetMutedNeedsABooleanAndAnId) {
   ExpectRejected(R"({"v":1,"type":"tab_set_muted","id":1,"muted":null})");
 }
 
+// A drag of a tab row in the list: the tab and the tab it is to stand
+// before, 0 for after the last one (protocol/README.md, "Slices tabs and
+// nav").
+TEST_F(PageActionTest, TabMoveCarriesTheTabAndTheOneItGoesBefore) {
+  ASSERT_TRUE(Parse(R"({"v":1,"type":"tab_move","id":101,"before":102})"));
+  EXPECT_EQ(PageActionKind::kTabMove, action_.kind);
+  EXPECT_EQ(101, action_.id);
+  EXPECT_EQ(102, action_.before);
+  ASSERT_TRUE(Parse(R"({"v":1,"type":"tab_move","id":101,"before":0})"));
+  EXPECT_EQ(0, action_.before);
+}
+
+TEST_F(PageActionTest, TabMoveNeedsAPlainNonNegativeBefore) {
+  ExpectRejected(R"({"v":1,"type":"tab_move","id":101})");
+  ExpectRejected(R"({"v":1,"type":"tab_move","before":102})");
+  ExpectRejected(R"({"v":1,"type":"tab_move","id":101,"before":-1})");
+  ExpectRejected(R"({"v":1,"type":"tab_move","id":101,"before":1.5})");
+  ExpectRejected(R"({"v":1,"type":"tab_move","id":101,"before":"102"})");
+  ExpectRejected(R"({"v":1,"type":"tab_move","id":101,"before":null})");
+  ExpectRejected(R"({"v":1,"type":"tab_move","id":101,"before":true})");
+  ExpectRejected(R"({"v":1,"type":"tab_move","id":101,"before":2147483648})");
+}
+
+// Another action does not read the member: a stray one changes nothing.
+TEST_F(PageActionTest, BeforeIsOnlyTheMovesMember) {
+  ASSERT_TRUE(Parse(R"({"v":1,"type":"tab_select","id":101,"before":102})"));
+  EXPECT_EQ(0, action_.before);
+}
+
 TEST_F(PageActionTest, NavigateCarriesTheTextUnescaped) {
   ASSERT_TRUE(Parse(R"({"v":1,"type":"navigate","text":"hello world"})"));
   EXPECT_EQ(PageActionKind::kNavigate, action_.kind);

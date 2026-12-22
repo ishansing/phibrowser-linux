@@ -94,6 +94,10 @@ struct TopLevel {
   // "tab" (a group overview card's tab id): as "id".
   int32_t tab = 0;
   bool tab_valid = false;
+  // "before" (the tab a dragged tab is to stand before, 0 for the end): as
+  // "id".
+  int32_t before = 0;
+  bool before_valid = false;
   // Every other member whose last occurrence was true or false (the overlay
   // page's "prevent_inline", "switch_tab" and "checked", the page's "left"
   // and "footer").
@@ -209,6 +213,10 @@ void ReadTopLevelMember(const std::string& key,
   }
   if (key == "tab") {
     top->tab_valid = ReadInteger(value, INT32_MAX, &top->tab);
+    return;
+  }
+  if (key == "before") {
+    top->before_valid = ReadInteger(value, INT32_MAX, &top->before);
     return;
   }
   if (key == "muted") {
@@ -1811,6 +1819,7 @@ bool ParsePageAction(std::string_view json, PageAction* action) {
        false, false},
       {"tab_new", PageActionKind::kTabNew, false, false, false},
       {"tab_set_muted", PageActionKind::kTabSetMuted, true, true, false},
+      {"tab_move", PageActionKind::kTabMove, true, false, false},
       {"tab_reopen", PageActionKind::kTabReopen, false, false, false},
       {"window_minimize", PageActionKind::kWindowMinimize, false, false, false},
       {"window_maximize", PageActionKind::kWindowMaximize, false, false, false},
@@ -1966,6 +1975,7 @@ bool ParsePageAction(std::string_view json, PageAction* action) {
         (type.kind == PageActionKind::kGroupCollapse &&
          !top.bools.count("collapsed")) ||
         (type.kind == PageActionKind::kSpaceCard && !SpaceCard(top)) ||
+        (type.kind == PageActionKind::kTabMove && !top.before_valid) ||
         // A double click is decided on its keys: none may be missing.
         (type.kind == PageActionKind::kTabDoubleClick &&
          (!top.bools.count("ctrl") || !top.bools.count("shift") ||
@@ -1976,6 +1986,9 @@ bool ParsePageAction(std::string_view json, PageAction* action) {
     result.kind = type.kind;
     result.id = type.needs_id ? top.id : 0;
     result.muted = type.needs_muted && top.muted;
+    if (type.kind == PageActionKind::kTabMove) {
+      result.before = top.before;
+    }
     if (type.kind == PageActionKind::kTabDoubleClick) {
       result.ctrl = top.bools.at("ctrl");
       result.shift = top.bools.at("shift");

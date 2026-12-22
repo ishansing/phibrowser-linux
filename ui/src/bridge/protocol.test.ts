@@ -1238,6 +1238,7 @@ describe('page -> client fixtures', () => {
     },
     tab_new: { type: 'tab_new' },
     tab_set_muted: { type: 'tab_set_muted', id: 102, muted: true },
+    tab_move: { type: 'tab_move', id: 101, before: 103 },
     tab_reopen: { type: 'tab_reopen' },
     toggle_sidebar: { type: 'toggle_sidebar' },
     content_cover: { type: 'content_cover', left: 240, duration_ms: 0 },

@@ -250,6 +250,10 @@ bool AgentLockAllowsPageAction(const PageAction& action,
     case PageActionKind::kSpaceCardHide:
     // The sidebar toggle buttons, as the chord.
     case PageActionKind::kToggleSidebar:
+    // A drag of a tab row: Mac's drag and move path has no agent check
+    // (SidebarTabListViewController.swift: only the menus are locked,
+    // :5582-5588).
+    case PageActionKind::kTabMove:
       return true;
   }
   return false;

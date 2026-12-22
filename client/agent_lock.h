@@ -32,7 +32,9 @@ bool AgentLockAllows(Command command);
 // sidebar selection has no lock (SidebarTabListViewController.swift:
 // 4293-4296, BrowserState.swift:3384-3398); closing it, a new tab and the
 // address field are locked (Tab.swift:766-775, SpaceSessionController+
-// Actions.swift:11-19).
+// Actions.swift:11-19). A drag of a tab row moves it: Mac's drag and move
+// path has no agent check either (only the sidebar's menus are locked,
+// SidebarTabListViewController.swift:5582-5588).
 // The icon and theme pickers act unless they are for `locked_space` (Mac
 // greys Change Icon and Edit Theme of the agent Space, AppController+Menu.
 // swift:2343-2352).

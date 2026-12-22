@@ -775,6 +775,16 @@ export interface TabSetMutedMessage {
 export interface TabReopenMessage {
   readonly type: 'tab_reopen';
 }
+/**
+ * A tab row dragged to another place in the list: `id` is to stand before
+ * the tab `before`, or after the last tab of the list when `before` is 0.
+ * The page does not reorder its rows: the client's next tabs slice does.
+ */
+export interface TabMoveMessage {
+  readonly type: 'tab_move';
+  readonly id: number;
+  readonly before: number;
+}
 
 /** Page -> client: show this Space; an unknown or current id is ignored by the client. */
 export interface SpaceSelectMessage {
@@ -1273,6 +1283,7 @@ export type PageMessage =
   | TabNewMessage
   | TabSetMutedMessage
   | TabReopenMessage
+  | TabMoveMessage
   | NavBackMessage
   | ToggleSidebarMessage
   | ContentCoverMessage

@@ -620,6 +620,7 @@ TEST(ProtocolFixturesTest, PageToClientFixturesAreTheOnesTheClientKnows) {
                                    "toggle_sidebar",
                                    "tab_select",
                                    "tab_set_muted",
+                                   "tab_move",
                                    "bm_click",
                                    "bm_root_toggle",
                                    "bm_menu",
@@ -746,6 +747,10 @@ TEST(ProtocolFixturesTest, TabActionFixturesAreRead) {
   EXPECT_EQ(PageActionKind::kTabSetMuted, action.kind);
   EXPECT_EQ(102, action.id);
   EXPECT_TRUE(action.muted);
+  action = ReadAction("tab_move");
+  EXPECT_EQ(PageActionKind::kTabMove, action.kind);
+  EXPECT_EQ(101, action.id);
+  EXPECT_EQ(103, action.before);
   EXPECT_EQ(PageActionKind::kTabNew, ReadAction("tab_new").kind);
   EXPECT_EQ(PageActionKind::kTabReopen, ReadAction("tab_reopen").kind);
   action = ReadAction("tab_double_click");

@@ -90,6 +90,8 @@ struct ActionRow {
 
 constexpr ActionRow kActions[] = {
     {PageActionKind::kTabSelect, true},
+    // A drag of a tab row: Mac's drag and move path has no agent check.
+    {PageActionKind::kTabMove, true},
     {PageActionKind::kTabClose, false},
     // The group overview is a view of the tabs, as a tab's selection.
     {PageActionKind::kGroupOverview, true},

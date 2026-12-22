@@ -1458,8 +1458,27 @@ body {
    inset (WebContentViewController.swift:88 edgesSpacing) is the sidebar's own
    padding here, so the pill is as wide as the list. */
 .tab-list {
+  position: relative;
   display: flex;
   flex-direction: column;
+
+  /* The blank area below the rows is the list's: a tab dropped there goes last
+     (Mac SidebarTabListViewController.swift:2093-2114). */
+  min-height: 100%;
+}
+
+/* Where a dragged tab row lands: a line in the 4 px gap between two units, as
+   wide as a row. Mac draws AppKit's own insertion line
+   (SidebarTabListViewController.swift:452); here the accent of the
+   sidebar's keyboard focus ring. */
+.tab-drop-line {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--space-accent);
+  pointer-events: none;
 }
 
 /* Flex, so the 2px margins of neighbouring rows do not collapse: the pitch is 36 (Mac row height). */

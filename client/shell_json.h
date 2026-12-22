@@ -243,12 +243,17 @@ enum class PageActionKind {
   kFeedbackButton,
   // id: a split segment's close button pressed with Alt held.
   kTabRemoveFromSplit,
+  // id, before: a tab row dragged to another place in the list.
+  kTabMove,
 };
 
 struct PageAction {
   PageActionKind kind = PageActionKind::kTabNew;
-  int32_t id = 0;      // kTabSelect, kTabClose, kTabSetMuted.
+  int32_t id = 0;      // kTabSelect, kTabClose, kTabSetMuted, kTabMove.
   bool muted = false;  // kTabSetMuted.
+  // kTabMove: the tab `id` is to stand before, 0 for after the last tab of
+  // the list.
+  int32_t before = 0;
   // kTabDoubleClick: the modifier keys held (all four are always sent).
   bool ctrl = false;
   bool shift = false;

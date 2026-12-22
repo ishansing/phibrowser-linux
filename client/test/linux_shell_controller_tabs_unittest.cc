@@ -836,6 +836,78 @@ TEST_F(TabsControllerTest, ATabThatLeftTheListCannotBeActedOn) {
   EXPECT_EQ(1u, backend_.calls.size());
 }
 
+// A drag of a tab row (protocol/README.md, tab_move): three ungrouped tabs,
+// a group of two, a split of two and one more ungrouped tab, in strip order.
+TabsSnapshot TabsToMove() {
+  TabsSnapshot snapshot;
+  snapshot.items = {
+      Tab(101, "A", "https://a/", true), Tab(102, "B", "https://b/"),
+      Tab(103, "C", "https://c/"),       Tab(104, "G1", "https://g1/"),
+      Tab(105, "G2", "https://g2/"),     Tab(106, "S1", "https://s1/"),
+      Tab(107, "S2", "https://s2/"),     Tab(108, "D", "https://d/")};
+  snapshot.items[3].group_id = "g1";
+  snapshot.items[4].group_id = "g1";
+  snapshot.items[5].split_id = "s1";
+  snapshot.items[6].split_id = "s1";
+  TabSplit split;
+  split.id = "s1";
+  split.tabs = {106, 107};
+  snapshot.splits = {split};
+  return snapshot;
+}
+
+std::string Move(int32_t id, int32_t before) {
+  return R"({"v":1,"type":"tab_move","id":)" + std::to_string(id) +
+         R"(,"before":)" + std::to_string(before) + "}";
+}
+
+TEST_F(TabsControllerTest, AMoveGoesBeforeTheTabTheDropNamed) {
+  const ShellId shell = OpenWithTwoTabs(TabsToMove());
+  const std::string w = std::to_string(kWindow);
+  Send(shell, Move(101, 103));
+  // A group's first tab: before the whole group.
+  Send(shell, Move(102, 104));
+  // A split's first pane: before the whole split.
+  Send(shell, Move(108, 106));
+  const std::vector<std::string> expected = {"before " + w + " 101 103",
+                                             "before " + w + " 102 104",
+                                             "before " + w + " 108 106"};
+  EXPECT_EQ(expected, backend_.calls);
+}
+
+// Mac places a moved tab after the previous tab when none follows it
+// (BrowserState.swift:8175-8193): the end of the list is after its last
+// tab, ungrouped, not the end of the strip.
+TEST_F(TabsControllerTest, AMoveToTheEndGoesAfterTheLastListedTab) {
+  const ShellId shell = OpenWithTwoTabs(TabsToMove());
+  const std::string w = std::to_string(kWindow);
+  Send(shell, Move(101, 0));
+  // The last tab itself: after the one before it, a split's pane.
+  Send(shell, Move(108, 0));
+  const std::vector<std::string> expected = {"after " + w + " 101 108 ",
+                                             "after " + w + " 108 107 "};
+  EXPECT_EQ(expected, backend_.calls);
+}
+
+TEST_F(TabsControllerTest, AMoveTheListDoesNotAllowDoesNothing) {
+  const ShellId shell = OpenWithTwoTabs(TabsToMove());
+  Send(shell, Move(999, 103));  // Not listed.
+  Send(shell, Move(101, 999));  // The anchor is not listed.
+  Send(shell, Move(101, 101));  // Before itself.
+  Send(shell, Move(104, 101));  // A group's tab: no group is left by a drag.
+  Send(shell, Move(106, 101));  // A split's pane: no split is broken.
+  Send(shell, Move(101, 105));  // Inside a group: no group is joined.
+  EXPECT_TRUE(backend_.calls.empty());
+}
+
+TEST_F(TabsControllerTest, AMoveToTheEndOfAListOfItselfDoesNothing) {
+  TabsSnapshot one = TwoTabs();
+  one.items.pop_back();
+  const ShellId shell = OpenWithTwoTabs(one);
+  Send(shell, Move(101, 0));
+  EXPECT_TRUE(backend_.calls.empty());
+}
+
 TEST_F(TabsControllerTest, ActionsWithoutAPresentedInstanceDoNothing) {
   const ShellId shell = Open();
   Send(shell, Action("tab_new"));

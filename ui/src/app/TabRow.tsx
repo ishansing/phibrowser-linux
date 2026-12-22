@@ -16,6 +16,8 @@ interface TabRowProps {
   readonly tab: Tab;
   /** "Show unloaded tab indicators": the ring and the 0.8 scale of an unloaded tab. */
   readonly showUnloaded: boolean;
+  /** The row can be dragged to another place in the list (the list handles the drag). */
+  readonly draggable?: boolean;
 }
 
 /**
@@ -67,6 +69,8 @@ export function TabFavicon({
           className="tab-favicon-art"
           width={14}
           height={14}
+          // A press on it drags its row (or nothing), not the image.
+          draggable={false}
         />
       ) : (
         <GlobeIcon size={14} className="tab-favicon-art" />
@@ -107,7 +111,7 @@ export function TabMuteButton({
  * every snapshot, so the memo compares by value: a change in one tab does not
  * re-render the other rows.
  */
-function TabRowView({ client, tab, showUnloaded }: TabRowProps) {
+function TabRowView({ client, tab, showUnloaded, draggable = false }: TabRowProps) {
   const title = displayTitle(tab);
   const select = () => {
     client.send({ type: 'tab_select', id: tab.id });
@@ -124,9 +128,12 @@ function TabRowView({ client, tab, showUnloaded }: TabRowProps) {
       aria-current={tab.active ? 'true' : undefined}
       aria-label={title || t('linux.app.tabRow.untitledName')}
       tabIndex={0}
+      draggable={draggable}
+      data-tab-id={tab.id}
       data-loading={tab.loading ? 'true' : undefined}
       data-unloaded={tab.unloaded && showUnloaded ? 'true' : undefined}
-      // Mac selects on mouse down (SidebarTabListViewController.swift:424-432).
+      // Mac selects on mouse down (SidebarTabListViewController.swift:463-472),
+      // before any drag: the dragged tab is the active one.
       onMouseDown={(event) => {
         // Mac: a left press on a tab row does not call super either
         // (SideBarOutlineView.swift:410-446), so the keyboard stays with the page.
@@ -182,5 +189,6 @@ export const TabRow = memo(
   (prev, next) =>
     prev.client === next.client &&
     prev.showUnloaded === next.showUnloaded &&
+    prev.draggable === next.draggable &&
     sameTab(prev.tab, next.tab),
 );

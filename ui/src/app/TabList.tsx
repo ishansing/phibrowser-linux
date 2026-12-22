@@ -10,6 +10,7 @@ import { SplitRow } from './SplitRow';
 import { TabGroupHeader } from './TabGroupHeader';
 import { TabRow } from './TabRow';
 import { useTabIndicators } from './use-tab-indicators';
+import { dragsAlone, useTabDrag } from './use-tab-drag';
 
 /** A tab row, or a split view drawn as one row of its panes. */
 type Unit =
@@ -106,6 +107,7 @@ export function TabList({
     client.subscribe,
     () => client.getState().new_tabs_at_top === true,
   );
+  const { listRef, lineTop } = useTabDrag(client, tabs?.items);
   const newTabRow = (
     <button
       type="button"
@@ -120,7 +122,7 @@ export function TabList({
     </button>
   );
   return (
-    <div className="tab-list">
+    <div ref={listRef} className="tab-list">
       {showBookmarks && <BookmarkSection client={client} />}
       {showBookmarks && bookmarks?.shown === true && (tabs?.items.length ?? 0) > 0 ? (
         <div className="bm-divider" role="separator" />
@@ -141,6 +143,7 @@ export function TabList({
                 client={client}
                 tab={unit.tab}
                 showUnloaded={showUnloaded}
+                draggable={dragsAlone(unit.tab)}
               />
             ) : (
               <SplitRow
@@ -155,7 +158,12 @@ export function TabList({
           const group = segment.group;
           if (!group) return rows;
           return (
-            <div key={`group-${String(firstTabId(segment))}`} className="tab-group" role="group">
+            <div
+              key={`group-${String(firstTabId(segment))}`}
+              className="tab-group"
+              role="group"
+              data-first-tab={firstTabId(segment)}
+            >
               <TabGroupHeader
                 client={client}
                 group={group}
@@ -168,6 +176,9 @@ export function TabList({
         })}
       </div>
       {!atTop && newTabRow}
+      {lineTop === null ? null : (
+        <div className="tab-drop-line" aria-hidden="true" style={{ top: `${String(lineTop)}px` }} />
+      )}
     </div>
   );
 }

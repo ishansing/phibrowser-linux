@@ -250,6 +250,7 @@ function Row({ client, row, indicators, editing, onEdited }: RowProps) {
       style={{ '--bm-level': row.level } as React.CSSProperties}
       data-folder={row.folder ? 'true' : undefined}
       data-open={open ? 'true' : undefined}
+      data-closed={!row.folder && !open ? 'true' : undefined}
       data-unloaded={row.unloaded && indicators.unloaded ? 'true' : undefined}
       data-dot-unloaded={
         (row.unloaded || row.panes?.[0]?.live?.unloaded) && indicators.unloaded ? 'true' : undefined

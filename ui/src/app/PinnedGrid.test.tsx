@@ -140,6 +140,13 @@ describe('pinned grid', () => {
     expect(cellOf('Title a').getAttribute('title')).toBe('Title a\nhttps://a.example/');
   });
 
+  // A pinned tab whose page was closed keeps its cell, dimmed (issue #2).
+  it('marks a cell with no open page as closed, and an open one not', () => {
+    const { cellOf } = setup([cell('a'), cell('b', { tab: 7 })]);
+    expect(cellOf('Title a').dataset['closed']).toBe('true');
+    expect(cellOf('Title b').dataset['closed']).toBeUndefined();
+  });
+
   it('marks the active cell and the unloaded one', () => {
     const { cellOf } = setup([cell('a', { active: true }), cell('b', { unloaded: true })]);
     expect(cellOf('Title a').getAttribute('aria-pressed')).toBe('true');
@@ -261,6 +268,21 @@ describe('pinned split cell', () => {
     expect(Array.from(icons, (img) => img.width)).toEqual([16, 16]);
     expect(cells[1]!.getAttribute('aria-label')).toBe('Left | Right');
     expect(cells[1]!.dataset['split']).toBe('true');
+  });
+
+  // A pane with no open page is dimmed on its own (issue #2); the cell is
+  // closed only while no pane is open.
+  it('marks a pane with no open page as closed, and the cell only while none is open', () => {
+    const { grid } = setup([
+      split({}, { tab: 0, favicon: 0 }),
+      split({ guid: 'm', tab: 0, favicon: 0 }, { tab: 0, favicon: 0 }),
+    ]);
+    const cells = within(grid()).getAllByRole('button');
+    const panesOf = (i: number) => cells[i]!.querySelectorAll<HTMLElement>('.pin-split-pane');
+    expect(panesOf(0)[0]!.dataset['closed']).toBeUndefined();
+    expect(panesOf(0)[1]!.dataset['closed']).toBe('true');
+    expect(cells[0]!.dataset['closed']).toBeUndefined();
+    expect(cells[1]!.dataset['closed']).toBe('true');
   });
 
   it('is active while either pane is the active tab', () => {

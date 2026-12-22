@@ -237,6 +237,7 @@ export function PinnedGrid({ client, inert }: PinnedGridProps) {
               aria-pressed={active}
               title={tooltip}
               data-open={open ? 'true' : undefined}
+              data-closed={open ? undefined : 'true'}
               data-unloaded={unloaded ? 'true' : undefined}
               data-picker-open={cell.guid === pickerGuid ? 'true' : undefined}
               // Mac acts on mouse down (PinnedTabItem.swift:237-242), the
@@ -287,7 +288,11 @@ export function PinnedGrid({ client, inert }: PinnedGridProps) {
                   data-separated={panes.every(ringed) ? 'true' : undefined}
                 >
                   {panes.map((pane) => (
-                    <span key={pane.guid} className="pin-split-pane">
+                    <span
+                      key={pane.guid}
+                      className="pin-split-pane"
+                      data-closed={pane.tab > 0 ? undefined : 'true'}
+                    >
                       <CellIcon cell={pane} size={metrics.icon} />
                       {ringed(pane) ? <UnloadedRing size={metrics.ring} /> : null}
                     </span>

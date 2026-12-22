@@ -992,6 +992,14 @@ body {
   transform: scale(0.8);
 }
 
+/* A pinned tab with no open page (its page was closed): the icon dimmed, so
+ * a closed cell reads at a glance (issue #2); each pane of a split on its
+ * own. A bookmark row does the same (below). */
+.pin-cell[data-closed] .pin-icon,
+.pin-split-pane[data-closed] .pin-icon {
+  opacity: 0.55;
+}
+
 .pin-unloaded-ring {
   position: absolute;
   inset: 50% auto auto 50%;
@@ -2384,6 +2392,13 @@ body {
 .bm-title-text {
   display: inline-block;
   min-width: 100%;
+}
+
+/* A bookmark with no open page (its page was closed): the icon and the
+ * title dimmed (issue #2), as a closed pinned cell above. */
+.bm-row[data-closed] .bm-title,
+.bm-row[data-closed] .bm-favicon-art {
+  opacity: 0.55;
 }
 
 .bm-edit {

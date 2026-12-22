@@ -581,6 +581,16 @@ describe('bookmark tab indicators', () => {
     expect(document.querySelector('.tab-open-dot')).toBeNull();
   });
 
+  // A bookmark whose page was closed keeps its row, dimmed (issue #2): open
+  // and dormant rows are not dimmed, and a folder never is.
+  it('marks a bookmark with no open page as closed, never a folder or an open one', () => {
+    const { rowOf } = setup(section(items));
+    expect(rowOf('Title closed').dataset['closed']).toBe('true');
+    expect(rowOf('Title open').dataset['closed']).toBeUndefined();
+    expect(rowOf('Title dormant').dataset['closed']).toBeUndefined();
+    expect(rowOf('Title folder').dataset['closed']).toBeUndefined();
+  });
+
   it('draws the dot on an open bookmark that is not the active one, never on a folder', () => {
     const { rowOf, emit } = setup(section(items));
     emit({ tab_indicators: { open: true, unloaded: true } });

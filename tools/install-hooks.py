@@ -10,12 +10,13 @@ commit-msg hook runs the message check .claude/tools/check_public_text.py
 --message when that file is present. The framework's hook (in the
 framework's checkout, tools/framework_base.py, unless --chromium-src says
 otherwise) runs .claude/tools/check-framework.py --staged on linux/* and
-phi-*-linux/* branches; on every other branch it says in one line that the
-check was skipped, and lets the commit through. Without that script (a plain
-clone) no framework hook is installed, and one line says so. Running this
-again is safe: an up-to-date hook is left alone, an older one of ours is
-updated, and a hook someone else wrote is never overwritten (the script
-fails and says so). In an emergency, git commit --no-verify skips the hook;
+phi-*-linux/* branches and on the branch the checkout description names (the
+framework's own mainline, where the Linux work lives now); on every other
+branch it says in one line that the check was skipped, and lets the commit
+through. Without that script (a plain clone) no framework hook is installed,
+and one line says so. Running this again is safe: an up-to-date hook is left
+alone, an older one of ours is updated, and a hook someone else wrote is
+never overwritten (the script fails and says so). In an emergency, git commit --no-verify skips the hook;
 the commit message must then say why.
 """
 
@@ -65,23 +66,27 @@ exec python3 "$guard" --message "$1"
 """ % MARKER
 
 # git runs it in the top directory of the framework's work tree; the script
-# lives in this repository, so the hook names it by absolute path.
+# lives in this repository, so the hook names it by absolute path. %(patterns)s
+# and %(names)s are the branch patterns checked and how the skip line names
+# them (framework_hook()).
 FRAMEWORK_HOOK = """\
 #!/bin/sh
-%s; rerun it to update.
+%(marker)s; rerun it to update.
 # Skip only in an emergency, with git commit --no-verify, and say why in the
 # commit message.
-# The branches of the Linux work: linux/* (phase 1) and phi-<base>-linux/*
-# (the redo lines, e.g. phi-r158-linux/m1).
+# The branches of the Linux work: linux/* (phase 1), phi-<base>-linux/* (the
+# redo lines, e.g. phi-r158-linux/m1) and the framework's own branch the
+# checkout description names, where the work lives since the lines were
+# merged into it.
 branch=$(git symbolic-ref --short -q HEAD)
 case "$branch" in
-  linux/*|phi-*-linux/*) ;;
+  %(patterns)s) ;;
   *)
     echo "pre-commit: framework checks skipped on '${branch:-detached HEAD}':" \\
-      "only branches matching linux/* or phi-*-linux/* are checked." >&2
+      "only branches matching %(names)s are checked." >&2
     exit 0 ;;
 esac
-script=%s
+script=%(script)s
 if [ ! -f "$script" ]; then
   echo "pre-commit: $script is missing, so the commit cannot be checked." \\
     "Rerun tools/install-hooks.py from the client's main checkout, or" \\
@@ -89,7 +94,25 @@ if [ ! -f "$script" ]; then
   exit 1
 fi
 exec python3 "$script" --staged --src .
-""" % (MARKER, shlex.quote(FRAMEWORK_CHECK))
+"""
+
+
+def framework_hook():
+    """The framework's hook text, for the branches the checkout names."""
+    branches = ["linux/*", "phi-*-linux/*"]
+    try:
+        checkout = framework_base.read_checkout()
+    except framework_base.FrameworkBaseError:
+        checkout = None
+    named = (checkout or {}).get("branch")
+    if isinstance(named, str) and named and named not in branches:
+        branches.append(named)
+    return FRAMEWORK_HOOK % {
+        "marker": MARKER,
+        "patterns": "|".join(shlex.quote(b) if b == named else b
+                             for b in branches),
+        "names": " or ".join(branches),
+        "script": shlex.quote(FRAMEWORK_CHECK)}
 
 
 def fail(message):
@@ -141,7 +164,7 @@ def main():
             fail(str(error))
     install_hook(args.client_repo, CLIENT_HOOK)
     install_hook(args.client_repo, CLIENT_MSG_HOOK, "commit-msg")
-    install_hook(chromium_src, FRAMEWORK_HOOK)
+    install_hook(chromium_src, framework_hook())
 
 
 if __name__ == "__main__":

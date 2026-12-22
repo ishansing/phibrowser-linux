@@ -16,6 +16,10 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(1, os.path.dirname(os.path.abspath(__file__)))
+
+import framework_base  # noqa: E402
+
 INSTALL = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "install-hooks.py")
 # The framework's hook runs the framework check, which the optional
@@ -238,6 +242,42 @@ class InstallHooksTest(HooksBase):
             self.assertIn("components/foo/foo.txt: touchpoint: not in",
                           result.stderr, branch)
             self.git("reset", "-q", repo=self.framework)
+
+    @needs_framework_check
+    def test_framework_hook_checks_the_branch_the_checkout_names(self):
+        # The Linux work is the framework's own mainline: the checkout
+        # description names it, and commits on it are checked.
+        checkout = framework_base.read_checkout()
+        if not checkout or not checkout.get("branch"):
+            self.skipTest("no checkout description names a branch")
+        branch = checkout["branch"]
+        self.install()
+        self.git("checkout", "-q", "-B", branch, repo=self.framework)
+        result = self.commit("components/foo/foo.txt", "text\n",
+                             repo=self.framework)
+        self.assertNotEqual(0, result.returncode, result.stderr)
+        self.assertIn("components/foo/foo.txt: touchpoint: not in",
+                      result.stderr)
+        self.assertNotIn("skipped", result.stderr)
+
+    @needs_framework_check
+    def test_framework_hook_skips_near_misses_of_the_named_branch(self):
+        checkout = framework_base.read_checkout()
+        if not checkout or not checkout.get("branch"):
+            self.skipTest("no checkout description names a branch")
+        branch = checkout["branch"]
+        self.install()
+        for other in (branch + "-x", "x" + branch, branch + "/y"):
+            self.git("checkout", "-q", "-B", other, repo=self.framework)
+            result = self.commit("components/foo/foo.txt", "text\n",
+                                 repo=self.framework)
+            self.assertEqual(0, result.returncode, other)
+            lines = [line for line in result.stderr.splitlines()
+                     if "skipped" in line]
+            self.assertEqual(1, len(lines), result.stderr)
+            self.assertIn("'%s'" % other, lines[0])
+            self.assertIn(branch, lines[0])
+            self.git("reset", "-q", "--hard", "HEAD~1", repo=self.framework)
 
     @needs_framework_check
     def test_framework_hook_does_not_check_look_alike_branches(self):

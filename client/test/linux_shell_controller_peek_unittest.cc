@@ -1519,6 +1519,42 @@ TEST_F(PeekAddressTest, TheHeaderKeepsTheOpenersColourAndShowsNoProgress) {
   EXPECT_TRUE(Has(nav, R"("progress":0.5)")) << nav;
 }
 
+// A key given to Copy URL copies the page in front, as Copy Link does: the
+// shown Peek's address (Mac BrowserState.swift:4897-4903), the opener's again
+// once it closed.
+TEST_F(PeekAddressTest, CopyUrlKeyPostsTheShownPeeksAddress) {
+  const ShellId shell = Shown();
+  controller_.SetShortcutOverrides(
+      {{kCommandIdCopyUrl,
+        {ShortcutOverride::Kind::kCustom, {'Y', kCtrl | kAlt}}}});
+  const auto copies = [&] {
+    std::vector<std::string> found;
+    for (const auto& post : host_.posts) {
+      if (post.shell == shell &&
+          post.json.find("\"type\":\"copy_url\"") != std::string::npos) {
+        found.push_back(post.json);
+      }
+    }
+    return found;
+  };
+  host_.posts.clear();
+  CardKey('Y', kCtrl | kAlt);
+  Run();
+  ASSERT_EQ(1u, copies().size());
+  EXPECT_TRUE(JsonEq(R"({"v":1,"type":"copy_url","text":"https://peeked/"})",
+                     copies()[0]));
+  CardKey(kVkEscape, 0);
+  Run();
+  ViewOf opener(kBrowser, tabs_.windows[kBrowser]);
+  controller_.OnWindowChanged(opener.view, WindowChangeReason::kTabs);
+  Run();
+  host_.posts.clear();
+  ShellKey(shell, 'Y', kCtrl | kAlt, kBrowser);
+  Run();
+  ASSERT_EQ(1u, copies().size());
+  EXPECT_EQ(std::string::npos, copies()[0].find("peeked")) << copies()[0];
+}
+
 // The Peek's own navigation is sent at once.
 TEST_F(PeekAddressTest, ThePeeksNavigationIsSent) {
   const ShellId shell = Shown();

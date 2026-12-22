@@ -48,6 +48,7 @@ describe('client -> page fixtures', () => {
       'address_panel_closed_by_press',
       'address_panel_state',
       'bookmark_edit',
+      'copy_url',
       'extensions_popup',
       'focus_address_bar',
       'icon_picker_state',
@@ -740,6 +741,21 @@ describe('client -> page fixtures', () => {
     expect(parseClientMessage(CLIENT_TO_PAGE.get('focus_address_bar')!)).toEqual({
       type: 'focus_address_bar',
     });
+  });
+
+  it('reads the copy_url event', () => {
+    expect(parseClientMessage(CLIENT_TO_PAGE.get('copy_url')!)).toEqual({
+      type: 'copy_url',
+      text: 'https://example.com/a?q=1',
+    });
+  });
+
+  it('drops a copy_url of another version, without a text, or with an empty one', () => {
+    expect(parseClientMessage('{"v":2,"type":"copy_url","text":"https://a.test/"}')).toBeNull();
+    expect(parseClientMessage('{"type":"copy_url","text":"https://a.test/"}')).toBeNull();
+    expect(parseClientMessage('{"v":1,"type":"copy_url"}')).toBeNull();
+    expect(parseClientMessage('{"v":1,"type":"copy_url","text":""}')).toBeNull();
+    expect(parseClientMessage('{"v":1,"type":"copy_url","text":7}')).toBeNull();
   });
 
   it('drops a focus_address_bar of another version or without one', () => {

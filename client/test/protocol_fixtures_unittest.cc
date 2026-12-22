@@ -113,6 +113,7 @@ TEST(ProtocolFixturesTest, ClientToPageFixturesAreTheOnesTheClientKnows) {
                                    "state-bookmarks-agent",
                                    "state-frame",
                                    "focus_address_bar",
+                                   "copy_url",
                                    "open_create_form",
                                    "open_icon_picker",
                                    "open_pin_icon_picker",
@@ -578,6 +579,11 @@ TEST(ProtocolFixturesTest, OverlayOpenMessageIsTheFixture) {
 TEST(ProtocolFixturesTest, FocusAddressBarMessageIsTheFixture) {
   EXPECT_TRUE(JsonEq(LoadCompact("client-to-page", "focus_address_bar"),
                      MakeFocusAddressBarMessage()));
+}
+
+TEST(ProtocolFixturesTest, CopyUrlEventIsTheFixture) {
+  EXPECT_TRUE(JsonEq(LoadCompact("client-to-page", "copy_url"),
+                     MakeCopyUrlMessage("https://example.com/a?q=1")));
 }
 
 // Page -> client: what the page writes is read exactly.

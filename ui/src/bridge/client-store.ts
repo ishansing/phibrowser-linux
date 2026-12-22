@@ -4,6 +4,7 @@
 import type { Bridge } from './bridge';
 import type {
   BookmarkEditMessage,
+  CopyUrlMessage,
   FocusAddressBarMessage,
   OpenDownloadsMessage,
   OpenCreateFormMessage,
@@ -28,6 +29,7 @@ import type {
 /** What the client tells the page once, outside the state. */
 export type ClientEvent =
   | FocusAddressBarMessage
+  | CopyUrlMessage
   | OpenDownloadsMessage
   | AddressPanelStateMessage
   | AddressPanelClosedByPressMessage

@@ -518,6 +518,12 @@ TEST(ShellJsonTest, FocusAddressBarMessageIsAnEventWithoutPayload) {
                      MakeFocusAddressBarMessage()));
 }
 
+TEST(ShellJsonTest, CopyUrlMessageCarriesTheText) {
+  EXPECT_TRUE(
+      JsonEq(R"({"v":1,"type":"copy_url","text":"https://a.test/?q=\"1\""})",
+             MakeCopyUrlMessage("https://a.test/?q=\"1\"")));
+}
+
 // MakeStateMessage: the client's "state" message.
 // Mac's default sidebar width, measured on Canary.
 TEST(StateMessageTest, TheDefaultSidebarWidthIs240) {

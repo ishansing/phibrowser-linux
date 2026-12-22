@@ -506,6 +506,14 @@ export interface FocusAddressBarMessage {
   readonly type: 'focus_address_bar';
 }
 /**
+ * Client -> page: the Copy URL shortcut ran; the page writes `text` (the
+ * address of the page in front) to the clipboard. An event.
+ */
+export interface CopyUrlMessage {
+  readonly type: 'copy_url';
+  readonly text: string;
+}
+/**
  * Client -> page: open the downloads popup (Ctrl+J, the menu's Downloads
  * row); the page answers with a `downloads` message carrying the anchor: the
  * sidebar footer's downloads button, or the "..." button without it. An event.
@@ -653,6 +661,7 @@ export type ClientMessage =
   | PointerZoneMessage
   | OverlayOpenMessage
   | FocusAddressBarMessage
+  | CopyUrlMessage
   | OpenDownloadsMessage
   | AddressPanelStateMessage
   | AddressPanelClosedByPressMessage
@@ -2044,6 +2053,10 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
   }
   if (!isRecord(value) || value['v'] !== PROTOCOL_VERSION) return null;
   if (value['type'] === 'focus_address_bar') return { type: 'focus_address_bar' };
+  if (value['type'] === 'copy_url') {
+    const text = value['text'];
+    return typeof text === 'string' && text !== '' ? { type: 'copy_url', text } : null;
+  }
   if (value['type'] === 'open_downloads') return { type: 'open_downloads' };
   if (value['type'] === 'address_panel_closed_by_press') {
     return { type: 'address_panel_closed_by_press' };

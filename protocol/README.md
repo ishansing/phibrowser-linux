@@ -65,6 +65,14 @@ No payload. Ctrl+J asks for the downloads popup (the "..." menu's Downloads row 
 
 No payload. An event, not a state slice: the page acts on every message it gets (it is not kept and not merged with anything). The client posts it for Ctrl+L (Mac `IDC_FOCUS_LOCATION` -> `windowController.openLocationBar`) from the posted key task, when the key came with the presented instance; a post the host drops because the page is not ready is not repeated. The page focuses its address bar, selects all of its text and enters editing mode; it also handles Ctrl+L itself when its own document has the keyboard. Adding a message type is not a version bump.
 
+### Client -> page: `copy_url` (event)
+
+```json
+{ "v": 1, "type": "copy_url", "text": "https://example.com/a?q=1" }
+```
+
+An event, not a state slice: the page acts on every message it gets. The client posts it from the posted key task when the Copy URL shortcut has a key and its window shows a page: `text` is the address Copy Link copies (the shown Peek's while one is over the window, else the active tab's; a `chrome://` page as `phi://`). With nothing to copy nothing is posted. The page writes `text` to the clipboard, wherever the keyboard was and in every layout; it drops a message of another version or whose `text` is not a non-empty string. Adding a message type is not a version bump.
+
 ### Slices `tabs` and `nav`
 
 Both describe the _presented_ instance (the Space instance whose Browser the shell shows); they are re-sent whole when it changes. Order is the framework's strip order; the page never reorders.

@@ -8,12 +8,15 @@
 #include <utility>
 #include <vector>
 
+#include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_linux_shell_api.h"
 #include "client/key_commands.h"
 #include "client/linux_shell_controller.h"
 #include "client/shortcut_table.h"
+#include "client/tab_state.h"
 #include "client/test/fake_command_host.h"
 #include "client/test/fake_shell_host.h"
+#include "client/test/fake_tab_backend.h"
 #include "client/test/framework_driver.h"
 #include "client/test/json_equal.h"
 #include "gtest/gtest.h"
@@ -68,6 +71,7 @@ class KeyHandlingTest : public testing::Test {
 
   FakeShellHost host_;
   FakeCommandHost commands_;
+  FakeTabBackend tabs_;
   LinuxShellController controller_;
   FrameworkDriver framework_{&controller_, &host_};
 };
@@ -617,6 +621,93 @@ TEST_F(KeyHandlingTest, AChromiumCommandRunsOnItsNewKey) {
   EXPECT_TRUE(PageKey(100, 'F', kC));
   host_.RunTasks();
   EXPECT_TRUE(commands_.calls.empty());
+}
+
+// --- Copy URL: a key given to the row posts the address to the page ----------
+
+constexpr char kCopyUrlMessage[] =
+    R"({"v":1,"type":"copy_url","text":"https://one.test/a"})";
+
+// The window's page now at `url` (the framework's window change).
+void ShowAddress(LinuxShellController& controller,
+                 int64_t window,
+                 const char* url) {
+  TabsSnapshot snapshot;
+  TabItem tab;
+  tab.id = 7;
+  tab.url = url;
+  tab.active = true;
+  snapshot.items = {tab};
+  snapshot.nav.url = url;
+  snapshot.nav.copy_url = url;
+  ViewOf view(window, snapshot);
+  controller.OnWindowChanged(view.view,
+                             phi_framework::WindowChangeReason::kNavigation);
+}
+
+// Mac CommandDispatcher.swift:306-310 (PHI_COPY_URL) copies the page command
+// target's address; here the shell page writes it, so the key posts it.
+TEST_F(KeyHandlingTest, CopyUrlKeyPostsTheActiveTabsAddressToTheShellPage) {
+  controller_.SetTabBackend(&tabs_);
+  const ShellId shell = OpenWithInstance();
+  controller_.SetShortcutOverrides(
+      {{kCommandIdCopyUrl, CustomKey('Y', kC | kA)}});
+  ShowAddress(controller_, 100, "https://one.test/a");
+  host_.posts.clear();
+  EXPECT_TRUE(ShellKey(shell, 100, 'Y', kC | kA));
+  EXPECT_TRUE(host_.posts.empty()) << "posted inside the callback";
+  host_.RunTasks();
+  ASSERT_EQ(1u, host_.posts.size());
+  EXPECT_EQ(shell, host_.posts[0].shell);
+  EXPECT_TRUE(JsonEq(kCopyUrlMessage, host_.posts[0].json));
+  EXPECT_TRUE(commands_.calls.empty());  // Not a Chromium command.
+  // From the page the keyboard was in, too.
+  host_.posts.clear();
+  EXPECT_TRUE(PageKey(100, 'Y', kC | kA));
+  host_.RunTasks();
+  ASSERT_EQ(1u, host_.posts.size());
+  EXPECT_TRUE(JsonEq(kCopyUrlMessage, host_.posts[0].json));
+}
+
+// A Chromium page is copied under Phi's own scheme, as Copy Link does.
+TEST_F(KeyHandlingTest, CopyUrlKeyPostsAChromiumPageAsPhi) {
+  controller_.SetTabBackend(&tabs_);
+  const ShellId shell = OpenWithInstance();
+  controller_.SetShortcutOverrides(
+      {{kCommandIdCopyUrl, CustomKey('Y', kC | kA)}});
+  ShowAddress(controller_, 100, "chrome://version/");
+  host_.posts.clear();
+  EXPECT_TRUE(ShellKey(shell, 100, 'Y', kC | kA));
+  host_.RunTasks();
+  ASSERT_EQ(1u, host_.posts.size());
+  EXPECT_TRUE(JsonEq(R"({"v":1,"type":"copy_url","text":"phi://version/"})",
+                     host_.posts[0].json));
+}
+
+// The chord stays taken in every case (Mac CommandDispatcher.swift:444-459).
+TEST_F(KeyHandlingTest, CopyUrlKeyPostsNothingWithoutAnAddress) {
+  controller_.SetTabBackend(&tabs_);
+  const ShellId shell = OpenWithInstance();
+  controller_.SetShortcutOverrides(
+      {{kCommandIdCopyUrl, CustomKey('Y', kC | kA)}});
+  // No page yet: an empty address.
+  host_.posts.clear();
+  EXPECT_TRUE(ShellKey(shell, 100, 'Y', kC | kA));
+  host_.RunTasks();
+  EXPECT_TRUE(host_.posts.empty());
+  // Placeholder mode: no tab to copy from.
+  ShowAddress(controller_, 100, "https://one.test/a");
+  controller_.OnPlaceholderModeChanged(100, true);
+  host_.posts.clear();
+  EXPECT_TRUE(ShellKey(shell, 100, 'Y', kC | kA));
+  host_.RunTasks();
+  EXPECT_TRUE(host_.posts.empty());
+  // A window without an instance.
+  controller_.OnBrowserWindowClosing(100);
+  host_.posts.clear();
+  EXPECT_TRUE(ShellKey(shell, 0, 'Y', kC | kA));
+  host_.RunTasks();
+  EXPECT_TRUE(host_.posts.empty());
 }
 
 }  // namespace

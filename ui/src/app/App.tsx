@@ -15,6 +15,7 @@ import { t } from './i18n';
 import { newDraft, type CreateDraft } from './create-draft';
 import { usePanelPressKeyboard } from './panel-keyboard';
 import { useOverviewEscape } from './overview-escape';
+import { useCopyUrl } from './use-copy-url';
 import { Sidebar } from './Sidebar';
 import { SidebarToggleButton } from './SidebarToggleButton';
 import { sidebarMaxWidth, sidebarShownWidth } from './sidebar-fit';
@@ -364,6 +365,7 @@ export function App({ client }: AppProps) {
   useContentRect(client, content, webHeader);
   usePanelPressKeyboard(client);
   useOverviewEscape(client);
+  useCopyUrl(client);
 
   useEffect(swallowContextMenu, []);
 

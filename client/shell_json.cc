@@ -2587,6 +2587,10 @@ std::string MakeFocusAddressBarMessage() {
   return WriteJson(PageMessage("focus_address_bar"));
 }
 
+std::string MakeCopyUrlMessage(const std::string& text) {
+  return WriteJson(PageMessage("copy_url").Set("text", text));
+}
+
 std::string MakeAddressPanelStateMessage(bool open) {
   return WriteJson(PageMessage("address_panel_state").Set("open", open));
 }

@@ -1330,6 +1330,9 @@ std::string MakeStateMessage(const ShellState& state, StateSlices slices);
 // {"v":1,"type":"focus_address_bar"}: an event, not a state slice. The page
 // acts on every message it gets (protocol/README.md).
 std::string MakeFocusAddressBarMessage();
+// {"v":1,"type":"copy_url","text":"<address>"}: an event; the page writes
+// `text` to the clipboard (the Copy URL shortcut).
+std::string MakeCopyUrlMessage(const std::string& text);
 // {"v":1,"type":"address_panel_state","open":true|false}: an event; the input
 // panel opened or closed. The page tells a press on the address bar that
 // closed the panel from one that opens it (Mac: the bar toggles it closed).

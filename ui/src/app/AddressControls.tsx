@@ -5,22 +5,13 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import type { ClientStore, ExtensionItem } from '../bridge';
 import { badgeColour } from '../shared/extension-colour';
 import { useCopied } from '../overlay/useCopied';
+import { copyToClipboard } from './clipboard';
 import { t } from './i18n';
 import { useShownPinned } from './extension-placement';
 import { ExtensionsMenuButton } from './ExtensionsMenuButton';
 import { CheckIcon, LinkIcon, PuzzleIcon, ReaderIcon } from './icons';
 import { keepPageKeyboard } from './press-keyboard';
 import { SiteMenuButton } from './SiteMenuButton';
-
-function copyToClipboard(text: string): void {
-  try {
-    navigator.clipboard.writeText(text).catch(() => {
-      // Refused: nothing else to do.
-    });
-  } catch {
-    // No clipboard here.
-  }
-}
 
 /**
  * Copies the page's address (Mac SideAddressBar.swift:28-54, :591-600): the

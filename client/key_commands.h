@@ -57,8 +57,8 @@ enum class Command {
   // shows the sidebar of a Balanced Phi window.
   kToggleSidebar,
   // Mac's PHI_COPY_URL: a row of the shortcut table with no default key.
-  // Running it from a key is not built yet: a key given to it is taken and
-  // nothing runs.
+  // A key given to it tells the shell page to copy the address of the
+  // page in front (the shown Peek's, else the active tab's).
   kCopyUrl,
   // A Chromium command the user gave a key of its own
   // (KeyCommand::chromium_id says which): run with ExecuteChromiumCommand.

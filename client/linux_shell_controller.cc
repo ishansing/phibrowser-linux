@@ -6849,6 +6849,20 @@ void LinuxShellController::RunKey(const KeyCommand& key,
     SwitchTab(shell, window_id, placeholder, key.command == Command::kNextTab);
     return;
   }
+  if (key.command == Command::kCopyUrl) {
+    // Mac PHI_COPY_URL copies the page command target's address
+    // (CommandDispatcher.swift:306-310, BrowserState.swift:4897-4903): the
+    // shown Peek's, else the active tab's. The shell page writes the
+    // clipboard, so it is told the text. The chord stays taken when there
+    // is nothing to copy (CommandDispatcher.swift:444-459).
+    if (!placeholder && target != 0) {
+      const std::string text = NavOf(*window).copy_url;
+      if (!text.empty()) {
+        host_->PostToShellPage(shell, MakeCopyUrlMessage(text).c_str());
+      }
+    }
+    return;
+  }
   if (!commands_ || target == 0) {
     return;  // Nothing to act on: the chord was consumed all the same.
   }

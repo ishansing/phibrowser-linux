@@ -31,6 +31,7 @@
 #include "client/overlay_port.h"
 #include "client/pinned_tabs.h"
 #include "client/profile_list.h"
+#include "client/shortcut_table.h"
 #include "client/tab_state.h"
 #include "client/test/fake_page_devtools.h"
 #include "client/test/framework_driver.h"
@@ -716,6 +717,21 @@ TEST_F(AgentFogTest, TheSpacesTabAndPageShortcutsAreTakenAndDoNothing) {
   }
   for (size_t i = page_posts; i < host_.posts.size(); ++i) {
     EXPECT_EQ(std::string::npos, host_.posts[i].json.find("focus_address_bar"));
+  }
+}
+
+// Copy URL stays swallowed under the lock (Mac CommandDispatcher.swift:
+// 461-467), a key given to it too: nothing reaches the shell page.
+TEST_F(AgentFogTest, CopyUrlKeyIsSwallowedWhileAnAgentHoldsTheWindow) {
+  Watch();
+  controller_.SetShortcutOverrides(
+      {{kCommandIdCopyUrl,
+        {ShortcutOverride::Kind::kCustom, {'Y', kCtrl | kAlt}}}});
+  const size_t page_posts = host_.posts.size();
+  EXPECT_TRUE(Handled('Y', kCtrl | kAlt));
+  host_.RunTasks();
+  for (size_t i = page_posts; i < host_.posts.size(); ++i) {
+    EXPECT_EQ(std::string::npos, host_.posts[i].json.find("copy_url"));
   }
 }
 

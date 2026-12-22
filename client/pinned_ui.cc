@@ -552,6 +552,16 @@ void PinnedBookmarksUi::OnPinAction(phi_framework::ShellId shell,
                     unit.empty() ? std::vector<PinCell>{*cell} : unit);
       break;
     }
+    case PageActionKind::kPinMove:
+      if (action.before_guid.empty() ||
+          FindCell(state->pinned, action.before_guid)) {
+        pinned_->Move(where, action.guid, action.before_guid);
+        host_.RefreshAllTabs();
+        // The page shows the dropped order until its next pinned slice, so it
+        // gets one also when the move was refused or changed nothing.
+        host_.SendStateSlice(shell, StateSlices::kPinned);
+      }
+      break;
     default:
       break;
   }

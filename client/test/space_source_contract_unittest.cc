@@ -1219,6 +1219,99 @@ TEST_P(SpaceSourceContractTest, APinnedPairCreatedAtAPlaceSitsThere) {
   }
 }
 
+std::vector<std::string> TitlesOf(const std::vector<PinRecord>& records) {
+  std::vector<std::string> titles;
+  titles.reserve(records.size());
+  for (const PinRecord& record : records) {
+    titles.push_back(record.title);
+  }
+  return titles;
+}
+
+// A drag in the pinned grid (Mac movePinnedTab, BrowserState.swift:
+// 8628-8654): the record goes before the one named, "" for the end; a move to
+// where it is succeeds; the order survives a reopen.
+TEST_P(SpaceSourceContractTest, APinnedRecordMovesBeforeAnother) {
+  using Titles = std::vector<std::string>;
+  std::vector<std::string> abc;
+  {
+    auto source = Open();
+    PinStore* pins = source->Pins();
+    const auto move = [&](const std::string& guid, const std::string& before) {
+      return pins->MovePinUnit(guid, before, "Default", "SPACE-A");
+    };
+    const auto titles = [&] {
+      return TitlesOf(pins->Pins("Default", "SPACE-A"));
+    };
+    for (const char* name : {"a", "b", "c"}) {
+      abc.push_back(pins->CreatePin(
+          "Default", "SPACE-A", std::string("https://") + name + "/", name));
+    }
+    EXPECT_TRUE(move(abc[0], abc[2]));
+    EXPECT_EQ(titles(), (Titles{"b", "a", "c"}));
+    EXPECT_TRUE(move(abc[0], abc[2]));
+    EXPECT_EQ(titles(), (Titles{"b", "a", "c"}));
+    EXPECT_TRUE(move(abc[2], abc[1]));
+    EXPECT_EQ(titles(), (Titles{"c", "b", "a"}));
+    EXPECT_TRUE(move(abc[2], ""));
+    EXPECT_EQ(titles(), (Titles{"b", "a", "c"}));
+    EXPECT_FALSE(move("no-such-pin", ""));
+    EXPECT_FALSE(move("no-such-pin", abc[1]));
+    EXPECT_FALSE(move(abc[0], "no-such-pin"));
+    EXPECT_FALSE(move(abc[0], abc[0]));
+    EXPECT_EQ(titles(), (Titles{"b", "a", "c"}));
+    EXPECT_TRUE(move(abc[1], ""));
+  }
+  EXPECT_EQ(TitlesOf(Open()->Pins()->Pins("Default", "SPACE-A")),
+            (Titles{"a", "c", "b"}));
+  EXPECT_FALSE(UnopenableIn(*GetParam(), root_ / "unopenable")
+                   ->Pins()
+                   ->MovePinUnit(abc[0], "", "Default", "SPACE-A"));
+}
+
+// Mac movePinnedSplit (BrowserState.swift:8659-8684): a pinned split moves
+// whole, whichever pane names it, its panes in their order, and nothing
+// lands between them.
+TEST_P(SpaceSourceContractTest, APinnedSplitMovesWholeAndStaysWhole) {
+  using Titles = std::vector<std::string>;
+  std::vector<std::string> pair;
+  {
+    auto source = Open();
+    PinStore* pins = source->Pins();
+    const auto move = [&](const std::string& guid, const std::string& before) {
+      return pins->MovePinUnit(guid, before, "Default", "SPACE-A");
+    };
+    const auto titles = [&] {
+      return TitlesOf(pins->Pins("Default", "SPACE-A"));
+    };
+    const std::string c =
+        pins->CreatePin("Default", "SPACE-A", "https://c/", "c");
+    pair = pins->CreatePinUnit("Default", "SPACE-A",
+                               {{"https://l/", "l"}, {"https://r/", "r"}},
+                               "horizontal", std::nullopt);
+    ASSERT_EQ(pair.size(), 2u);
+    const std::string d =
+        pins->CreatePin("Default", "SPACE-A", "https://d/", "d");
+    ASSERT_EQ(titles(), (Titles{"c", "l", "r", "d"}));
+    EXPECT_TRUE(move(d, pair[1]));
+    EXPECT_EQ(titles(), (Titles{"c", "d", "l", "r"}));
+    EXPECT_TRUE(move(pair[1], c));
+    EXPECT_EQ(titles(), (Titles{"l", "r", "c", "d"}));
+    EXPECT_FALSE(move(pair[0], pair[1]));
+    EXPECT_TRUE(move(pair[0], d));
+    EXPECT_EQ(titles(), (Titles{"c", "l", "r", "d"}));
+    EXPECT_TRUE(move(c, ""));
+    EXPECT_EQ(titles(), (Titles{"l", "r", "d", "c"}));
+    EXPECT_TRUE(move(pair[0], ""));
+  }
+  const std::vector<PinRecord> list =
+      Open()->Pins()->Pins("Default", "SPACE-A");
+  EXPECT_EQ(TitlesOf(list), (Titles{"d", "c", "l", "r"}));
+  ASSERT_EQ(list.size(), 4u);
+  EXPECT_EQ(list[2].unit, pair);
+  EXPECT_EQ(list[3].layout, "horizontal");
+}
+
 std::vector<std::string> UrlsOf(const std::vector<PinRecord>& records) {
   std::vector<std::string> urls;
   urls.reserve(records.size());

@@ -163,6 +163,12 @@ class PinnedActions {
   // (a split seen again later counts as first seen) and the framework is
   // not asked.
   void FollowSplitLayouts(const Where& where, const PinnedView& view);
+  // A drag in the grid: the unit of the record `guid` goes before the unit
+  // of `before`, "" for the end (PinStore::MovePinUnit). A refused write is
+  // told to the problem sink.
+  void Move(const Where& where,
+            const std::string& guid,
+            const std::string& before);
   // Unpin: the record goes; this Browser's tab bound to it, if
   // any, becomes a normal tab, else the saved URL opens as a normal tab.
   void Unpin(const Where& where,

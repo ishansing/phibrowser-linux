@@ -68,6 +68,10 @@ class PinsSource final : public PinStore {
   bool RemovePinUnit(const std::string& guid,
                      const std::string& profile_id,
                      const std::string& space_id) override;
+  bool MovePinUnit(const std::string& guid,
+                   const std::string& before,
+                   const std::string& profile_id,
+                   const std::string& space_id) override;
   bool RemovePin(const std::string& guid,
                  const std::string& profile_id,
                  const std::string& space_id) override;

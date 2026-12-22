@@ -99,6 +99,44 @@ class FakePinStore : public PinStore {
     });
     return records.size() != before;
   }
+  // As the stores: the records of `guid`'s unit go before the first record
+  // of `before`'s unit, "" for the end.
+  bool MovePinUnit(const std::string& guid,
+                   const std::string& before,
+                   const std::string& profile_id,
+                   const std::string& space_id) override {
+    calls.push_back("move unit " + guid + " before " + before);
+    moved_in = {profile_id, space_id};
+    const auto unit_of = [this](const std::string& of) {
+      for (const PinRecord& r : records) {
+        if (r.guid == of) {
+          return r.unit.empty() ? std::vector<std::string>{of} : r.unit;
+        }
+      }
+      return std::vector<std::string>();
+    };
+    const auto has = [](const std::vector<std::string>& unit,
+                        const std::string& one) {
+      return std::find(unit.begin(), unit.end(), one) != unit.end();
+    };
+    const std::vector<std::string> moving = unit_of(guid);
+    const std::vector<std::string> anchor = unit_of(before);
+    if (!succeed || moving.empty() || has(moving, before) ||
+        (!before.empty() && anchor.empty())) {
+      return false;
+    }
+    std::vector<PinRecord> moved;
+    std::vector<PinRecord> rest;
+    for (const PinRecord& r : records) {
+      (has(moving, r.guid) ? moved : rest).push_back(r);
+    }
+    const auto at =
+        std::find_if(rest.begin(), rest.end(),
+                     [&](const PinRecord& r) { return has(anchor, r.guid); });
+    rest.insert(at, moved.begin(), moved.end());
+    records = std::move(rest);
+    return true;
+  }
   bool RemovePin(const std::string& guid,
                  const std::string&,
                  const std::string&) override {
@@ -330,6 +368,8 @@ class FakePinStore : public PinStore {
   int counter = 0;
   int favicon_reads = 0;
   std::vector<std::string> calls;
+  // The profile and the Space of the last MovePinUnit.
+  std::pair<std::string, std::string> moved_in;
 };
 
 }  // namespace phi_client

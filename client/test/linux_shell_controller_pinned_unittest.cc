@@ -309,6 +309,64 @@ TEST_F(PinnedTest, APressOnAClosedCellOpensItsUrlAndBindsIt) {
                                       "keep 100 9000"}));
 }
 
+// The guids of the pinned slice `state` in their order ("A B C").
+std::string OrderIn(const std::string& state) {
+  std::string order;
+  const std::string key = "\"guid\":\"";
+  for (size_t at = state.find(key); at != std::string::npos;
+       at = state.find(key, at + 1)) {
+    const size_t from = at + key.size();
+    order += (order.empty() ? "" : " ") +
+             state.substr(from, state.find('"', from) - from);
+  }
+  return order;
+}
+
+std::string PinMove(const char* guid, const char* before) {
+  return std::string(R"({"v":1,"type":"pin_move","guid":")") + guid +
+         R"(","before_guid":")" + before + R"("})";
+}
+
+// A cell dropped at another place in the grid: one write, and every window
+// that shows the records gets the new order.
+TEST_F(PinnedTest, ADraggedCellMovesInTheStoreAndInEveryWindow) {
+  source_.pins.records = {Rec("A", "https://a/"), Rec("B", "https://b/"),
+                          Rec("C", "https://c/")};
+  const ShellId first = Start();
+  const ShellId second = SecondWindow(200);
+  source_.pins.calls.clear();
+  Page(first, PinMove("A", "C"));
+  EXPECT_EQ(source_.pins.calls,
+            (std::vector<std::string>{"move unit A before C"}));
+  EXPECT_EQ(OrderIn(LastPage(first, "\"pinned\"")), "B A C");
+  EXPECT_EQ(OrderIn(LastPage(second, "\"pinned\"")), "B A C");
+  Page(first, PinMove("B", ""));
+  EXPECT_EQ(OrderIn(LastPage(first, "\"pinned\"")), "A C B");
+}
+
+// The page shows the dropped order until its next pinned slice: it gets one
+// also when the store refused or the order is the old one.
+TEST_F(PinnedTest, AMoveThatChangesNothingStillSendsThePinnedSlice) {
+  source_.pins.records = {Rec("A", "https://a/"), Rec("B", "https://b/")};
+  const ShellId shell = Start();
+  host_.posts.clear();
+  Page(shell, PinMove("A", "B"));
+  EXPECT_EQ(OrderIn(LastPage(shell, "\"pinned\"")), "A B");
+  source_.pins.succeed = false;
+  host_.posts.clear();
+  Page(shell, PinMove("A", ""));
+  EXPECT_EQ(OrderIn(LastPage(shell, "\"pinned\"")), "A B");
+}
+
+TEST_F(PinnedTest, AMoveOfNoCellOfTheWindowAsksTheStoreNothing) {
+  source_.pins.records = {Rec("A", "https://a/"), Rec("B", "https://b/")};
+  const ShellId shell = Start();
+  source_.pins.calls.clear();
+  Page(shell, PinMove("X", "A"));
+  Page(shell, PinMove("A", "X"));
+  EXPECT_TRUE(source_.pins.calls.empty());
+}
+
 TEST_F(PinnedTest, APressOnAnOpenCellOnlySwitchesToItsTab) {
   source_.pins.records = {Rec("A", "https://a/")};
   tabs_.windows[100] = ThreeTabs();

@@ -8567,6 +8567,7 @@ bool IsPinOrBookmarkRequest(PageActionKind kind) {
     case PageActionKind::kPinClose:
     case PageActionKind::kPinMenu:
     case PageActionKind::kPinIconPicker:
+    case PageActionKind::kPinMove:
     case PageActionKind::kBmClick:
     case PageActionKind::kBmRootToggle:
     case PageActionKind::kBmMenu:
@@ -8685,6 +8686,7 @@ void LinuxShellController::HandleAction(phi_framework::ShellId shell,
     case PageActionKind::kPinClose:
     case PageActionKind::kPinMenu:
     case PageActionKind::kPinIconPicker:
+    case PageActionKind::kPinMove:
       if (action.kind == PageActionKind::kPinClick) {
         // Mac PinnedTabViewController.swift:1082.
         group_overview_.Clear(shell);
@@ -8942,6 +8944,7 @@ void LinuxShellController::HandleAction(phi_framework::ShellId shell,
     case PageActionKind::kPinReturn:
     case PageActionKind::kPinClose:
     case PageActionKind::kPinMenu:
+    case PageActionKind::kPinMove:
     case PageActionKind::kPinIconPicker:
     case PageActionKind::kBmClick:
     case PageActionKind::kBmRootToggle:

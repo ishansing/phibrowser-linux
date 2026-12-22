@@ -95,6 +95,16 @@ class PinStore {
   virtual bool RemovePinUnit(const std::string& guid,
                              const std::string& profile_id,
                              const std::string& space_id) = 0;
+  // Reorder (Mac movePinnedTab and movePinnedSplit, BrowserState.swift:
+  // 8628-8684): the whole unit of the record `guid`, its members in their
+  // order, goes before the unit of the record `before`, or after the last
+  // unit when `before` is "", in one write. True also when that is where it
+  // is. False, and nothing written, when (profile, space) has no record
+  // `guid` or no `before`, or `before` is of the same unit.
+  virtual bool MovePinUnit(const std::string& guid,
+                           const std::string& before,
+                           const std::string& profile_id,
+                           const std::string& space_id) = 0;
   virtual bool RemovePin(const std::string& guid,
                          const std::string& profile_id,
                          const std::string& space_id) = 0;

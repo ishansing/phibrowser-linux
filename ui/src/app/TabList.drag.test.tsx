@@ -331,6 +331,20 @@ describe('dragging a tab row', () => {
   });
 });
 
+describe('a pinned cell dragged over the tab list', () => {
+  it('is not accepted', () => {
+    const { row, line, bridge } = setup();
+    // Its type alone refuses it, also when a row's drag has not ended.
+    start(row(1));
+    bridge.sent.length = 0;
+    const pin = Object.assign(new Transfer(), { types: ['application/x-phi-pin'] });
+    expect(drag('dragOver', row(3), 100, pin)).toBe(true);
+    expect(drag('drop', row(3), 100, pin)).toBe(true);
+    expect(line()).toBeNull();
+    expect(bridge.sent).toEqual([]);
+  });
+});
+
 /*
  * The edges of the list: beside a group, a split row and the New Tab row
  * (Mac SidebarGroupDropResolver.swift:263-281, SidebarTabListViewController

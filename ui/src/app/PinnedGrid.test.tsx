@@ -67,7 +67,8 @@ describe('pinned grid', () => {
     setup([cell('a'), cell('b'), cell('c'), cell('d'), cell('e')]);
     const region = document.querySelector<HTMLElement>('.pinned')!;
     // 240 wide by default: 3 columns of (224 - 16) / 3 (Mac's column rule: a width under 236 plus the edge gives 3), two rows.
-    expect(region.style.height).toBe('98px'); // 2 * 45 + 8, the sidebar's gaps do the rest
+    // 2 * 45 + 8, and 5 above and 6 below of the sidebar's gaps, taken back by negative margins.
+    expect(region.style.height).toBe('109px');
     const grid = document.querySelector<HTMLElement>('.pin-grid')!;
     expect(grid.style.gridTemplateColumns).toBe('repeat(3, 69.3333px)');
   });

@@ -1,7 +1,7 @@
 // Copyright 2026 Phinomenon Inc.
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ClientStore, PinnedCell } from '../bridge';
 import { AgentBadge } from './AgentBadge';
 import { useStoredEmojiListed } from './emoji-catalog';
@@ -14,10 +14,12 @@ import { keepPageKeyboard } from './press-keyboard';
 import { pinnedLayout, PIN_EDGE, PIN_PAD_BOTTOM, PIN_PAD_TOP } from './pinned-layout';
 import { t } from './i18n';
 import { OpenDot } from './OpenDot';
+import { usePinDrag } from './use-pin-drag';
 import { useTabIndicators } from './use-tab-indicators';
 
 /** The width the layout assumes before the region has been measured. */
 const DEFAULT_WIDTH = 240;
+const NO_CELLS: readonly PinnedCell[] = [];
 
 /**
  * The favicon's dashed ring: Mac TabDiscardedFaviconOutline for an 18 square
@@ -80,6 +82,7 @@ function CellIcon({ cell, size = 18 }: { readonly cell: PinnedCell; readonly siz
         className="pin-icon"
         src={`/favicon/${String(cell.tab)}/${String(cell.favicon)}.png`}
         alt=""
+        draggable={false}
         width={size}
         height={size}
       />
@@ -98,6 +101,7 @@ function CellIcon({ cell, size = 18 }: { readonly cell: PinnedCell; readonly siz
         className="pin-icon"
         src={`/pinfavicon/${cell.guid}/${String(cell.stored)}.png`}
         alt=""
+        draggable={false}
         width={size}
         height={size}
       />
@@ -124,7 +128,7 @@ interface PinnedGridProps {
  */
 export function PinnedGrid({ client, inert }: PinnedGridProps) {
   const pinned = useSyncExternalStore(client.subscribe, () => client.getState().pinned);
-  const items = pinned?.items ?? [];
+  const items = pinned?.items ?? NO_CELLS;
   const indicators = useTabIndicators(client);
   const region = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(0);
@@ -181,7 +185,11 @@ export function PinnedGrid({ client, inert }: PinnedGridProps) {
     [client],
   );
 
-  const layout = pinnedLayout(width || DEFAULT_WIDTH, items.length);
+  const layout = useMemo(
+    () => pinnedLayout(width || DEFAULT_WIDTH, items.length),
+    [width, items.length],
+  );
+  const { shown, hidden } = usePinDrag(client, region, items, layout);
 
   return (
     <section
@@ -191,8 +199,19 @@ export function PinnedGrid({ client, inert }: PinnedGridProps) {
       data-empty={items.length === 0 ? 'true' : undefined}
       inert={inert}
       // The sidebar's 8 px gaps put the grid 8 from its neighbours, as Mac's 5 + 3
-      // and 6 + 2 do, so the region is the rows only.
-      style={{ height: items.length === 0 ? 0 : layout.height - PIN_PAD_TOP - PIN_PAD_BOTTOM }}
+      // and 6 + 2 do; the region takes 5 and 6 of them as padding, without moving
+      // a row, so that a drop just above or below the rows still lands in the
+      // grid (Mac PinnedTabViewController.swift:11-17).
+      style={
+        items.length === 0
+          ? { height: 0 }
+          : {
+              height: layout.height,
+              paddingTop: PIN_PAD_TOP,
+              marginTop: -PIN_PAD_TOP,
+              marginBottom: -PIN_PAD_BOTTOM,
+            }
+      }
     >
       <div
         className="pin-grid"
@@ -200,7 +219,7 @@ export function PinnedGrid({ client, inert }: PinnedGridProps) {
           gridTemplateColumns: `repeat(${String(layout.columns || 1)}, ${String(layout.cellWidth)}px)`,
         }}
       >
-        {items.map((cell) => {
+        {shown.map((cell) => {
           // A pinned split is one cell for its two to four panes (Mac
           // PinnedSplitItem.swift): its panes in order.
           const panes = [cell, ...(cell.panes ?? [])];
@@ -233,6 +252,9 @@ export function PinnedGrid({ client, inert }: PinnedGridProps) {
               data-guid={cell.guid}
               data-split={split ? 'true' : undefined}
               tabIndex={0}
+              draggable
+              // Dragged: its slot stays, empty.
+              style={cell.guid === hidden ? { visibility: 'hidden' } : undefined}
               aria-label={label}
               aria-pressed={active}
               title={tooltip}

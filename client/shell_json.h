@@ -197,6 +197,8 @@ enum class PageActionKind {
   kPinIconPicker,   // guid, x, y, width, height, view_width, view_height:
                     // the pinned cell's box and the client area's size (the
                     // answer to open_pin_icon_picker)
+  kPinMove,         // guid, before_guid: a cell dragged to another place in
+                    // the grid
   kBmClick,         // guid: a press on a bookmark or folder row
   kBmRootToggle,    //       a press on the section's header
   kBmMenu,          // guid, x, y: a right click on a bookmark row
@@ -254,6 +256,9 @@ struct PageAction {
   // kTabMove: the tab `id` is to stand before, 0 for after the last tab of
   // the list.
   int32_t before = 0;
+  // kPinMove: the record whose cell `guid`'s is to stand before, "" for after
+  // the last cell.
+  std::string before_guid;
   // kTabDoubleClick: the modifier keys held (all four are always sent).
   bool ctrl = false;
   bool shift = false;

@@ -703,6 +703,18 @@ TEST_F(IncognitoWindowTest, NoLinkOpensANewWindowWhileTheGateIsShut) {
   EXPECT_EQ(host_.create_calls, creates);
 }
 
+// Its page draws no pinned grid: a move from it asks no store and sends no
+// pinned slice.
+TEST_F(IncognitoWindowTest, ADraggedPinnedCellIsNotItsRequest) {
+  Start();
+  const ShellId incognito = Incognito(300);
+  source_.pins.calls.clear();
+  host_.posts.clear();
+  Page(incognito, R"({"v":1,"type":"pin_move","guid":"A","before_guid":""})");
+  EXPECT_TRUE(source_.pins.calls.empty());
+  EXPECT_TRUE(host_.posts.empty());
+}
+
 TEST_F(IncognitoWindowTest, ItWritesNothingToTheStores) {
   Start();
   const size_t pins = source_.pins.calls.size();

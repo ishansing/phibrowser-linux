@@ -67,6 +67,27 @@ TEST(PinnedActionsTest, ClickOnAClosedCellOpensBindsAndKeepsTheSavedUrl) {
   EXPECT_EQ(f.store.calls, (std::vector<std::string>{"seen A"}));
 }
 
+// A drag in the grid is one write of the store and no call of the tabs.
+TEST(PinnedActionsTest, MoveAsksTheStoreOnceAndTellsOfARefusal) {
+  Fixture f;
+  std::vector<std::string> problems;
+  f.actions.SetProblemSink(
+      [&problems](const std::string& text) { problems.push_back(text); });
+  f.store.records = {Rec("A", "https://a/"), Rec("B", "https://b/"),
+                     Rec("C", "https://c/")};
+  f.actions.Move(At(), "A", "C");
+  EXPECT_EQ(f.store.calls, (std::vector<std::string>{"move unit A before C"}));
+  EXPECT_EQ(f.store.moved_in, (std::pair<std::string, std::string>(
+                                  At().profile_id, At().space_id)));
+  EXPECT_EQ(f.store.records[1].guid, "A");
+  EXPECT_TRUE(f.backend.calls.empty());
+  EXPECT_TRUE(problems.empty());
+  f.store.succeed = false;
+  f.actions.Move(At(), "A", "");
+  EXPECT_EQ(f.store.calls.size(), 2u);
+  EXPECT_EQ(problems.size(), 1u);
+}
+
 TEST(PinnedActionsTest, ReplacingTheSavedUrlKeepsTheIconThePageAlreadyHas) {
   Fixture f;
   f.store.records = {Rec("A", "https://a/")};

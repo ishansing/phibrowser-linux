@@ -1040,6 +1040,29 @@ TEST_F(PageActionTest, TabMoveNeedsAPlainNonNegativeBefore) {
   ExpectRejected(R"({"v":1,"type":"tab_move","id":101,"before":2147483648})");
 }
 
+// A drag of a pinned cell: its record and the one it is to stand before, ""
+// for after the last one (protocol/README.md, "Slice pinned").
+TEST_F(PageActionTest, PinMoveCarriesTheRecordAndTheOneItGoesBefore) {
+  ASSERT_TRUE(
+      Parse(R"({"v":1,"type":"pin_move","guid":"A","before_guid":"C"})"));
+  EXPECT_EQ(PageActionKind::kPinMove, action_.kind);
+  EXPECT_EQ("A", action_.guid);
+  EXPECT_EQ("C", action_.before_guid);
+  ASSERT_TRUE(
+      Parse(R"({"v":1,"type":"pin_move","guid":"A","before_guid":""})"));
+  EXPECT_EQ("", action_.before_guid);
+}
+
+TEST_F(PageActionTest, PinMoveNeedsAGuidAndATextToStandBefore) {
+  ExpectRejected(R"({"v":1,"type":"pin_move","before_guid":"C"})");
+  ExpectRejected(R"({"v":1,"type":"pin_move","guid":"","before_guid":"C"})");
+  ExpectRejected(R"({"v":1,"type":"pin_move","guid":"A"})");
+  ExpectRejected(R"({"v":1,"type":"pin_move","guid":"A","before_guid":null})");
+  ExpectRejected(R"({"v":1,"type":"pin_move","guid":"A","before_guid":3})");
+  ExpectRejected(R"({"v":1,"type":"pin_move","guid":"A","before_guid":true})");
+  ExpectRejected(R"({"v":1,"type":"pin_move","guid":"A","before":0})");
+}
+
 // Another action does not read the member: a stray one changes nothing.
 TEST_F(PageActionTest, BeforeIsOnlyTheMovesMember) {
   ASSERT_TRUE(Parse(R"({"v":1,"type":"tab_select","id":101,"before":102})"));

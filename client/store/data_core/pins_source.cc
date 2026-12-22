@@ -395,6 +395,56 @@ bool PinsSource::RemovePinUnit(const std::string& guid,
       .has_value();
 }
 
+// Mac's one write of a drag in the grid (BrowserState.swift:8599-8656,
+// DataCorePinStore.swift:407-416): a TransferPin within the owner takes the
+// Pin's whole unit. Its index is a row of the owner's list without the unit's
+// rows (index_includes_source false), past the last one for the end. The order
+// it already has is Unchanged, true.
+bool PinsSource::MovePinUnit(const std::string& guid,
+                             const std::string& before,
+                             const std::string& profile_id,
+                             const std::string& space_id) {
+  const std::shared_ptr<const model::PinsView> view = View();
+  const std::string moving = ResolvePin(guid, profile_id, space_id);
+  const std::string anchor =
+      before.empty() ? before : ResolvePin(before, profile_id, space_id);
+  const model::PinView* row =
+      view && !moving.empty() ? view->Find(moving) : nullptr;
+  if (!row || (anchor.empty() && !before.empty())) {
+    return false;
+  }
+  const auto in_unit_of = [](const PinRecord& record, const std::string& id) {
+    return record.guid == id ||
+           std::find(record.unit.begin(), record.unit.end(), id) !=
+               record.unit.end();
+  };
+  int64_t index = 0;
+  bool placed = false;
+  for (const PinRecord& record : Pins(profile_id, space_id)) {
+    const bool at_anchor = !anchor.empty() && in_unit_of(record, anchor);
+    if (in_unit_of(record, moving)) {
+      if (at_anchor) {
+        return false;
+      }
+      continue;
+    }
+    placed = placed || at_anchor;
+    index += placed ? 0 : 1;
+  }
+  host_v1::Command command;
+  host_v1::TransferPin& transfer =
+      command.kind.emplace<host_v1::Command::kTransferPin>();
+  transfer.id = moving;
+  transfer.source = PinOwnerOf(row->owner);
+  transfer.target = transfer.source;
+  transfer.index = index;
+  transfer.index_includes_source = false;
+  transfer.scope_generation = view->scope_generation;
+  return Write("MovePinUnit", std::move(command),
+               {host_v1::Outcome::kChanged, host_v1::Outcome::kUnchanged})
+      .has_value();
+}
+
 // The old store resolves |guid| in (profile, Space) and deletes that one row; a
 // partner stays, its link and layout cleared (phi_local_store.cc RemovePin; Mac
 // removeActivePinnedTabBody, LocalStore+PinnedTabScope.swift:502-517). The

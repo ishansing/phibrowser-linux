@@ -610,6 +610,43 @@ TEST_F(PinnedSplitUiTest, AMiddlePressOnTheCellClosesEveryOpenPane) {
   EXPECT_EQ(spaces_.counted_pins.records.size(), 3u);
 }
 
+// A drag in the grid: a guid may be any pane of a cell; after the move the
+// window gets its pinned slice whether or not the order changed (the page
+// shows its own order until then).
+TEST_F(PinnedSplitUiTest, AMoveAsksTheStoreOnceAndSendsTheSliceAgain) {
+  PinnedAndOpen();
+  const auto move = [this](const char* guid, const char* before) {
+    spaces_.counted_pins.calls.clear();
+    host_.slice_log.clear();
+    PageAction action;
+    action.kind = PageActionKind::kPinMove;
+    action.guid = guid;
+    action.before_guid = before;
+    module_->OnPinAction(kShell, action);
+  };
+  const std::vector<std::pair<ShellId, StateSlices>> sent = {
+      {kShell, StateSlices::kPinned}};
+  move("R", "A");
+  EXPECT_EQ(spaces_.counted_pins.calls,
+            (std::vector<std::string>{"move unit R before A"}));
+  EXPECT_EQ(spaces_.counted_pins.records[0].guid, "L");
+  EXPECT_EQ(spaces_.counted_pins.records[2].guid, "A");
+  EXPECT_EQ(host_.slice_log, sent);
+  EXPECT_GT(host_.refreshes, 0);
+  // Refused.
+  spaces_.counted_pins.succeed = false;
+  move("A", "L");
+  EXPECT_EQ(spaces_.counted_pins.calls,
+            (std::vector<std::string>{"move unit A before L"}));
+  EXPECT_EQ(host_.slice_log, sent);
+  // Not a cell of this window's grid: the store is not asked.
+  spaces_.counted_pins.succeed = true;
+  move("NONE", "A");
+  EXPECT_TRUE(spaces_.counted_pins.calls.empty());
+  move("A", "NONE");
+  EXPECT_TRUE(spaces_.counted_pins.calls.empty());
+}
+
 TEST_F(PinnedSplitUiTest, CtrlWInAPaneClosesThePinnedSplit) {
   PinnedAndOpen();
   host_.tabs.calls.clear();

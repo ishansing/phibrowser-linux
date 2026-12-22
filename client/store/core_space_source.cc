@@ -229,6 +229,34 @@ class CoreSpaceSource final : public SpaceSource,
     }
     return removed;
   }
+  // The store counts cells (a row or a pair), without the moving one.
+  bool MovePinUnit(const std::string& guid,
+                   const std::string& before,
+                   const std::string& profile_id,
+                   const std::string& space_id) override {
+    if (!store_.is_open()) {
+      return false;
+    }
+    const auto holds = [](const store::LocalStore::PinUnit& unit,
+                          const std::string& one) {
+      return unit.primary->guid == one ||
+             (unit.secondary && unit.secondary->guid == one);
+    };
+    int index = 0;
+    bool known = false;
+    bool placed = false;
+    for (const store::LocalStore::PinUnit& unit :
+         store_.PinUnits(profile_id, space_id)) {
+      if (holds(unit, guid)) {
+        known = !holds(unit, before);
+        continue;
+      }
+      placed = placed || holds(unit, before);
+      index += placed ? 0 : 1;
+    }
+    return known && (placed || before.empty()) &&
+           store_.MovePinUnit(guid, index);
+  }
   bool RemovePin(const std::string& guid,
                  const std::string& profile_id,
                  const std::string& space_id) override {

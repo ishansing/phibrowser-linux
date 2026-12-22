@@ -1378,6 +1378,7 @@ describe('page -> client fixtures', () => {
     pin_return: { type: 'pin_return', guid: '4F2A-1' },
     pin_close: { type: 'pin_close', guid: '4F2A-1' },
     pin_menu: { type: 'pin_menu', guid: '4F2A-1', x: 40, y: 120 },
+    pin_move: { type: 'pin_move', guid: '4F2A-1', before_guid: '4F2A-2' },
     pin_icon_picker: {
       type: 'pin_icon_picker',
       guid: '4F2A-1',

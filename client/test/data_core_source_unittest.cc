@@ -884,6 +884,7 @@ class OneThreadMount {
           std::get_if<host_v1::Command::kCreatePins>(&command.kind) ||
                   std::get_if<host_v1::Command::kEditPin>(&command.kind) ||
                   std::get_if<host_v1::Command::kDeletePin>(&command.kind) ||
+                  std::get_if<host_v1::Command::kTransferPin>(&command.kind) ||
                   std::get_if<host_v1::Command::kSetPinSplit>(&command.kind)
               ? host_v1::Family::kPins
               : host_v1::Family::kBookmarks};
@@ -1302,6 +1303,46 @@ class OneThreadMount {
         return gone.count(pin.id) != 0;
       });
       outcome->kind.emplace<host_v1::Outcome::kChanged>();
+      return true;
+    }
+    // Within one owner only: `index` is a row of the owner's list without the
+    // unit's rows (phi_host.proto TransferPin).
+    if (const auto* move =
+            std::get_if<host_v1::Command::kTransferPin>(&command.kind)) {
+      const host_v1::PinRow* row =
+          row_of(move->id, move->source, move->scope_generation);
+      if (!row) {
+        return true;
+      }
+      std::set<std::string> unit = {row->id};
+      unit.insert(row->panes.begin(), row->panes.end());
+      if (row->partner) {
+        unit.insert(*row->partner);
+      }
+      const std::vector<host_v1::PinRow> before = pins;
+      std::vector<host_v1::PinRow> moved;
+      std::vector<host_v1::PinRow> rest;
+      size_t at = before.size();
+      int64_t index = 0;
+      for (const host_v1::PinRow& pin : before) {
+        if (unit.count(pin.id) != 0) {
+          moved.push_back(pin);
+          continue;
+        }
+        if (pin.owner == move->target && index++ == move->index) {
+          at = rest.size();
+        }
+        rest.push_back(pin);
+      }
+      rest.insert(
+          rest.begin() + static_cast<std::ptrdiff_t>(std::min(at, rest.size())),
+          moved.begin(), moved.end());
+      pins = std::move(rest);
+      if (pins == before) {
+        outcome->kind.emplace<host_v1::Outcome::kUnchanged>();
+      } else {
+        outcome->kind.emplace<host_v1::Outcome::kChanged>();
+      }
       return true;
     }
     if (const auto* split =
@@ -4345,6 +4386,70 @@ TEST_F(DataCoreWriteTest, AUnitOfThreeGoesWhole) {
 TEST_F(DataCoreWriteTest, AUnitDeleteThatIsNotWrittenIsRefused) {
   ExpectEachPinRefusal(Dir(), "RemovePinUnit", [](PinStore& pins) {
     return !pins.RemovePinUnit("pa", "Default", "default-space");
+  });
+}
+
+// --- MovePinUnit ---
+
+// ONE TransferPin within the owner, the index a row of the list without the
+// unit's rows (Mac DataCorePinStore.swift:407-416).
+TEST_F(DataCoreWriteTest, AUnitMovesByOneTransferWithinItsOwner) {
+  struct Case {
+    const char* guid;
+    const char* before;
+    int64_t index;
+    std::vector<std::string> order;
+  };
+  const std::vector<Case> cases = {
+      {"p1", "pc", 2, {"pa", "pb", "p1", "pc"}},
+      {"p1", "", 3, {"pa", "pb", "pc", "p1"}},
+      {"pb", "p1", 0, {"pa", "pb", "p1", "pc"}},
+      {"pa", "", 2, {"p1", "pc", "pa", "pb"}},
+      {"pc", "pb", 1, {"p1", "pc", "pa", "pb"}},
+      // Where it is: Unchanged, a success.
+      {"p1", "pa", 0, {"p1", "pa", "pb", "pc"}},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(std::string(c.guid) + " before " + c.before);
+    WriteHarness h(Dir(), SeedPins);
+    bool moved = false;
+    const std::string log = h.Call([&] {
+      moved = h.source->Pins()->MovePinUnit(c.guid, c.before, "Default", "s2");
+    });
+    EXPECT_TRUE(moved);
+    EXPECT_EQ("", log);
+    EXPECT_EQ(c.order, Guids(DefaultPins(h)));
+    ASSERT_EQ(1u, h.core.commands.size());
+    const host_v1::Command command = OnlyCommand(h);
+    const auto* transfer =
+        std::get_if<host_v1::Command::kTransferPin>(&command.kind);
+    ASSERT_NE(nullptr, transfer);
+    host_v1::TransferPin expected;
+    expected.id = c.guid;
+    expected.source = ProfileOwner("Default");
+    expected.target = ProfileOwner("Default");
+    expected.index = c.index;
+    expected.scope_generation = 7;
+    EXPECT_EQ(expected, *transfer);
+  }
+}
+
+TEST_F(DataCoreWriteTest, AUnitMoveOfNoRecordOrIntoItselfIsNotSent) {
+  WriteHarness h(Dir(), SeedPins);
+  const std::string log = h.Call([&] {
+    PinStore* pins = h.source->Pins();
+    EXPECT_FALSE(pins->MovePinUnit("none", "", "Default", "s2"));
+    EXPECT_FALSE(pins->MovePinUnit("p1", "none", "Default", "s2"));
+    EXPECT_FALSE(pins->MovePinUnit("p1", "w1", "Default", "s2"));
+    EXPECT_FALSE(pins->MovePinUnit("pa", "pb", "Default", "s2"));
+    EXPECT_FALSE(pins->MovePinUnit("p1", "p1", "Default", "s2"));
+  });
+  ExpectNoPinSubmission(h, log);
+}
+
+TEST_F(DataCoreWriteTest, AUnitMoveThatIsNotWrittenIsRefused) {
+  ExpectEachPinRefusal(Dir(), "MovePinUnit", [](PinStore& pins) {
+    return !pins.MovePinUnit("p1", "", "Default", "default-space");
   });
 }
 

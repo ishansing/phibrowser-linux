@@ -640,6 +640,16 @@ void PinnedActions::UnpinSplit(const Where& where,
   }
 }
 
+void PinnedActions::Move(const Where& where,
+                         const std::string& guid,
+                         const std::string& before) {
+  if (store_ &&
+      !store_->MovePinUnit(guid, before, where.profile_id, where.space_id) &&
+      problem_) {
+    problem_("the dragged pinned tab's new place could not be saved");
+  }
+}
+
 bool PinnedActions::FreeSplitForNewPane(const Where& where,
                                         const std::vector<TabItem>& tabs,
                                         const TabSplit& split,

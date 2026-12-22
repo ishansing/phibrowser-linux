@@ -176,6 +176,11 @@ export function useTabDrag(
     };
     list.addEventListener('mousedown', onDown, true);
     list.addEventListener('dragstart', onStart);
+    // Blink's update for an element the pointer has just come onto is a
+    // dragenter alone, and the browser answers the drag's source with the
+    // previous update's operation. If the list refused the dragenter, a
+    // release soon after it would not drop.
+    list.addEventListener('dragenter', onOver);
     list.addEventListener('dragover', onOver);
     list.addEventListener('dragleave', onLeave);
     list.addEventListener('drop', onDrop);
@@ -183,6 +188,7 @@ export function useTabDrag(
     return () => {
       list.removeEventListener('mousedown', onDown, true);
       list.removeEventListener('dragstart', onStart);
+      list.removeEventListener('dragenter', onOver);
       list.removeEventListener('dragover', onOver);
       list.removeEventListener('dragleave', onLeave);
       list.removeEventListener('drop', onDrop);

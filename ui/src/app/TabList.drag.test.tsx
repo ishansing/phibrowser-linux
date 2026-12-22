@@ -75,7 +75,12 @@ function setup(
   return { ...utils, list, row, line, layout };
 }
 
-function drag(type: 'dragOver' | 'drop' | 'dragLeave', target: Element, y: number, data: Transfer) {
+function drag(
+  type: 'dragEnter' | 'dragOver' | 'drop' | 'dragLeave',
+  target: Element,
+  y: number,
+  data: Transfer,
+) {
   const event = createEvent[type](target, { dataTransfer: data });
   Object.defineProperty(event, 'clientY', { value: y });
   Object.defineProperty(event, 'clientX', { value: 100 });
@@ -215,6 +220,42 @@ describe('dragging a tab row', () => {
     bridge.sent.length = 0;
     expect(drag('drop', row(3), 100, data)).toBe(false);
     expect(bridge.sent).toEqual([{ type: 'tab_move', id: 2, before: 4 }]);
+  });
+
+  // The update that brings the pointer onto another element is a dragenter
+  // alone; refused, a release soon after it is no drop.
+  it('a release right after the pointer enters another row still drops', () => {
+    const { row, line, bridge } = setup();
+    const { data } = start(row(2));
+    expect(drag('dragEnter', row(3), 100, data)).toBe(false);
+    expect(data.dropEffect).toBe('move');
+    expect(line()?.style.top).toBe('107px');
+    bridge.sent.length = 0;
+    drag('drop', row(3), 100, data);
+    expect(bridge.sent).toEqual([{ type: 'tab_move', id: 2, before: 4 }]);
+  });
+
+  it('refuses to enter a row where nothing can land, and takes the line away', () => {
+    const { row, line, bridge } = setup();
+    const { data } = start(row(2));
+    drag('dragEnter', row(3), 100, data);
+    expect(line()).not.toBeNull();
+    expect(drag('dragEnter', row(2), 40, data)).toBe(true);
+    expect(line()).toBeNull();
+    bridge.sent.length = 0;
+    drag('drop', row(2), 40, data);
+    expect(bridge.sent).toEqual([]);
+  });
+
+  it("refuses the entry of a drag that is not the list's own", () => {
+    const { row, line } = setup();
+    // No own drag in progress, then one without the marker.
+    const marked = Object.assign(new Transfer(), { types: [TAB_DRAG_TYPE] });
+    expect(drag('dragEnter', row(3), 100, marked)).toBe(true);
+    start(row(2));
+    const files = Object.assign(new Transfer(), { types: ['Files'] });
+    expect(drag('dragEnter', row(3), 100, files)).toBe(true);
+    expect(line()).toBeNull();
   });
 
   it('drops the line on the drop and on the end of the drag', () => {

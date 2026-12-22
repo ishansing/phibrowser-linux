@@ -34,6 +34,7 @@ describe('parseSettingsState', () => {
       archiveError: false,
       contentBlocking: null,
       contentBlockingAdd: null,
+      shortcuts: [],
       profiles: [
         { id: 'Default', name: 'Person 1', isDefault: true, spaceCount: 2 },
         { id: 'P 1', name: 'Work', isDefault: false, spaceCount: 0 },
@@ -88,6 +89,7 @@ describe('parseSettingsState', () => {
       archiveError: false,
       contentBlocking: null,
       contentBlockingAdd: null,
+      shortcuts: [],
       profiles: [],
       spaces: [],
       defaultSpace: '',
@@ -813,6 +815,7 @@ describe('the shared settings fixtures', () => {
       'state-content-blocking-add-ok',
       'state-content-blocking-degraded',
       'state-no-sign-in',
+      'state-shortcuts',
       'state-skill-failed',
       'state-sync',
       'state-sync-cleanup',
@@ -958,6 +961,7 @@ describe('the shared settings fixtures', () => {
       archiveError: true,
       contentBlocking: null,
       contentBlockingAdd: null,
+      shortcuts: [],
       profiles: [
         { id: 'Default', name: 'Person 1', isDefault: true, spaceCount: 2 },
         { id: 'Profile 1', name: 'Work', isDefault: false, spaceCount: 0 },
@@ -2033,6 +2037,78 @@ describe('parseSettingsState: space_create', () => {
 });
 
 // The answer to the last custom list added, kept in the states after it.
+describe('parseSettingsState: shortcuts', () => {
+  const parse = (member: string) => parseSettingsState(STATE(`,"shortcuts":${member}`))?.shortcuts;
+  const cap = '{"vk":82,"ctrl":true,"shift":false,"alt":false,"key":"R"}';
+  const R = { vk: 82, ctrl: true, shift: false, alt: false, key: 'R' };
+
+  it('reads the shared fixture', () => {
+    const groups = parseSettingsState(TO_PAGE.get('state-shortcuts')!)?.shortcuts;
+    expect(groups?.map((group) => group.id)).toEqual(['edit', 'view', 'spaces']);
+    expect(groups?.[0]?.rows).toEqual([
+      { commandId: 90020, key: null, aliases: [], overridden: false, spaceName: '' },
+    ]);
+    expect(groups?.[1]?.rows[0]).toEqual({
+      commandId: 33002,
+      key: R,
+      aliases: [{ vk: 116, ctrl: false, shift: false, alt: false, key: 'F5' }],
+      overridden: false,
+      spaceName: '',
+    });
+    expect(groups?.[1]?.rows[1]?.overridden).toBe(true);
+    expect(groups?.[2]?.rows[0]?.spaceName).toBe('Work');
+  });
+
+  it('is empty when absent or not an array', () => {
+    expect(parseSettingsState(STATE(''))?.shortcuts).toEqual([]);
+    expect(parse('{"id":"app"}')).toEqual([]);
+    expect(parse('null')).toEqual([]);
+  });
+
+  it('skips a group without an id and a row without a numeric command id', () => {
+    expect(
+      parse(
+        `[{"rows":[]},"x",null,{"id":"app","rows":[{"key":${cap}},{"command_id":"1"},7,` +
+          `{"command_id":2,"key":${cap},"aliases":[]}]},{"id":"file"}]`,
+      ),
+    ).toEqual([
+      {
+        id: 'app',
+        rows: [{ commandId: 2, key: R, aliases: [], overridden: false, spaceName: '' }],
+      },
+      { id: 'file', rows: [] },
+    ]);
+  });
+
+  it('drops a key or alias that is not a keycap and ignores unknown members', () => {
+    expect(
+      parse(
+        `[{"id":"app","later":1,"rows":[{"command_id":3,"key":{"vk":"82","ctrl":true,` +
+          `"shift":false,"alt":false,"key":"R"},"aliases":[${cap},{"vk":1},"F5",null,` +
+          `{"vk":1,"ctrl":0,"shift":false,"alt":false,"key":"A"},` +
+          `{"vk":1,"ctrl":true,"shift":0,"alt":false,"key":"A"},` +
+          `{"vk":1,"ctrl":true,"shift":true,"alt":0,"key":"A"},` +
+          `{"vk":1,"ctrl":true,"shift":true,"alt":true,"key":5}],"overridden":"yes",` +
+          `"space_name":4,"later":true}]}]`,
+      ),
+    ).toEqual([
+      {
+        id: 'app',
+        rows: [{ commandId: 3, key: null, aliases: [R], overridden: false, spaceName: '' }],
+      },
+    ]);
+  });
+
+  it('gives a row without aliases or a key their defaults', () => {
+    expect(parse('[{"id":"app","rows":[{"command_id":4,"aliases":5}]}]')).toEqual([
+      {
+        id: 'app',
+        rows: [{ commandId: 4, key: null, aliases: [], overridden: false, spaceName: '' }],
+      },
+    ]);
+  });
+});
+
 describe('parseSettingsState: content_blocking_add', () => {
   it('is null when the client has not answered one', () => {
     expect(parseSettingsState(STATE(''))?.contentBlockingAdd).toBeNull();

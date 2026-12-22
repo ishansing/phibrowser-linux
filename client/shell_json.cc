@@ -1553,6 +1553,45 @@ base::DictValue ContentBlockingMember(const SettingsContentBlocking& blocking) {
       .Set("lists", std::move(lists));
 }
 
+base::DictValue KeycapMember(const SettingsKeycap& keycap) {
+  return base::DictValue()
+      .Set("vk", keycap.vk)
+      .Set("ctrl", keycap.ctrl)
+      .Set("shift", keycap.shift)
+      .Set("alt", keycap.alt)
+      .Set("key", keycap.key);
+}
+
+base::ListValue ShortcutsMember(
+    const std::vector<SettingsShortcutGroup>& groups) {
+  base::ListValue list;
+  for (const SettingsShortcutGroup& group : groups) {
+    base::ListValue rows;
+    for (const SettingsShortcutRow& row : group.rows) {
+      base::ListValue aliases;
+      for (const SettingsKeycap& alias : row.aliases) {
+        aliases.Append(KeycapMember(alias));
+      }
+      base::DictValue member;
+      member.Set("command_id", row.command_id);
+      if (row.key) {
+        member.Set("key", KeycapMember(*row.key));
+      } else {
+        member.Set("key", base::Value());
+      }
+      member.Set("aliases", std::move(aliases));
+      member.Set("overridden", row.overridden);
+      if (!row.space_name.empty()) {
+        member.Set("space_name", row.space_name);
+      }
+      rows.Append(std::move(member));
+    }
+    list.Append(
+        base::DictValue().Set("id", group.id).Set("rows", std::move(rows)));
+  }
+  return list;
+}
+
 }  // namespace
 
 std::string MakeSettingsState(const SettingsView& view) {
@@ -1621,6 +1660,9 @@ std::string MakeSettingsState(const SettingsView& view) {
   if (view.content_blocking) {
     state.Set("content_blocking",
               ContentBlockingMember(*view.content_blocking));
+  }
+  if (!view.shortcuts.empty()) {
+    state.Set("shortcuts", ShortcutsMember(view.shortcuts));
   }
   if (view.content_blocking_add) {
     state.Set("content_blocking_add",

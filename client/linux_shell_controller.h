@@ -593,6 +593,9 @@ class LinuxShellController final : public phi_framework::PhiLinuxShellDelegate,
   // The Space holding the default role, for the Spaces pane (Mac
   // currentDefaultSpaceId).
   std::string DefaultSpaceForSettings() const { return DefaultSpaceId(); }
+  // The Shortcuts pane's groups: the shortcut table's keys and the listed
+  // Spaces' names (stored Spaces, then Incognito ones).
+  std::vector<SettingsShortcutGroup> ShortcutGroupsForSettings() const;
   // The Spaces pane's icon and colour: the strip's own
   // SetSpaceIcon / SetSpaceTheme with their rules (private members).
   void SetSpaceIconForSettings(const std::string& space_id,

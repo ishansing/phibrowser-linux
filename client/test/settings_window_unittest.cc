@@ -274,6 +274,9 @@ class FakeSettingsActions final : public SettingsActions {
 
   std::vector<ProfileEntry> Profiles() const override { return profiles; }
   std::vector<SpaceInfo> StoredSpaces() const override { return spaces; }
+  std::vector<SettingsShortcutGroup> ShortcutGroups() const override {
+    return shortcut_groups;
+  }
   std::string DefaultSpaceId() const override { return default_space; }
   void CreateProfile(const std::string& name) override {
     calls.push_back("create_profile:" + name);
@@ -554,6 +557,7 @@ class FakeSettingsActions final : public SettingsActions {
   std::vector<std::string> disallowed;
   std::vector<ProfileEntry> profiles = {{"Default", "Person 1", true, true, 3}};
   std::vector<SpaceInfo> spaces;
+  std::vector<SettingsShortcutGroup> shortcut_groups;
   std::string default_space;
   bool signed_in = true;
   bool sync_offered = false;
@@ -665,6 +669,21 @@ TEST_F(SettingsWindowTest,
       R"("profile_locked":false}])",
       Member(LastPost(), "spaces")));
   EXPECT_TRUE(JsonEq(R"("default-space")", Member(LastPost(), "default_space")))
+      << LastPost();
+}
+
+// The state carries the Shortcuts pane's list as the actions give it, and no
+// member while there is none.
+TEST_F(SettingsWindowTest, TheStateCarriesTheShortcutListWhenThereIsOne) {
+  Up();
+  EXPECT_EQ(LastPost().find("\"shortcuts\""), std::string::npos) << LastPost();
+  SettingsShortcutRow row;
+  row.command_id = 33002;
+  actions_.shortcut_groups = {{"view", {row}}};
+  window_.Refresh();
+  EXPECT_TRUE(JsonEq(R"([{"id":"view","rows":[{"command_id":33002,"key":null,)"
+                     R"("aliases":[],"overridden":false}]}])",
+                     Member(LastPost(), "shortcuts")))
       << LastPost();
 }
 

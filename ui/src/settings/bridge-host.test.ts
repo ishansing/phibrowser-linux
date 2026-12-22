@@ -34,6 +34,7 @@ describe('BridgeSettingsHost', () => {
       archiveError: false,
       contentBlocking: null,
       contentBlockingAdd: null,
+      shortcuts: [],
       profiles: [],
       spaces: [],
       defaultSpace: '',

@@ -900,6 +900,36 @@ struct SettingsContentBlocking {
   std::string status_detail;
   std::vector<SettingsContentBlockingList> lists;
 };
+// A key as the Shortcuts pane shows it: the Windows virtual key code, the
+// modifiers held and the key's name as the Linux menus write it.
+struct SettingsKeycap {
+  int vk = 0;
+  bool ctrl = false;
+  bool shift = false;
+  bool alt = false;
+  std::string key;
+
+  bool operator==(const SettingsKeycap&) const = default;
+};
+// A command's row in the Shortcuts pane: its Mac command id, its main key
+// (none when it has no key), the other keys, whether the user changed it
+// and, on a "Go to Space" row, the Space's name.
+struct SettingsShortcutRow {
+  int command_id = 0;
+  std::optional<SettingsKeycap> key;
+  std::vector<SettingsKeycap> aliases;
+  bool overridden = false;
+  std::string space_name;
+
+  bool operator==(const SettingsShortcutRow&) const = default;
+};
+// A group of rows: Mac's group, by its lower-case name.
+struct SettingsShortcutGroup {
+  std::string id;
+  std::vector<SettingsShortcutRow> rows;
+
+  bool operator==(const SettingsShortcutGroup&) const = default;
+};
 struct SettingsView {
   bool signed_in = false;  // "account": "signedIn" or "guest"
   // "sign_in_supported": false, left out while the build can sign in.
@@ -931,6 +961,8 @@ struct SettingsView {
   bool archive_error = false;
   // "content_blocking": the profile's; left out until it was read.
   std::optional<SettingsContentBlocking> content_blocking;
+  // "shortcuts": the Shortcuts pane's groups and rows; left out while empty.
+  std::vector<SettingsShortcutGroup> shortcuts;
   // "content_blocking_add": the answer to the last custom list the page asked
   // to add; left out before the first.
   std::optional<SettingsContentBlockingAdd> content_blocking_add;

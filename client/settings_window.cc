@@ -281,6 +281,7 @@ void SettingsWindow::Send() {
                              space.id == kDefaultSpaceId});
     }
     view.default_space = actions_->DefaultSpaceId();
+    view.shortcuts = actions_->ShortcutGroups();
     view.pin_scope = PinScopeName(actions_->PinScope());
     view.developer_mode = actions_->DeveloperMode();
     view.double_click_close = actions_->DoubleClickToCloseTabs();

@@ -296,13 +296,11 @@ void LinuxShellController::SetProfiles(
 }
 
 void LinuxShellController::RefreshSpaces() {
+  // The Profiles pane counts the Spaces of each profile and the Shortcuts
+  // pane names them: SendSpaceList refreshes the settings window.
   ApplySpaces(spaces_->LoadSpaces());
   // The bookmark section's header carries the current Space's name.
   RefreshTabsStates();
-  // The Profiles pane counts the Spaces of each profile.
-  if (settings_) {
-    settings_->Refresh();
-  }
 }
 
 // Each part through the path that already shows it.
@@ -368,6 +366,12 @@ void LinuxShellController::SendSpaceList() {
   // :8756, :8858).
   PushRoutingTable();
   PushSpaceMenu();
+  // The Spaces pane, the Profiles pane's counts and the Shortcuts pane's
+  // "Go to Space" rows follow the list (Mac rebuilds on SpaceManager.$spaces,
+  // ShortcutsViewModel.swift:215-220).
+  if (settings_) {
+    settings_->Refresh();
+  }
 }
 
 // --- Delete ----------------------------------------------------------------

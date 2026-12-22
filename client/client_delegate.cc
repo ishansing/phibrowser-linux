@@ -685,6 +685,10 @@ struct ClientDelegate::Account final
   std::vector<SpaceInfo> StoredSpaces() const override {
     return owner->shell_ ? owner->shell_->spaces() : std::vector<SpaceInfo>();
   }
+  std::vector<SettingsShortcutGroup> ShortcutGroups() const override {
+    return owner->shell_ ? owner->shell_->ShortcutGroupsForSettings()
+                         : std::vector<SettingsShortcutGroup>();
+  }
   std::string DefaultSpaceId() const override {
     return owner->shell_ ? owner->shell_->DefaultSpaceForSettings()
                          : std::string();

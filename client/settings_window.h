@@ -120,6 +120,8 @@ class SettingsActions : public SyncPaneActions {
   // SpacesSettingsView.swift:133-139,224-235,738-746).
   virtual std::vector<SpaceInfo> StoredSpaces() const = 0;
   virtual std::string DefaultSpaceId() const = 0;
+  // The Shortcuts pane's groups of rows (shortcut_pane.h).
+  virtual std::vector<SettingsShortcutGroup> ShortcutGroups() const = 0;
   // The user asked for a profile with this name (the page's create dialog,
   // Mac ProfilesSettingsView.swift:301-305). The name is as typed: the rule
   // and the framework call are the client's.

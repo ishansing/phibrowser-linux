@@ -23,6 +23,9 @@ import {
   type ProfileSummary,
   type SearchEngine,
   type SettingsSpace,
+  type ShortcutGroup,
+  type ShortcutKeycap,
+  type ShortcutRow,
   type SpaceCreateAnswer,
   type SettingsState,
   type SkillNotice,
@@ -1053,6 +1056,59 @@ function contentBlockingOf(raw: unknown): ContentBlockingState | null {
   };
 }
 
+/** A keycap; null for anything that is not one. */
+function keycapOf(raw: unknown): ShortcutKeycap | null {
+  if (
+    !isRecord(raw) ||
+    typeof raw['vk'] !== 'number' ||
+    typeof raw['ctrl'] !== 'boolean' ||
+    typeof raw['shift'] !== 'boolean' ||
+    typeof raw['alt'] !== 'boolean' ||
+    typeof raw['key'] !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    vk: raw['vk'],
+    ctrl: raw['ctrl'],
+    shift: raw['shift'],
+    alt: raw['alt'],
+    key: raw['key'],
+  };
+}
+
+/**
+ * "shortcuts": empty when absent or no array. A group without an id is
+ * skipped, so is a row without a numeric command id, and a key or alias that
+ * is no keycap is dropped: one odd entry takes neither the others nor the
+ * rest of the state away.
+ */
+function shortcutsOf(raw: unknown): ShortcutGroup[] {
+  if (!Array.isArray(raw)) return [];
+  const groups: ShortcutGroup[] = [];
+  for (const group of raw as unknown[]) {
+    if (!isRecord(group) || typeof group['id'] !== 'string') continue;
+    const rows: ShortcutRow[] = [];
+    for (const row of Array.isArray(group['rows']) ? (group['rows'] as unknown[]) : []) {
+      if (!isRecord(row) || typeof row['command_id'] !== 'number') continue;
+      const aliases: ShortcutKeycap[] = [];
+      for (const alias of Array.isArray(row['aliases']) ? (row['aliases'] as unknown[]) : []) {
+        const keycap = keycapOf(alias);
+        if (keycap) aliases.push(keycap);
+      }
+      rows.push({
+        commandId: row['command_id'],
+        key: keycapOf(row['key']),
+        aliases,
+        overridden: row['overridden'] === true,
+        spaceName: typeof row['space_name'] === 'string' ? row['space_name'] : '',
+      });
+    }
+    groups.push({ id: group['id'], rows });
+  }
+  return groups;
+}
+
 /** "url_rules": the rules in order; undefined for anything else. */
 function urlRulesOf(raw: unknown): UrlRule[] | undefined {
   if (!Array.isArray(raw)) return undefined;
@@ -1355,6 +1411,7 @@ export function parseSettingsState(raw: unknown): SettingsState | null {
     archiveError,
     contentBlocking: contentBlockingOf(value['content_blocking']),
     contentBlockingAdd,
+    shortcuts: shortcutsOf(value['shortcuts']),
     profiles,
     spaces,
     defaultSpace,

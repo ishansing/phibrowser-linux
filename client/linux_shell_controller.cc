@@ -67,6 +67,7 @@
 #include "client/settings_window.h"
 #include "client/shell_feature_host.h"
 #include "client/shell_json.h"
+#include "client/shortcut_pane.h"
 #include "client/shortcut_table.h"
 #include "client/sign_in_window_page.h"
 #include "client/space_host.h"
@@ -4372,11 +4373,25 @@ void LinuxShellController::DeclareReservedKeys() {
 void LinuxShellController::SetShortcutOverrides(
     const ShortcutOverrides& overrides) {
   shortcuts_.SetOverrides(overrides);
+  // The Shortcuts pane shows the new keys (Mac rebuilds on
+  // shortcutsDidChange, ShortcutsViewModel.swift:221-228).
+  if (settings_) {
+    settings_->Refresh();
+  }
   // Every shell takes the new set at once (header rule 21); before the
   // first declaration OnProfileLoaded sends it.
   if (reserved_declared_) {
     DeclareReservedKeys();
   }
+}
+
+std::vector<SettingsShortcutGroup>
+LinuxShellController::ShortcutGroupsForSettings() const {
+  std::vector<std::string> names;
+  for (const SpaceInfo& space : space_model_.listed()) {
+    names.push_back(space.name);
+  }
+  return BuildShortcutGroups(shortcuts_, names);
 }
 
 void LinuxShellController::OnProfileLoaded() {

@@ -178,6 +178,37 @@ export interface ContentBlockingState {
   readonly lists: readonly ContentBlockingList[];
 }
 
+/** A key as the Shortcuts pane shows it. */
+export interface ShortcutKeycap {
+  /** The Windows virtual key code. */
+  readonly vk: number;
+  readonly ctrl: boolean;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  /** The key's name as the Linux menus write it ("R", "F5", "Left", ","). */
+  readonly key: string;
+}
+
+/** A command's row of the Shortcuts pane. */
+export interface ShortcutRow {
+  /** Mac's command id (Chromium's number for a Chromium command, 90000 and up for Phi's own). */
+  readonly commandId: number;
+  /** The main key; null for none. */
+  readonly key: ShortcutKeycap | null;
+  /** The other keys that run the command, never the main key. */
+  readonly aliases: readonly ShortcutKeycap[];
+  /** The user changed the command's key or disabled it. */
+  readonly overridden: boolean;
+  /** On a "Go to Space" row, the Space's name; "" on any other. */
+  readonly spaceName: string;
+}
+
+/** A group of the Shortcuts pane: Mac's group in lower case ("app", "file", ...). */
+export interface ShortcutGroup {
+  readonly id: string;
+  readonly rows: readonly ShortcutRow[];
+}
+
 /**
  * What the page knows of one profile's settings (its card's two rows, Mac
  * ProfileDetailSettingsView.swift:52-74).
@@ -722,6 +753,8 @@ export interface SettingsState {
    * is in `contentBlocking`, maybe only a state later.
    */
   readonly contentBlockingAdd: ContentBlockingAddAnswer | null;
+  /** The Shortcuts pane's groups, in Mac's order; empty until the client has said. */
+  readonly shortcuts: readonly ShortcutGroup[];
   /** Every profile, in the framework's order. */
   readonly profiles: readonly ProfileSummary[];
   /** Every stored Space, in the Space strip's order. */
@@ -1076,6 +1109,7 @@ export const INITIAL_STATE: SettingsState = {
   archiveError: false,
   contentBlocking: null,
   contentBlockingAdd: null,
+  shortcuts: [],
   profiles: [],
   spaces: [],
   defaultSpace: '',

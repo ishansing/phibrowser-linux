@@ -2474,6 +2474,7 @@ TEST(SettingsFixturesTest, TheFixturesAreTheOnesThisTestKnows) {
                                    "state-content-blocking-add-ok",
                                    "state-content-blocking-degraded",
                                    "state-no-sign-in",
+                                   "state-shortcuts",
                                    "state-skill-failed",
                                    "state-sync",
                                    "state-sync-cleanup",
@@ -2724,6 +2725,43 @@ TEST(SettingsFixturesTest, TheContentBlockingStateIsTheFixture) {
   EXPECT_TRUE(JsonEq(
       LoadCompact("client-to-settings", "state-content-blocking-degraded"),
       MakeSettingsState(view)));
+}
+
+// The Shortcuts pane's list: a row with no key, one with an alias, a
+// changed one and a "Go to Space" row.
+TEST(SettingsFixturesTest, TheShortcutsStateIsTheFixture) {
+  const auto cap = [](int vk, bool ctrl, bool shift, bool alt,
+                      std::string key) {
+    SettingsKeycap made;
+    made.vk = vk;
+    made.ctrl = ctrl;
+    made.shift = shift;
+    made.alt = alt;
+    made.key = std::move(key);
+    return made;
+  };
+  SettingsView view;
+  SettingsShortcutRow copy_url;
+  copy_url.command_id = 90020;
+  SettingsShortcutRow reload;
+  reload.command_id = 33002;
+  reload.key = cap(82, true, false, false, "R");
+  reload.aliases = {cap(116, false, false, false, "F5")};
+  SettingsShortcutRow tools;
+  tools.command_id = 40004;
+  tools.key = cap(73, true, true, true, "I");
+  tools.overridden = true;
+  SettingsShortcutRow space;
+  space.command_id = 90010;
+  space.key = cap(49, true, false, false, "1");
+  space.space_name = "Work";
+  view.shortcuts = {
+      {"edit", {copy_url}}, {"view", {reload, tools}}, {"spaces", {space}}};
+  EXPECT_TRUE(JsonEq(LoadCompact("client-to-settings", "state-shortcuts"),
+                     MakeSettingsState(view)));
+  // No list, no member: the other fixtures stay as they are.
+  view.shortcuts.clear();
+  EXPECT_EQ(MakeSettingsState(view).find("shortcuts"), std::string::npos);
 }
 
 TEST(SettingsFixturesTest, TheContentBlockingMessagesAreRead) {

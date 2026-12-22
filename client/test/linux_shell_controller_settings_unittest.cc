@@ -26,6 +26,7 @@
 #include "client/settings_window.h"
 #include "client/shell_json.h"
 #include "client/shortcut_table.h"
+#include "client/space_host.h"
 #include "client/space_model.h"
 #include "client/store/sync_pane_source.h"
 #include "client/test/fake_command_host.h"
@@ -74,6 +75,12 @@ class NoActions final : public SettingsActions {
   }
   std::vector<SpaceInfo> StoredSpaces() const override { return {}; }
   std::string DefaultSpaceId() const override { return ""; }
+  std::vector<SettingsShortcutGroup> ShortcutGroups() const override {
+    return shell ? shell->ShortcutGroupsForSettings()
+                 : std::vector<SettingsShortcutGroup>();
+  }
+  // The controller whose table and Spaces the pane shows.
+  const LinuxShellController* shell = nullptr;
   void CreateProfile(const std::string&) override {}
   void RenameProfile(const std::string&, const std::string&) override {}
   void SetSpaceIcon(const std::string&, const std::string&) override {}
@@ -202,6 +209,7 @@ class SettingsControllerTest : public testing::Test {
     controller_.SetAccessGate(&gate_);
     controller_.SetSettings(&settings_);
     settings_.SetActions(&actions_);
+    actions_.shell = &controller_;
   }
   void TearDown() override { host_.RunTasks(); }
 
@@ -354,6 +362,61 @@ TEST_F(SettingsControllerTest, CtrlQInTheSettingsWindowQuits) {
   ShellKey(settings, 0, 'Q', kC);
   host_.RunTasks();
   EXPECT_EQ(host_.quit_requests, 1);
+}
+
+// The posts to the settings shell that are states, from `from` on.
+std::vector<std::string> StatesTo(const FakeShellHost& host,
+                                  ShellId shell,
+                                  size_t from) {
+  std::vector<std::string> states;
+  for (size_t i = from; i < host.posts.size(); ++i) {
+    if (host.posts[i].shell == shell &&
+        host.posts[i].json.find("\"set_state\"") != std::string::npos) {
+      states.push_back(host.posts[i].json);
+    }
+  }
+  return states;
+}
+
+TEST_F(SettingsControllerTest, NewShortcutOverridesSendOneStateWithTheKey) {
+  const ShellId settings = SettingsUp(OpenWithInstance());
+  controller_.OnShellPageReady(settings);
+  const size_t posts = host_.posts.size();
+  ShortcutOverride custom;
+  custom.kind = ShortcutOverride::Kind::kCustom;
+  custom.key = {'E', kC | phi_framework::kShellKeyAlt};
+  controller_.SetShortcutOverrides({{kCommandIdReload, custom}});
+  const std::vector<std::string> states = StatesTo(host_, settings, posts);
+  ASSERT_EQ(states.size(), 1u);
+  EXPECT_NE(states[0].find("\"key\":\"E\""), std::string::npos);
+}
+
+TEST_F(SettingsControllerTest,
+       AStoreChangeOfTheSpacesSendsOneStateWithTheName) {
+  const ShellId settings = SettingsUp(OpenWithInstance());
+  controller_.OnShellPageReady(settings);
+  const size_t posts = host_.posts.size();
+  source_.spaces[0].name = "Renamed";
+  StoreChange change;
+  change.spaces = true;
+  ASSERT_NE(source_.observer, nullptr);
+  source_.observer->OnStoreChanged(change);
+  const std::vector<std::string> states = StatesTo(host_, settings, posts);
+  ASSERT_EQ(states.size(), 1u);
+  EXPECT_NE(states[0].find("\"space_name\":\"Renamed\""), std::string::npos);
+}
+
+TEST_F(SettingsControllerTest, AnIncognitoSpaceMadeSendsAStateWithItsName) {
+  const ShellId phi = OpenWithInstance();
+  const ShellId settings = SettingsUp(phi);
+  controller_.OnShellPageReady(settings);
+  const size_t posts = host_.posts.size();
+  ShellKey(phi, 100, 'N', kC | phi_framework::kShellKeyAlt);
+  host_.RunTasks();
+  std::vector<std::string> states = StatesTo(host_, settings, posts);
+  ASSERT_EQ(states.size(), 1u);
+  EXPECT_NE(states.back().find("\"space_name\":\"Incognito\""),
+            std::string::npos);
 }
 
 TEST_F(SettingsControllerTest, TheSettingsShellsEventsReachTheWindow) {

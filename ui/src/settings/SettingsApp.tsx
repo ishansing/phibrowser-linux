@@ -7,6 +7,7 @@ import { DeveloperPane } from './DeveloperPane';
 import { GeneralPane } from './GeneralPane';
 import { NavigationPane } from './NavigationPane';
 import { ProfilesPane } from './ProfilesPane';
+import { ShortcutsPane } from './ShortcutsPane';
 import { SpacesPane } from './SpacesPane';
 import { SyncPane } from './SyncPane';
 import { SyncSetupLayer } from './SyncSetupLayer';
@@ -53,6 +54,9 @@ function panesOf(state: SettingsState): readonly Pane[] {
   if (state.sync !== null) {
     panes.push({ id: 'sync', title: t('sync.settings.title') });
   }
+  // Mac's Shortcuts pane after Devices and before Advanced, for a guest and
+  // a signed-in user alike (AppController+Settings.swift:42-44).
+  panes.push({ id: 'shortcuts', title: t('settings.navigation.shortcutsTitle') });
   panes.push({ id: 'advanced', title: t('settings.navigation.advancedTitle') });
   // Only while Developer mode is on, and then last (Mac AppController+Settings
   // .swift:35-51; Windows phi_settings_window.cc:766-771; Linux has no About).
@@ -439,6 +443,7 @@ export function SettingsApp({ host }: { readonly host: SettingsHost }) {
         {pane?.id === 'sync' && state.sync !== null && (
           <SyncPane host={host} account={state.account} sync={state.sync} />
         )}
+        {pane?.id === 'shortcuts' && <ShortcutsPane shortcuts={state.shortcuts} />}
         {pane?.id === 'advanced' && <AdvancedPane host={host} state={state} />}
         {pane?.id === 'developer' && <DeveloperPane host={host} state={state} />}
         {pane?.id === 'account' && (

@@ -80,7 +80,15 @@ const tabs = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
 describe('the Sync tab', () => {
   it('is not there while the client sends no Sync pane', () => {
     render(<SettingsApp host={new FakeSettingsHost({ account: 'signedIn' })} />);
-    expect(tabs()).toEqual(['You', 'General', 'Profiles', 'Spaces', 'Navigation', 'Advanced']);
+    expect(tabs()).toEqual([
+      'You',
+      'General',
+      'Profiles',
+      'Spaces',
+      'Navigation',
+      'Shortcuts',
+      'Advanced',
+    ]);
   });
 
   it('comes after Navigation and before Advanced (Mac AppController+Settings.swift:35-50)', () => {
@@ -92,6 +100,7 @@ describe('the Sync tab', () => {
       'Spaces',
       'Navigation',
       'Sync',
+      'Shortcuts',
       'Advanced',
     ]);
   });

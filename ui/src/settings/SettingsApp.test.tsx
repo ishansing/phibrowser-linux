@@ -34,6 +34,7 @@ describe('the page list', () => {
       'Profiles',
       'Spaces',
       'Navigation',
+      'Shortcuts',
       'Advanced',
     ]);
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
@@ -47,6 +48,7 @@ describe('the page list', () => {
       'Profiles',
       'Spaces',
       'Navigation',
+      'Shortcuts',
       'Advanced',
     ]);
   });
@@ -114,6 +116,7 @@ describe('the Account pane', () => {
       'Profiles',
       'Spaces',
       'Navigation',
+      'Shortcuts',
       'Advanced',
     ]);
     expect(screen.queryByText('You\u2019re using Phi without signing in')).toBeNull();
@@ -1508,7 +1511,15 @@ describe('Developer mode and the Developer pane', () => {
 
   it('puts Navigation and Advanced after Spaces (the Navigation pane, Mac :35-46), and Developer after it only while Developer mode is on', () => {
     const host = setup({ account: 'signedIn' });
-    expect(tabNames()).toEqual(['You', 'General', 'Profiles', 'Spaces', 'Navigation', 'Advanced']);
+    expect(tabNames()).toEqual([
+      'You',
+      'General',
+      'Profiles',
+      'Spaces',
+      'Navigation',
+      'Shortcuts',
+      'Advanced',
+    ]);
     act(() => {
       host.set({ developerMode: true });
     });
@@ -1518,13 +1529,22 @@ describe('Developer mode and the Developer pane', () => {
       'Profiles',
       'Spaces',
       'Navigation',
+      'Shortcuts',
       'Advanced',
       'Developer',
     ]);
     act(() => {
       host.set({ developerMode: false });
     });
-    expect(tabNames()).toEqual(['You', 'General', 'Profiles', 'Spaces', 'Navigation', 'Advanced']);
+    expect(tabNames()).toEqual([
+      'You',
+      'General',
+      'Profiles',
+      'Spaces',
+      'Navigation',
+      'Shortcuts',
+      'Advanced',
+    ]);
   });
 
   // Mac AppController+Settings.swift:95-112: the window is rebuilt on the

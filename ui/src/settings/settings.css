@@ -1956,3 +1956,234 @@ body {
   gap: 8px;
   justify-content: flex-end;
 }
+
+/*
+ * The Shortcuts pane (Mac ShortcutsSettingsView.swift:14-57): the search field
+ * and the filter on one line, the title, then the list and the detail side by
+ * side, 16 apart.
+ */
+.shortcuts-pane {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shortcut-search-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shortcut-search {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card-bg);
+  font: inherit;
+  color: inherit;
+}
+
+.shortcut-filter {
+  position: relative;
+  flex: none;
+}
+
+.shortcut-filter-button {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+}
+
+.shortcut-filter-button:hover,
+.shortcut-filter-button[data-active='true'] {
+  background: var(--selected-bg);
+}
+
+.shortcut-filter-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-width: 1.4;
+}
+
+.shortcut-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  min-width: 190px;
+  flex-direction: column;
+  margin-top: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 30%);
+}
+
+.shortcut-menu-item {
+  padding: 4px 10px 4px 24px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.shortcut-menu-item[aria-checked='true']::before {
+  position: absolute;
+  left: 10px;
+  content: '\2713';
+}
+
+.shortcut-menu-item:hover,
+.shortcut-menu-item:focus {
+  background: var(--selected-bg);
+}
+
+.shortcut-menu-separator {
+  margin: 4px 6px;
+  border-top: 1px solid var(--line);
+}
+
+.shortcuts-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.shortcuts-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  gap: 16px;
+}
+
+.profile-list-card.shortcuts-list-card {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.shortcut-group-title {
+  margin: 0;
+  padding: 8px 10px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.profile-row.shortcut-row {
+  justify-content: space-between;
+}
+
+.shortcut-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut-row-key {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.shortcuts-empty {
+  margin: auto;
+  padding: 16px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.shortcut-detail {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+  overflow-y: auto;
+}
+
+.shortcut-detail-body {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 18px;
+  gap: 10px;
+}
+
+.shortcut-caps {
+  display: flex;
+  min-height: 80px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.shortcut-cap {
+  min-width: 36px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--selected-bg);
+  font: inherit;
+  font-size: 14px;
+  text-align: center;
+}
+
+.shortcut-empty-key {
+  align-self: center;
+  margin: 24px 0;
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: var(--selected-bg);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.shortcut-aliases {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.shortcut-divider {
+  width: 100%;
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.shortcut-detail-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.shortcut-detail-description {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}

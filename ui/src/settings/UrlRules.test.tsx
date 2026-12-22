@@ -86,6 +86,7 @@ describe('the Navigation pane', () => {
       'Profiles',
       'Spaces',
       'Navigation',
+      'Shortcuts',
       'Advanced',
     ]);
   });

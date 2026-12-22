@@ -74,6 +74,7 @@ describe('the Spaces pane\u2019s place', () => {
       'Profiles',
       'Spaces',
       'Navigation',
+      'Shortcuts',
       'Advanced',
       'Developer',
     ]);

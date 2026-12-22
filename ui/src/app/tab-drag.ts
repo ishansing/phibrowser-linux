@@ -32,16 +32,22 @@ export interface DropUnit extends Span {
 }
 
 /**
- * What the pointer can be over. Only an ungrouped tab row takes a drop here;
- * the others are refused, each for its own reason: a split row and the upper
- * half of a group header would need Mac's split and group rules, the lower
- * half of a header and a member would join the group, the New Tab row is not
- * a slot of its own, and a drop on the bookmark section would make a
- * bookmark. `other` is a row of no unit kind above (a split's pane drawn as a
- * row of its own).
+ * What the pointer can be over. An ungrouped tab row and a split row take a
+ * drop by halves, a group header in its upper half, the New Tab row (at the
+ * top of the tab rows or at their bottom) as the slot next to it. The lower
+ * half of a header and a member would join the group and a drop on the
+ * bookmark section would make a bookmark: those are refused. `other` is a
+ * row of no unit kind above (a split's pane drawn as a row of its own).
  */
 export type DropTargetKind =
-  'tab' | 'split' | 'group-header' | 'group-member' | 'new-tab' | 'bookmarks' | 'other';
+  | 'tab'
+  | 'split'
+  | 'group-header'
+  | 'group-member'
+  | 'new-tab-top'
+  | 'new-tab-bottom'
+  | 'bookmarks'
+  | 'other';
 
 export interface DropTarget extends Span {
   readonly kind: DropTargetKind;
@@ -64,12 +70,44 @@ export interface DropSlot {
 }
 
 /**
+ * The index in `units` the dragged unit goes before (`count`: after the
+ * last) with the pointer at `y` over `over`, or null where nothing lands.
+ */
+function slotOver(over: DropTarget, y: number, count: number): number | null {
+  const upper = y < (over.top + over.bottom) / 2;
+  switch (over.kind) {
+    // By halves (Mac SidebarGroupDropResolver.swift:146-155); a split row is
+    // one unit, so a drop never lands between its panes
+    // (SidebarTabListViewController.swift:3496-3544).
+    case 'tab':
+    case 'split':
+      return upper ? over.unit : over.unit + 1;
+    // Before the group, the tab staying out of it
+    // (SidebarGroupDropResolver.swift:263-281); the lower half joins the
+    // group on Mac, which no drag does here.
+    case 'group-header':
+      return upper ? over.unit : null;
+    // The tab slot next to the row (SidebarTabListViewController.swift:55-70,
+    // used at :1874-1880).
+    case 'new-tab-top':
+      return 0;
+    case 'new-tab-bottom':
+      return count;
+    // A member joins the group on Mac (SidebarGroupDropResolver.swift:
+    // 307-325); a drop on the bookmark section would make a bookmark.
+    case 'group-member':
+    case 'bookmarks':
+    case 'other':
+      return null;
+  }
+}
+
+/**
  * Where the tab `source` lands with the pointer at `y`, or null where it
- * cannot. Over an ungrouped tab row: before it in the row's upper half, after
- * it in the lower half (Mac SidebarGroupDropResolver.swift:146-155). Below
- * every row: after the last unit (Mac SidebarTabListViewController.swift:
- * 2093-2114). A slot that leaves the tab where it is (just before or after it)
- * is refused, so it shows no line (SidebarGroupDropResolver.swift:170-200).
+ * cannot: over a row as slotOver says; below every row, after the last unit
+ * (Mac SidebarTabListViewController.swift:2093-2114). A slot that leaves the
+ * tab where it is (just before or after it) is refused, so it shows no line
+ * (SidebarGroupDropResolver.swift:170-200).
  */
 export function dropSlot(layout: DropLayout, y: number, source: number): DropSlot | null {
   const { units, targets } = layout;
@@ -78,8 +116,9 @@ export function dropSlot(layout: DropLayout, y: number, source: number): DropSlo
   let to: number;
   const over = targets.find((target) => target.top <= y && y < target.bottom);
   if (over) {
-    if (over.kind !== 'tab') return null;
-    to = y < (over.top + over.bottom) / 2 ? over.unit : over.unit + 1;
+    const slot = slotOver(over, y, units.length);
+    if (slot === null) return null;
+    to = slot;
   } else {
     const lowest = Math.max(...targets.map((target) => target.bottom));
     if (y < lowest) return null;

@@ -44,14 +44,19 @@ function box(element: Element, top: number, height = 36) {
 const FOUR = [makeTab(1, { active: true }), makeTab(2), makeTab(3), makeTab(4)];
 
 /**
- * The list of `tabs` (and the rest of the slice), each row's box at a pitch
- * of 36 from the top, the New Tab row after them, the list and its scroll box
- * 0 to 400.
+ * The list of `tabs` (and the rest of the slice, and of the state), each
+ * row's box at a pitch of 36 from the top in the order the rows are drawn
+ * (the New Tab row after them unless `state` puts it at the top), the list
+ * and its scroll box 0 to 400.
  */
-function setup(tabs: readonly Tab[] = FOUR, slice: Partial<NonNullable<ShellState['tabs']>> = {}) {
+function setup(
+  tabs: readonly Tab[] = FOUR,
+  slice: Partial<NonNullable<ShellState['tabs']>> = {},
+  state: Partial<ShellState> = {},
+) {
   const utils = makeClient();
   const { container } = render(<TabList client={utils.client} />);
-  utils.emit({ tabs: { items: tabs, ...slice } });
+  utils.emit({ tabs: { items: tabs, ...slice }, ...state });
   const list = container.querySelector('.tab-list')!;
   const layout = () => {
     box(container, 0, 400);
@@ -282,5 +287,123 @@ describe('dragging a tab row', () => {
     fireEvent.dragEnd(row(1), { dataTransfer: data });
     expect(vi.getTimerCount()).toBe(0);
     expect(frame).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * The edges of the list: beside a group, a split row and the New Tab row
+ * (Mac SidebarGroupDropResolver.swift:263-281, SidebarTabListViewController
+ * .swift:3496-3544, :55-70 with :1874-1880), and the New Tab row taken out of
+ * its stuck place while a tab is dragged over the list (:6163-6176 calling
+ * :5155-5166).
+ */
+describe('dropping a tab at the edges of the list', () => {
+  const GROUPED = [makeTab(1), makeTab(2, { group: 'g' }), makeTab(3, { group: 'g' }), makeTab(4)];
+
+  it.each([false, true])(
+    'goes before a group from the upper half of its header (collapsed: %s)',
+    (collapsed) => {
+      const { list, row, line, bridge } = setup(GROUPED, {
+        groups: [{ id: 'g', title: '', color: 'blue', collapsed }],
+      });
+      const header = list.querySelector('.tab-group-header')!;
+      // The header is the second box, 36 to 72.
+      const { data } = start(row(4));
+      expect(drag('dragOver', header, 40, data)).toBe(false);
+      expect(line()?.style.top).toBe('35px');
+      bridge.sent.length = 0;
+      drag('drop', header, 40, data);
+      // Before the group's first tab: the client keeps the tab out of the group.
+      expect(bridge.sent).toEqual([{ type: 'tab_move', id: 4, before: 2 }]);
+    },
+  );
+
+  it("takes no drop on a group header's lower half or on a member", () => {
+    const { list, row, line } = setup(GROUPED, {
+      groups: [{ id: 'g', title: '', color: 'blue', collapsed: false }],
+    });
+    const { data } = start(row(4));
+    expect(drag('dragOver', list.querySelector('.tab-group-header')!, 60, data)).toBe(true);
+    expect(drag('dragOver', row(2), 75, data)).toBe(true);
+    expect(line()).toBeNull();
+  });
+
+  const SPLIT = { splits: [{ id: 's', layout: 'vertical' as const, tabs: [2, 3] }] };
+
+  it('goes before a split row from its upper half, after it from its lower half', () => {
+    const tabs = [makeTab(1), makeTab(2, { split: 's' }), makeTab(3, { split: 's' }), makeTab(4)];
+    const { list, row, line, bridge } = setup(tabs, SPLIT);
+    const split = list.querySelector('.split-row')!;
+    // The split row is the second box, 36 to 72; the tab after it is 4.
+    let { data } = start(row(1));
+    expect(drag('dragOver', split, 66, data)).toBe(false);
+    expect(line()?.style.top).toBe('71px');
+    bridge.sent.length = 0;
+    drag('drop', split, 66, data);
+    expect(bridge.sent).toEqual([{ type: 'tab_move', id: 1, before: 4 }]);
+    ({ data } = start(row(4)));
+    expect(drag('dragOver', split, 40, data)).toBe(false);
+    expect(line()?.style.top).toBe('35px');
+    bridge.sent.length = 0;
+    drag('drop', split, 40, data);
+    expect(bridge.sent).toEqual([{ type: 'tab_move', id: 4, before: 2 }]);
+  });
+
+  it('goes to the end from the lower half of a split row that is last', () => {
+    const tabs = [makeTab(1), makeTab(4), makeTab(2, { split: 's' }), makeTab(3, { split: 's' })];
+    const { list, row, line, bridge } = setup(tabs, SPLIT);
+    const split = list.querySelector('.split-row')!;
+    // The split row is the third box, 72 to 108.
+    const { data } = start(row(1));
+    expect(drag('dragOver', split, 102, data)).toBe(false);
+    expect(line()?.style.top).toBe('107px');
+    bridge.sent.length = 0;
+    drag('drop', split, 102, data);
+    expect(bridge.sent).toEqual([{ type: 'tab_move', id: 1, before: 0 }]);
+  });
+
+  it.each([
+    // The New Tab row after the four rows (144 to 180): the last slot.
+    ['bottom', false, 150, '143px', 0],
+    // The New Tab row before them (0 to 36): the first slot.
+    ['top', true, 10, '35px', 1],
+  ])('takes the New Tab row at the %s as the slot next to it', (_edge, atTop, y, top, before) => {
+    const { list, row, line, bridge } = setup(FOUR, {}, { new_tabs_at_top: atTop });
+    const newTab = list.querySelector('.new-tab-row')!;
+    const { data } = start(row(3));
+    expect(drag('dragOver', newTab, y, data)).toBe(false);
+    expect(line()?.style.top).toBe(top);
+    bridge.sent.length = 0;
+    drag('drop', newTab, y, data);
+    expect(bridge.sent).toEqual([{ type: 'tab_move', id: 3, before }]);
+  });
+
+  it('takes the New Tab row out of its stuck place only while a tab is dragged over the list', () => {
+    const { list, row } = setup();
+    const over = () => list.getAttribute('data-drag-over');
+    // A drag that is no tab's changes nothing.
+    drag('dragOver', row(3), 100, Object.assign(new Transfer(), { types: ['Files'] }));
+    expect(over()).toBeNull();
+    let { data } = start(row(2));
+    expect(over()).toBeNull();
+    // Over the list, also where nothing can land.
+    drag('dragOver', row(2), 40, data);
+    expect(over()).toBe('true');
+    // dragleave between the list's children: still over it.
+    drag('dragLeave', row(2), 30, data);
+    expect(over()).toBe('true');
+    // Out of the list's scroll box: stuck again until the drag comes back.
+    drag('dragLeave', list, 450, data);
+    expect(over()).toBeNull();
+    drag('dragOver', row(3), 100, data);
+    expect(over()).toBe('true');
+    drag('drop', row(3), 100, data);
+    expect(over()).toBeNull();
+    // A drag that ends (Escape, a release elsewhere) puts it back too.
+    ({ data } = start(row(2)));
+    drag('dragOver', row(3), 100, data);
+    expect(over()).toBe('true');
+    fireEvent.dragEnd(row(2), { dataTransfer: data });
+    expect(over()).toBeNull();
   });
 });

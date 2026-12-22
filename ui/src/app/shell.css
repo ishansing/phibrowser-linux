@@ -1542,6 +1542,14 @@ body {
   background: linear-gradient(var(--row-hover), var(--row-hover)), var(--space-sidebar);
 }
 
+/* While a tab is dragged over the list the row sits in it as a row: Mac
+   removes the floating New Tab cell when a drag enters the list and puts it
+   back when the drag leaves or ends (SidebarTabListViewController.swift:
+   6163-6176 calling :5155-5166). */
+.tab-list[data-drag-over] > .new-tab-row {
+  position: static;
+}
+
 /* Mac SideTabView.swift:41-55. */
 .tab-row[aria-selected='true'] {
   color: var(--row-selected-text);

@@ -50,7 +50,9 @@ function measure(list: Element): DropLayout {
     targets.push({ kind, unit, ...span(element) });
   };
   const newTab = list.querySelector(':scope > .new-tab-row');
-  if (newTab) add('new-tab', newTab);
+  if (newTab) {
+    add(newTab.getAttribute('data-edge') === 'top' ? 'new-tab-top' : 'new-tab-bottom', newTab);
+  }
   for (const element of list.querySelectorAll(':scope > .bookmarks, :scope > .bm-divider')) {
     add('bookmarks', element);
   }
@@ -95,21 +97,31 @@ function carriesTab(data: DataTransfer | null): data is DataTransfer {
 
 /**
  * A tab row's drag in the list (HTML5 drag and drop): the ref for the list's
- * element and where to draw the drop line in it (null for none). Only the
- * list's own drop moves a tab, by one `tab_move`: a web page that accepts the
- * drag makes dragend say "move" as well. The list is a region, not a control:
+ * element, where to draw the drop line in it (null for none) and whether the
+ * drag is over the list (the New Tab row then sits in the list instead of
+ * sticking to its edge: Mac SidebarTabListViewController.swift:6163-6176
+ * calling :5155-5166 removes the floating New Tab cell while a drag is over
+ * the list and puts it back when the drag leaves or ends). Only the list's
+ * own drop moves a tab, by one `tab_move`: a web page that accepts the drag
+ * makes dragend say "move" as well. The list is a region, not a control:
  * listeners, not React props.
  */
 export function useTabDrag(
   client: ClientStore,
   items: readonly Tab[] | undefined,
-): { readonly listRef: RefObject<HTMLDivElement | null>; readonly lineTop: number | null } {
+): {
+  readonly listRef: RefObject<HTMLDivElement | null>;
+  readonly lineTop: number | null;
+  readonly over: boolean;
+} {
   const listRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ source: number; slot: DropSlot | null } | null>(null);
   const [lineTop, setLineTop] = useState<number | null>(null);
+  const [over, setOver] = useState(false);
   const end = useCallback(() => {
     drag.current = null;
     setLineTop(null);
+    setOver(false);
   }, []);
   useEffect(() => {
     const list = listRef.current;
@@ -138,6 +150,7 @@ export function useTabDrag(
     };
     const onOver = (event: DragEvent) => {
       if (!drag.current || !carriesTab(event.dataTransfer)) return;
+      setOver(true);
       const slot = dropSlot(measure(list), event.clientY, drag.current.source);
       show(slot);
       if (!slot) return;
@@ -147,7 +160,10 @@ export function useTabDrag(
     // Fired between the list's own children too: only a point outside it
     // ends the line (a drag that leaves the page leaves at 0, 0).
     const onLeave = (event: DragEvent) => {
-      if (drag.current && !insideList(list, event.clientX, event.clientY)) show(null);
+      if (drag.current && !insideList(list, event.clientX, event.clientY)) {
+        show(null);
+        setOver(false);
+      }
     };
     const onDrop = (event: DragEvent) => {
       const current = drag.current;
@@ -178,5 +194,5 @@ export function useTabDrag(
     const source = drag.current?.source;
     if (source !== undefined && !items?.some((tab) => tab.id === source)) end();
   }, [items, end]);
-  return { listRef, lineTop };
+  return { listRef, lineTop, over };
 }

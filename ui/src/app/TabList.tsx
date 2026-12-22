@@ -107,7 +107,7 @@ export function TabList({
     client.subscribe,
     () => client.getState().new_tabs_at_top === true,
   );
-  const { listRef, lineTop } = useTabDrag(client, tabs?.items);
+  const { listRef, lineTop, over } = useTabDrag(client, tabs?.items);
   const newTabRow = (
     <button
       type="button"
@@ -122,7 +122,7 @@ export function TabList({
     </button>
   );
   return (
-    <div ref={listRef} className="tab-list">
+    <div ref={listRef} className="tab-list" data-drag-over={over ? 'true' : undefined}>
       {showBookmarks && <BookmarkSection client={client} />}
       {showBookmarks && bookmarks?.shown === true && (tabs?.items.length ?? 0) > 0 ? (
         <div className="bm-divider" role="separator" />

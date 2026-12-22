@@ -387,6 +387,13 @@ describe('shell.css', () => {
     expect(rule('.new-tab-row')).toMatch(/background:\s*var\(--space-sidebar\)/);
   });
 
+  // Mac SidebarTabListViewController.swift:6163-6176 calling :5155-5166: a
+  // drag over the list removes the floating New Tab cell, its end puts it
+  // back; the row sits in the list as a row meanwhile.
+  it('lets the New Tab row sit in the list while a tab is dragged over it', () => {
+    expect(rule('.tab-list[data-drag-over] > .new-tab-row')).toMatch(/position:\s*static/);
+  });
+
   it('scrolls the tab list inside its region', () => {
     expect(rule('.tabs')).toContain('overflow-y: auto');
   });
